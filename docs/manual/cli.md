@@ -67,13 +67,44 @@ piq posts \
 
 | Flag | Builder equivalent | Notes |
 | --- | --- | --- |
-| `--scan k=v` | `.scan({ k: 'v' })` | Repeatable |
-| `--filter k=v` | `.filter({ k: v })` | Repeatable; `true`, `false`, `null`, and numbers are coerced |
-| `--filter k~=v` | `.filter({ k: { contains: v } })` | Substring match, case-sensitive |
+| `--scan k[:op]=v` | `.scan({ k: ... })` | Repeatable; see [Operators](#operators) |
+| `--filter k[:op]=v` | `.filter({ k: ... })` | Repeatable; see [Operators](#operators) |
 | `--select a,b` | `.select('a', 'b')` | Required |
 | `--select file.path` | `.select('file.path')` | Source path of each record |
 | `--sort path:desc` | `.sort('path', 'desc')` | Repeatable; direction defaults to `asc` |
 | `--limit n` | `.limit(n)` | Applied after sort |
+
+### Operators
+
+`--scan` and `--filter` take a constraint in the form `field:op=value`. Without an operator, `field=value` is an exact match.
+
+| Flag | Builder equivalent |
+| --- | --- |
+| `--filter status=draft` | `.filter({ status: 'draft' })` |
+| `--filter status:eq=draft` | `.filter({ status: 'draft' })` |
+| `--filter status:ieq=Draft` | `.filter({ status: { equals: 'Draft', ignoreCase: true } })` |
+| `--filter title:contains=Release` | `.filter({ title: { contains: 'Release' } })` |
+| `--filter title:icontains=release` | `.filter({ title: { contains: 'release', ignoreCase: true } })` |
+
+Each operator applies to one flag only. For example, this search ignores case for the sender and subject, which come from the file name, but matches the `labels` frontmatter field exactly:
+
+```bash
+piq messages \
+  --scan from:ieq=alice@example.com \
+  --scan subject:icontains=kickoff \
+  --filter labels:contains=inbox \
+  --select params.subject,file.path
+```
+
+The operators only use letters, `:` and `=`, so constraints do not need shell quoting unless the value contains spaces or other characters the shell interprets.
+
+Values are parsed as follows:
+
+- `--filter` converts `eq` and `ieq` values of `true`, `false`, `null` and numbers to JSON values, so `--filter priority=3` matches the number `3`.
+- `contains` and `icontains` values, and all `--scan` values, stay strings.
+- The value is everything after the first `=`, so it may contain `=` and `:`.
+
+An unknown operator is an error that lists the valid operators. `--filter title~=release` from earlier versions is an error that suggests `--filter title:contains=release`.
 
 ## Output
 

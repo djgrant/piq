@@ -58,13 +58,52 @@ Fix collisions with aliases:
 })
 ```
 
-## Filter Operators
+## Constraint Operators
 
-Filter values match exactly by default. Pass `{ contains: '...' }` to substring-match a string field instead; on string-array fields it matches when any element contains the needle. Matching is case-sensitive.
+`scan()` and `filter()` take the same kinds of constraint. By default each value is an exact match. An operator object matches in other ways:
+
+| Constraint | Matches |
+| --- | --- |
+| `'published'` | Values equal to `'published'` |
+| `{ equals: 'published' }` | The same as the exact value |
+| `{ contains: 'notes' }` | Strings that include `'notes'`, and string arrays where any element includes it |
+
+Matching is case-sensitive. Add `ignoreCase: true` to `equals` or `contains` to compare strings without regard to case. `ignoreCase` has no effect on numbers, booleans or other non-string values.
+
+For example, this collection stores email messages with the sender and subject in the file name:
 
 ```typescript
-.filter({ status: 'published', subject: { contains: 'Rule 30' } })
+const messages = fileMarkdown({
+  base: 'mail',
+  path: '{date} - {from} - {subject}.md',
+  frontmatter: z.object({ to: z.string(), labels: z.array(z.string()) }),
+})
 ```
+
+A search for messages from Alice about the kickoff should not depend on how the sender or subject was capitalised:
+
+```typescript
+.scan({
+  from: { equals: 'alice@example.com', ignoreCase: true },  // matches Alice@Example.com
+  subject: { contains: 'kickoff', ignoreCase: true },       // matches "Project Kickoff"
+})
+.filter({ labels: { contains: 'inbox' } })                  // case-sensitive
+```
+
+`ignoreCase` applies to one constraint at a time, so `labels` above is still matched case-sensitively.
+
+### Operators in `scan()`
+
+Operators keep `scan()` cheap, because the resolver checks them against path params without opening any files. With `fileMarkdown`, exact values do the most to narrow the search:
+
+- An exact, case-sensitive value (`'2024'` or `{ equals: '2024' }`) is written into the glob, so `Bun.Glob` only lists matching paths.
+- Any other operator leaves that part of the glob as `*`. The resolver lists every path for that segment, then checks the extracted params.
+
+Path params are strings, so `scan()` compares exact values as strings. `.scan({ year: 2024 })` matches the path `2024/hello-world.md`.
+
+### Invalid operators
+
+An object with an unknown key, such as `{ contain: 'x' }`, or with both `equals` and `contains`, throws an error when the query runs. Without this check, a typo would match nothing and the query would return no rows.
 
 ## Sorting and Limiting
 

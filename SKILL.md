@@ -54,14 +54,19 @@ Follow this workflow:
 # Find source files safely, including paths containing whitespace
 piq posts --filter status=draft --select file.path --raw0 | xargs -0 grep -l TODO
 
-# Substring matching is case-sensitive
-piq posts --filter 'title~=release' --select params.slug,frontmatter.title --json
+# Substring match ignoring case (contains is the case-sensitive version)
+piq posts --filter title:icontains=release --select params.slug,frontmatter.title --json
+
+# Exact match ignoring case, on a path param
+piq messages --scan from:ieq=alice@example.com --select params.subject,file.path
 
 # Sort before limiting
 piq posts --sort params.date:desc --limit 5 --select params.slug,frontmatter.title --table
 ```
 
-`--scan`, `--filter`, and `--sort` are repeatable. Scalar filter values coerce `true`, `false`, `null`, and numbers. Raw output requires exactly one selected scalar path.
+`--scan` and `--filter` take `field=value` for an exact match, or `field:op=value` where `op` is `eq`, `ieq`, `contains` or `icontains`. The `i` operators ignore case. Each operator applies only to its own flag. These forms need no shell quoting unless the value has spaces.
+
+`--scan`, `--filter`, and `--sort` are repeatable. `--filter` coerces `eq` and `ieq` values of `true`, `false`, `null`, and numbers. Raw output requires exactly one selected scalar path.
 
 **Full docs:** [CLI](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md)
 
@@ -131,7 +136,8 @@ const rows = await piq
 Design and write queries in cost order:
 
 - `scan()` uses path-derived parameters and is cheapest. Encode common access dimensions in paths.
-- `filter()` resolves candidate data such as frontmatter. Use exact values or `{ contains: 'text' }`.
+- `filter()` resolves candidate data such as frontmatter.
+- `scan()` and `filter()` take exact values or operator objects: `{ equals: value }` or `{ contains: 'text' }`, either with optional `ignoreCase: true`.
 - `sort()` orders by a concrete dot-path; repeated sorts form a multi-key sort.
 - `limit()` caps rows after sorting.
 - `select()` is required and controls both result shape and materialisation work.
