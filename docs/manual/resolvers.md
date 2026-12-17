@@ -44,8 +44,8 @@ const posts = fileMarkdown({
 ```
 
 - Requires Bun runtime.
-- Scan values come from path placeholders.
-- Filter checks frontmatter fields: exact match, or substring via `{ contains: '...' }`.
+- Scan values come from path placeholders. Exact, case-sensitive scan values narrow the glob; other [operators](./query-pipeline.md#constraint-operators) are checked against each matched path without opening the file.
+- Filter checks frontmatter fields with the same operators.
 - `file.path` selects each record's source path (the configured `base` joined to the matched file), for citing or opening the file. Materialised only when selected.
 
 Use `fileMarkdown` in Bun-based server and build contexts.
@@ -82,5 +82,6 @@ const postsResolver = staticContent(precompiledPosts)
 
 - No filesystem dependency.
 - Works in edge runtimes, Cloudflare Workers, and browserless environments.
+- Scan checks each item's `params` and filter checks its `frontmatter`, with the same [operators](./query-pipeline.md#constraint-operators) as `fileMarkdown`.
 
 Use `staticContent` when filesystem access is unavailable, usually by building a dataset with `fileMarkdown` at build time and importing it into an edge runtime.

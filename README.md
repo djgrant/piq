@@ -141,6 +141,18 @@ piq.from(posts)
 
 Filter parameters match the frontmatter schema. Only items where all filter values match are included.
 
+### Operators
+
+`scan()` and `filter()` match exact values by default. Pass an operator object to match a substring, or to ignore case:
+
+```typescript
+piq.from(messages)
+  .scan({ from: { equals: 'alice@example.com', ignoreCase: true } })
+  .filter({ subject: { contains: 'kickoff', ignoreCase: true } })
+```
+
+`{ contains }` also matches string arrays when any element contains the substring. Matching is case-sensitive unless `ignoreCase` is `true`.
+
 ### select()
 
 Declares which fields to include in results. **Required before exec().**

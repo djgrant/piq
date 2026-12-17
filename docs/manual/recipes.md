@@ -18,6 +18,30 @@ const posts = await piq
   .exec()
 ```
 
+## Case-Insensitive Search
+
+Search a mail collection whose file names hold the sender and subject, such as `2024-01-05 - Alice@Example.com - Project Kickoff.md`:
+
+```typescript
+const messages = await piq
+  .from(messagesResolver)
+  .scan({
+    from: { equals: 'alice@example.com', ignoreCase: true },
+    subject: { contains: 'kickoff', ignoreCase: true },
+  })
+  .select('params.date', 'params.subject', 'file.path')
+  .exec()
+```
+
+The same query from the CLI:
+
+```bash
+piq messages --scan from:ieq=alice@example.com --scan subject:icontains=kickoff \
+  --select params.date,params.subject,file.path
+```
+
+Both constraints are in `scan()`, so the resolver matches them against file names without opening any files.
+
 ## Detail Page Query
 
 ```typescript
