@@ -87,53 +87,40 @@ export type ExpandWildcard<T, S extends string> = S extends `${infer NS}.*`
 // =============================================================================
 
 /**
- * Helper: Extract all field names from a tuple of paths.
+ * The paths a select produces. With a schema, wildcards expand to the fields
+ * they stand for; without one, paths are compared as written.
  */
-type ExtractFieldNames<Paths extends readonly string[]> = {
-  [K in keyof Paths]: Paths[K] extends string ? GetFieldName<Paths[K]> : never
-}[number]
+type SelectedPaths<T, Paths extends readonly string[]> = unknown extends T
+  ? Paths[number]
+  : ExpandAllWildcards<T, Paths>
 
-/**
- * Helper: Check if a field name appears more than once.
- * Counts occurrences by filtering the tuple.
- */
-type CountFieldName<
-  Paths extends readonly string[],
-  Field extends string
-> = Paths extends readonly [infer Head, ...infer Tail extends string[]]
-  ? GetFieldName<Head & string> extends Field
-    ? [true, ...CountFieldName<Tail, Field>]
-    : CountFieldName<Tail, Field>
-  : []
-
-/**
- * Helper: Check if count is greater than 1.
- */
-type HasDuplicate<Count extends unknown[]> = Count extends [unknown, unknown, ...unknown[]]
-  ? true
-  : false
-
-/**
- * Helper: Check any field for duplicates.
- */
-type AnyFieldHasDuplicate<
-  Paths extends readonly string[],
-  Fields extends string = ExtractFieldNames<Paths>
-> = Fields extends string
-  ? HasDuplicate<CountFieldName<Paths, Fields>> extends true
-    ? true
+/** Paths in the union `All` whose final segment is `Field`. */
+type PathsNamed<All extends string, Field extends string> = All extends string
+  ? GetFieldName<All> extends Field
+    ? All
     : never
   : never
 
+/** `true` for each path in `All` that shares its final segment with another path. */
+type CollidingPaths<All extends string, U extends string = All> = U extends string
+  ? [Exclude<PathsNamed<All, GetFieldName<U>>, U>] extends [never]
+    ? never
+    : true
+  : never
+
 /**
- * Detect if any two paths in the array have the same final segment.
+ * Detect if two different selected paths have the same final segment, which
+ * would make them overwrite each other in the flattened row. Pass the schema
+ * as `T` to expand wildcards before comparing; selecting the same path twice
+ * is not a collision.
  *
  * @example
  * type C1 = HasCollision<['params.slug', 'frontmatter.title']>  // false
  * type C2 = HasCollision<['params.title', 'frontmatter.title']>  // true
+ * type C3 = HasCollision<['params.*', 'frontmatter.*'], Schema>  // true only if the namespaces share a field
  */
-export type HasCollision<Paths extends readonly string[]> =
-  true extends AnyFieldHasDuplicate<Paths> ? true : false
+export type HasCollision<Paths extends readonly string[], T = unknown> =
+  true extends CollidingPaths<SelectedPaths<T, Paths>> ? true : false
 
 // =============================================================================
 // Undot - Build flat result type from selected paths
@@ -141,14 +128,15 @@ export type HasCollision<Paths extends readonly string[]> =
 
 /**
  * Build a flat object type from an array of selected paths.
- * Uses the final segment of each path as the property name.
+ * Uses the final segment of each path as the property name, and expands
+ * wildcards such as `params.*` to every field in the namespace.
  *
  * @example
  * type Result = Undot<Schema, ['params.slug', 'frontmatter.title']>
  * // = { slug: string; title: string }
  */
 export type Undot<T, Paths extends readonly string[]> = {
-  [P in Paths[number] as GetFieldName<P>]: GetPathValue<T, P>
+  [P in ExpandAllWildcards<T, Paths> as GetFieldName<P>]: GetPathValue<T, P>
 }
 
 // =============================================================================
@@ -187,11 +175,11 @@ export type ExpandAllWildcards<T, Paths extends readonly string[]> = {
 
 /**
  * Validate a select array has no collisions.
- * Returns the paths if valid, never if collision detected.
+ * Returns the paths if valid, never if collision detected. Pass the schema as
+ * `T` to expand wildcards first.
  */
-export type ValidateSelect<Paths extends readonly string[]> = HasCollision<Paths> extends true
-  ? never
-  : Paths
+export type ValidateSelect<Paths extends readonly string[], T = unknown> =
+  HasCollision<Paths, T> extends true ? never : Paths
 
 // =============================================================================
 // Re-exports for convenience

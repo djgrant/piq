@@ -27,12 +27,12 @@ import type {
  */
 type AssertEqual<T, U> = (<G>() => G extends T ? 1 : 2) extends <G>() => G extends U ? 1 : 2
   ? true
-  : never
+  : false
 
 /**
  * Asserts T is assignable to U.
  */
-type AssertExtends<T, U> = T extends U ? true : never
+type AssertExtends<T, U> = [T] extends [U] ? true : false
 
 /**
  * Helper to consume type assertions (suppresses unused warnings).
@@ -162,6 +162,24 @@ type ExpandedAll = ExpandAllWildcards<TestSchema, ["params.*", "frontmatter.titl
 assert<AssertExtends<"params.slug", ExpandedAll>>()
 assert<AssertExtends<"params.year", ExpandedAll>>()
 assert<AssertExtends<"frontmatter.title", ExpandedAll>>()
+
+// Wildcards expand when a schema is given
+assert<AssertEqual<HasCollision<["params.*", "frontmatter.*"], TestSchema>, false>>()
+assert<AssertEqual<HasCollision<["params.*", "params.slug"], TestSchema>, false>>()
+assert<AssertEqual<
+  HasCollision<["params.*", "frontmatter.*"], { params: { title: string }; frontmatter: { title: string } }>,
+  true
+>>()
+
+// Selecting the same path twice is not a collision
+assert<AssertEqual<HasCollision<["params.slug", "params.slug"]>, false>>()
+
+// Undot expands wildcards
+assert<AssertEqual<Undot<TestSchema, ["params.*"]>, { slug: string; year: number }>>()
+assert<AssertEqual<
+  Undot<TestSchema, ["params.*", "body.html"]>,
+  { slug: string; year: number; html: string }
+>>()
 
 // =============================================================================
 // ValidateSelect Tests
