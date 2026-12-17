@@ -1,5 +1,7 @@
 import { describe, test, expect } from "bun:test"
 import path from "node:path"
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 
 const CLI_PATH = path.join(import.meta.dir, "../src/cli.ts")
 const PROJECT_DIR = path.join(import.meta.dir, "fixtures/project")
@@ -223,6 +225,41 @@ describe("raw output", () => {
     ])
     expect(exitCode).toBe(1)
     expect(stderr).toContain("mutually exclusive")
+  })
+
+  test("--raw delivers output beyond the 64 KiB pipe buffer to a slow reader", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "piq-large-"))
+    try {
+      await mkdir(path.join(dir, "docs"))
+      const count = 2000
+      for (let i = 0; i < count; i++) {
+        await writeFile(path.join(dir, "docs", `doc-${String(i).padStart(4, "0")}-${"x".repeat(40)}.md`), "")
+      }
+      await writeFile(
+        path.join(dir, "piq.config.ts"),
+        `import { z } from ${JSON.stringify(import.meta.resolve("zod"))}
+import { defineConfig } from ${JSON.stringify(path.join(import.meta.dir, "../src/config.ts"))}
+import { fileMarkdown } from ${JSON.stringify(path.join(import.meta.dir, "../../resolvers/src/index.ts"))}
+export default defineConfig({
+  collections: { docs: fileMarkdown({ base: "docs", path: "{slug}.md", frontmatter: z.object({}) }) },
+})
+`
+      )
+
+      // Bun.spawn drains its pipes eagerly, so a shell pipeline supplies the
+      // slow reader that lets the CLI's stdout back up
+      const proc = Bun.spawn(
+        ["sh", "-c", `bun "$0" docs --select file.path --raw | (sleep 0.5; cat)`, CLI_PATH],
+        { cwd: dir, stdout: "pipe", stderr: "pipe" }
+      )
+      const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+
+      expect(exitCode).toBe(0)
+      expect(stdout.length).toBeGreaterThan(65536)
+      expect(stdout.split("\n").filter(Boolean)).toHaveLength(count)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   test("zero rows print nothing", async () => {
