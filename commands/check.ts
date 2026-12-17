@@ -15,6 +15,10 @@ export const command = defineCommand({
       await g.activity("Check cli package", async () => {
         await r.exec("pnpm exec tsc --noEmit", { cwd: "packages/cli" });
       });
+
+      await g.activity("Check integration tests", async () => {
+        await r.exec("pnpm exec tsc --noEmit", { cwd: "packages/integration" });
+      });
     });
 
     r.reporter.success("Workspace checks complete");

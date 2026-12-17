@@ -5,7 +5,7 @@
  * Run with: bun run --bun tsc --noEmit
  */
 
-import { piq, from } from "piqit"
+import { from } from "piqit"
 import { fileMarkdown } from "@piqit/resolvers"
 import type { StandardSchema } from "piqit"
 
@@ -39,9 +39,9 @@ const resolver = fileMarkdown({
 
 type AssertEqual<T, U> = (<G>() => G extends T ? 1 : 2) extends <G>() => G extends U ? 1 : 2
   ? true
-  : never
+  : false
 
-type AssertExtends<T, U> = T extends U ? true : never
+type AssertExtends<T, U> = [T] extends [U] ? true : false
 
 declare function assertType<T extends true>(): void
 
@@ -50,7 +50,7 @@ declare function assertType<T extends true>(): void
 // =============================================================================
 
 // Test: Basic select infers correct types
-async function testBasicSelectInference() {
+export async function testBasicSelectInference() {
   const result = await from(resolver)
     .select("params.slug")
     .single()
@@ -64,7 +64,7 @@ async function testBasicSelectInference() {
 }
 
 // Test: Multi-select infers all fields
-async function testMultiSelectInference() {
+export async function testMultiSelectInference() {
   const results = await from(resolver)
     .select("params.slug", "frontmatter.title")
     .exec()
@@ -79,7 +79,7 @@ async function testMultiSelectInference() {
 }
 
 // Test: Alias select uses alias names
-async function testAliasSelectInference() {
+export async function testAliasSelectInference() {
   const results = await from(resolver)
     .select({ mySlug: "params.slug", myTitle: "frontmatter.title" })
     .exec()
@@ -94,7 +94,7 @@ async function testAliasSelectInference() {
 }
 
 // Test: single() returns undefined union
-async function testSingleReturnType() {
+export async function testSingleReturnType() {
   const result = await from(resolver)
     .select("params.slug")
     .single()
@@ -110,7 +110,7 @@ async function testSingleReturnType() {
 }
 
 // Test: execOrThrow() does NOT return undefined
-async function testExecOrThrowType() {
+export async function testExecOrThrowType() {
   const result = await from(resolver)
     .select("params.slug")
     .single()
@@ -122,7 +122,7 @@ async function testExecOrThrowType() {
 }
 
 // Test: stream() yields correct type
-async function testStreamType() {
+export async function testStreamType() {
   const stream = from(resolver).select("params.slug").stream()
 
   for await (const item of stream) {
@@ -132,33 +132,51 @@ async function testStreamType() {
 }
 
 // =============================================================================
-// Collision Detection Tests (EXPECTED ERRORS)
+// Collision Detection Tests
 // =============================================================================
 
-// NOTE: These tests verify collision detection at compile time.
-// If collision detection is working, uncommenting these lines should cause
-// TypeScript errors.
+// A resolver with `title` in both params and frontmatter
+const titledResolver = fileMarkdown({
+  base: "test/fixtures",
+  path: "{title}.md",
+  frontmatter: testSchema,
+})
 
-// Test: Same field name from different namespaces should error
-// @ts-expect-error - Collision: both 'params.title' and 'frontmatter.title' flatten to 'title'
-// async function testCollisionDetection() {
-//   // This would require a schema that has 'title' in both params and frontmatter
-//   // Since our test schema only has title in frontmatter, we can't easily test this
-// }
+// Test: Same field name from different namespaces is an error
+export function testCollisionDetection() {
+  // @ts-expect-error - both 'params.title' and 'frontmatter.title' flatten to 'title'
+  from(titledResolver).select("params.title", "frontmatter.title")
+
+  // @ts-expect-error - the wildcards both expand to a 'title' field
+  from(titledResolver).select("params.*", "frontmatter.*")
+
+  // Aliases resolve the collision
+  from(titledResolver).select({ pathTitle: "params.title", title: "frontmatter.title" })
+}
+
+// Test: Wildcards from different namespaces combine when their fields differ
+export async function testWildcardSelect() {
+  const results = await from(resolver).select("params.*", "frontmatter.*").exec()
+
+  assertType<
+    AssertEqual<
+      (typeof results)[number],
+      { year: string; slug: string; title: string; status: "draft" | "published" }
+    >
+  >()
+}
 
 // =============================================================================
 // Invalid Path Detection Tests
 // =============================================================================
 
-// Test: Invalid paths should not compile
-// Note: The actual path validation depends on the resolver's result schema
-// These tests document expected behavior
+// Test: Invalid paths do not compile
+export function testInvalidPaths() {
+  // @ts-expect-error - 'invalid' is not a namespace
+  from(resolver).select("invalid.slug")
 
-// @ts-expect-error - 'invalid' is not a valid namespace
-async function _testInvalidNamespace() {
-  // This won't work because 'invalid' isn't a namespace in the result type
-  // However, due to how TypeScript infers string literals, this may not error
-  // at compile time but will fail at runtime
+  // @ts-expect-error - 'missing' is not a frontmatter field
+  from(resolver).select("frontmatter.missing")
 }
 
 // =============================================================================
@@ -166,23 +184,23 @@ async function _testInvalidNamespace() {
 // =============================================================================
 
 // Test: Scan accepts partial path params
-async function testScanType() {
+export async function testScanType() {
   const results = await from(resolver)
     .scan({ year: "2024" }) // Only providing year, not slug
     .select("params.slug")
     .exec()
 
-  assertType<AssertEqual<typeof results, { slug: unknown }[]>>()
+  assertType<AssertEqual<typeof results, { slug: string }[]>>()
 }
 
 // Test: Filter accepts partial frontmatter fields
-async function testFilterType() {
+export async function testFilterType() {
   const results = await from(resolver)
     .filter({ status: "published" }) // Only providing status, not title
     .select("params.slug")
     .exec()
 
-  assertType<AssertEqual<typeof results, { slug: unknown }[]>>()
+  assertType<AssertEqual<typeof results, { slug: string }[]>>()
 }
 
 // =============================================================================
@@ -190,7 +208,7 @@ async function testFilterType() {
 // =============================================================================
 
 // Test: Chained methods preserve types
-async function testChainingTypes() {
+export async function testChainingTypes() {
   const results = await from(resolver)
     .scan({ year: "2024" })
     .filter({ status: "published" })
@@ -206,7 +224,7 @@ async function testChainingTypes() {
 }
 
 // Test: select() creates new builder (for type transformation)
-async function testSelectCreatesNewBuilder() {
+export async function testSelectCreatesNewBuilder() {
   const base = from(resolver)
   const withFilter = base.filter({ status: "published" })
 

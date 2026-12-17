@@ -193,7 +193,7 @@ export class QueryBuilder<
    * // Result: { slug: string; title: string }
    */
   select<P extends SelectablePaths<ResolverResult<TResolver>>[]>(
-    ...paths: P & (HasCollision<P> extends true ? never : P)
+    ...paths: P & (HasCollision<P, ResolverResult<TResolver>> extends true ? never : P)
   ): QueryBuilder<TResolver, Undot<ResolverResult<TResolver>, P>>
 
   /**
