@@ -279,10 +279,15 @@ export async function run(argv: string[]): Promise<number> {
 }
 
 if (import.meta.main) {
+  // Set exitCode rather than calling process.exit(): stdout writes to a pipe
+  // complete asynchronously once the 64 KiB pipe buffer fills, and exiting
+  // immediately drops whatever the reader hasn't consumed yet
   run(process.argv.slice(2))
-    .then((code) => process.exit(code))
+    .then((code) => {
+      process.exitCode = code
+    })
     .catch((error) => {
       console.error(error instanceof CliError ? error.message : error)
-      process.exit(1)
+      process.exitCode = 1
     })
 }
