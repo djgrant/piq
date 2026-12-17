@@ -67,21 +67,33 @@ export type {
 import type { SelectablePaths } from "./select-types.js"
 
 // =============================================================================
-// Filter Constraints
+// Scan and Filter Constraints
 // =============================================================================
 
 /**
- * Operator form of a filter constraint. `contains` substring-matches string
- * fields, and matches string-array fields when any element contains the
- * needle. Matching is case-sensitive.
+ * Operator form of a scan or filter constraint.
+ *
+ * - `equals` matches values that are strictly equal.
+ * - `contains` matches string values that include the substring, and string
+ *   arrays where any element includes it.
+ *
+ * Matching is case-sensitive. Set `ignoreCase: true` to compare strings
+ * without regard to case. `ignoreCase` has no effect on non-string values.
+ *
+ * @example
+ * { from: { equals: 'alice@example.com', ignoreCase: true } }
+ * { subject: { contains: 'kickoff', ignoreCase: true } }
  */
-export type FilterOperator = { contains: string }
+export type ConstraintOperator<T = unknown> =
+  | { equals: T; contains?: never; ignoreCase?: boolean }
+  | { contains: string; equals?: never; ignoreCase?: boolean }
 
 /**
- * A filter value: either an exact value or an operator object.
+ * Constraints accepted by `scan()` and `filter()`. Each value is either an
+ * exact value or a {@link ConstraintOperator}.
  */
-export type FilterConstraints<T> = {
-  [K in keyof T]?: T[K] | FilterOperator
+export type Constraints<T> = {
+  [K in keyof T]?: T[K] | ConstraintOperator<T[K]>
 }
 
 // =============================================================================
@@ -97,17 +109,18 @@ export type FilterConstraints<T> = {
  */
 export interface QuerySpec<TScan, TFilter, TSelect extends string> {
   /**
-   * Parameters for the initial scan phase (e.g., glob patterns).
+   * Parameters for the initial scan phase (e.g., path params).
    * These narrow down which files/items to consider.
+   * Values are exact matches or operator objects such as { contains: '...' }.
    */
-  scan?: Partial<TScan>
+  scan?: Constraints<TScan>
 
   /**
    * Parameters for filtering scanned items.
    * Applied after scan to further reduce the result set.
    * Values are exact matches or operator objects such as { contains: '...' }.
    */
-  filter?: FilterConstraints<TFilter>
+  filter?: Constraints<TFilter>
 
   /**
    * Fields to include in the result using dot-notation paths.

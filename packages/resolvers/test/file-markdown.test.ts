@@ -5,6 +5,8 @@ import { parseFrontmatter, parseFrontmatterStrict, readFrontmatter } from "../sr
 import { parseMarkdownBody, extractHeadings, slugify } from "../src/markdown"
 import type { StandardSchema } from "piqit"
 import path from "node:path"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 
 // =============================================================================
 // Test Fixtures Path
@@ -128,6 +130,15 @@ describe("compilePattern", () => {
   test("toGlobs prunes variants that omit a constrained param", () => {
     const pattern = compilePattern("{date}< {time}> - {slug}.md")
     expect(pattern.toGlobs({ time: "09-30-00" })).toEqual(["* 09-30-00 - *.md"])
+  })
+
+  test("toGlobs keeps a wildcard for operator constraints but still prunes omitting variants", () => {
+    const pattern = compilePattern("{date}< {time}> - {slug}.md")
+    expect(pattern.toGlobs({ time: { contains: "09" } })).toEqual(["* * - *.md"])
+    expect(pattern.toGlobs({ date: "2024-01-05", slug: { contains: "x" } }).sort()).toEqual([
+      "2024-01-05 * - *.md",
+      "2024-01-05 - *.md",
+    ])
   })
 
   test("toGlob throws when optional segments produce multiple variants", () => {
@@ -653,10 +664,10 @@ describe("fileMarkdown with optional path segments", () => {
 })
 
 // =============================================================================
-// Contains Filter
+// Constraint Operators
 // =============================================================================
 
-describe("contains filter", () => {
+describe("constraint operators", () => {
   const messagesResolver = fileMarkdown({
     base: path.join(import.meta.dir, "fixtures/messages"),
     path: "{date}< {time}> - {from} - {subject} [{id}].md",
@@ -671,46 +682,156 @@ describe("contains filter", () => {
     } satisfies StandardSchema<{ from: string; subject: string; summary: string }>,
   })
 
-  test("substring-matches string frontmatter fields", async () => {
-    const results = await messagesResolver.resolve({
-      filter: { subject: { contains: "Kickoff" } },
-      select: ["params.id", "frontmatter.subject"],
+  const ids = (rows: Array<{ params?: { id?: string } }>) => rows.map((r) => r.params?.id).sort()
+
+  describe("filter", () => {
+    test("contains substring-matches string frontmatter fields", async () => {
+      const results = await messagesResolver.resolve({
+        filter: { subject: { contains: "Kickoff" } },
+        select: ["params.id", "frontmatter.subject"],
+      })
+
+      expect(results.length).toBe(2) // timed and untimed fixture variants
+      expect(results.every((r) => r.frontmatter?.subject === "Kickoff notes")).toBe(true)
     })
 
-    expect(results.length).toBe(2) // timed and untimed fixture variants
-    expect(results.every((r) => r.frontmatter?.subject === "Kickoff notes")).toBe(true)
+    test("contains is case-sensitive by default", async () => {
+      const none = await messagesResolver.resolve({
+        filter: { subject: { contains: "kickoff" } },
+        select: ["params.id"],
+      })
+      expect(none.length).toBe(0)
+    })
+
+    test("contains with ignoreCase ignores case", async () => {
+      const results = await messagesResolver.resolve({
+        filter: { subject: { contains: "KICKOFF", ignoreCase: true } },
+        select: ["params.id"],
+      })
+      expect(ids(results)).toEqual(["abc123", "abc123"])
+    })
+
+    test("equals with ignoreCase ignores case", async () => {
+      const results = await messagesResolver.resolve({
+        filter: { from: { equals: "BOB", ignoreCase: true } },
+        select: ["params.id"],
+      })
+      expect(ids(results)).toEqual(["def456"])
+    })
+
+    test("equals without ignoreCase is exact", async () => {
+      const none = await messagesResolver.resolve({
+        filter: { from: { equals: "BOB" } },
+        select: ["params.id"],
+      })
+      expect(none.length).toBe(0)
+    })
+
+    test("contains substring-matches within string arrays", async () => {
+      const resolver = fileMarkdown({
+        base: FIXTURES_PATH,
+        path: "{year}/{slug}.md",
+        frontmatter: postFrontmatterSchema,
+      })
+
+      const results = await resolver.resolve({
+        filter: { tags: { contains: "TUTORIAL", ignoreCase: true } } as never,
+        select: ["params.slug"],
+      })
+
+      expect(results.length).toBe(1)
+      expect(results[0].params?.slug).toBe("hello-world")
+    })
+
+    test("combines with equality filters", async () => {
+      const results = await messagesResolver.resolve({
+        filter: { from: "alice", subject: { contains: "notes" } },
+        select: ["params.id"],
+      })
+      expect(results.length).toBe(2)
+    })
+
+    test("rejects invalid operators even when no files match", async () => {
+      await expect(
+        messagesResolver.resolve({
+          scan: { id: "nonexistent" },
+          filter: { subject: { contain: "x" } } as never,
+          select: ["params.id"],
+        })
+      ).rejects.toThrow("Invalid constraint")
+    })
   })
 
-  test("contains does not match non-substrings and stays case-sensitive", async () => {
-    const none = await messagesResolver.resolve({
-      filter: { subject: { contains: "kickoff" } },
-      select: ["params.id"],
-    })
-    expect(none.length).toBe(0)
-  })
-
-  test("substring-matches within string arrays", async () => {
-    const resolver = fileMarkdown({
-      base: FIXTURES_PATH,
-      path: "{year}/{slug}.md",
-      frontmatter: postFrontmatterSchema,
+  describe("scan", () => {
+    test("equals with ignoreCase matches path params without case", async () => {
+      const results = await messagesResolver.resolve({
+        scan: { from: { equals: "ALICE", ignoreCase: true } },
+        select: ["params.id"],
+      })
+      expect(ids(results)).toEqual(["abc123", "abc123"])
     })
 
-    const results = await resolver.resolve({
-      filter: { tags: { contains: "tutorial" } } as never,
-      select: ["params.slug"],
+    test("contains is case-sensitive by default", async () => {
+      const none = await messagesResolver.resolve({
+        scan: { subject: { contains: "retro" } },
+        select: ["params.id"],
+      })
+      expect(none.length).toBe(0)
     })
 
-    expect(results.length).toBe(1)
-    expect(results[0].params?.slug).toBe("hello-world")
-  })
-
-  test("combines with equality filters", async () => {
-    const results = await messagesResolver.resolve({
-      filter: { from: "alice", subject: { contains: "notes" } },
-      select: ["params.id"],
+    test("contains with ignoreCase ignores case", async () => {
+      const results = await messagesResolver.resolve({
+        scan: { subject: { contains: "retro", ignoreCase: true } },
+        select: ["params.id"],
+      })
+      expect(ids(results)).toEqual(["def456"])
     })
-    expect(results.length).toBe(2)
+
+    test("equals without ignoreCase behaves like an exact value", async () => {
+      const results = await messagesResolver.resolve({
+        scan: { from: { equals: "bob" } },
+        select: ["params.id"],
+      })
+      expect(ids(results)).toEqual(["def456"])
+    })
+
+    test("an operator on an optional param excludes files without it", async () => {
+      const results = await messagesResolver.resolve({
+        scan: { time: { contains: "09" } },
+        select: ["params.date", "params.time"],
+      })
+      expect(results.map((r) => r.params?.time)).toEqual(["09-30-00"])
+    })
+
+    test("combines operators with exact values", async () => {
+      const results = await messagesResolver.resolve({
+        scan: { date: "2024-01-05", subject: { contains: "KICK", ignoreCase: true } },
+        select: ["params.id"],
+      })
+      expect(ids(results)).toEqual(["abc123", "abc123"])
+    })
+
+    test("operators match on paths without opening files", async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), "piq-scan-"))
+      try {
+        // Files without frontmatter would throw if the resolver read them
+        await writeFile(path.join(dir, "Alice - Kickoff.md"), "no frontmatter")
+        await writeFile(path.join(dir, "Bob - Retro.md"), "no frontmatter")
+        const resolver = fileMarkdown({
+          base: dir,
+          path: "{from} - {subject}.md",
+          frontmatter: postFrontmatterSchema,
+        })
+
+        const results = await resolver.resolve({
+          scan: { from: { equals: "alice", ignoreCase: true } },
+          select: ["params.subject"],
+        })
+        expect(results.map((r) => r.params?.subject)).toEqual(["Kickoff"])
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
   })
 })
 

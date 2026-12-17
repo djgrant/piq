@@ -28,8 +28,8 @@ export type {
 
   // Query types
   QuerySpec,
-  FilterOperator,
-  FilterConstraints,
+  ConstraintOperator,
+  Constraints,
 
   // Resolver types
   Resolver,

@@ -1,0 +1,78 @@
+import { describe, test, expect } from "bun:test"
+import { staticContent } from "../src/static"
+
+const messages = staticContent([
+  {
+    params: { year: "2024", from: "alice", subject: "Kickoff notes" },
+    frontmatter: { from: "Alice@Example.com", subject: "Kickoff notes", tags: ["Planning"] },
+  },
+  {
+    params: { year: "2024", from: "bob", subject: "Retro summary" },
+    frontmatter: { from: "bob@example.com", subject: "Retro summary", tags: ["retro"] },
+  },
+  {
+    params: { year: "2025", from: "Alice", subject: "Planning" },
+    frontmatter: { from: "alice@example.com", subject: "Planning", tags: [] },
+  },
+])
+
+async function subjects(spec: Parameters<typeof messages.resolve>[0]) {
+  const rows = await messages.resolve({ ...spec, select: ["params.subject"] })
+  return rows.map((row) => (row as { params: { subject: string } }).params.subject)
+}
+
+describe("staticContent scan", () => {
+  test("exact values match path params", async () => {
+    expect(await subjects({ scan: { from: "alice" }, select: [] })).toEqual(["Kickoff notes"])
+  })
+
+  test("exact values are compared as strings", async () => {
+    expect(await subjects({ scan: { year: 2025 }, select: [] })).toEqual(["Planning"])
+  })
+
+  test("equals with ignoreCase ignores case", async () => {
+    expect(
+      await subjects({ scan: { from: { equals: "ALICE", ignoreCase: true } }, select: [] })
+    ).toEqual(["Kickoff notes", "Planning"])
+  })
+
+  test("contains is case-sensitive unless ignoreCase is set", async () => {
+    expect(await subjects({ scan: { subject: { contains: "kick" } }, select: [] })).toEqual([])
+    expect(
+      await subjects({ scan: { subject: { contains: "kick", ignoreCase: true } }, select: [] })
+    ).toEqual(["Kickoff notes"])
+  })
+})
+
+describe("staticContent filter", () => {
+  test("equals with ignoreCase ignores case", async () => {
+    expect(
+      await subjects({
+        filter: { from: { equals: "alice@example.com", ignoreCase: true } },
+        select: [],
+      })
+    ).toEqual(["Kickoff notes", "Planning"])
+  })
+
+  test("icontains matches string-array elements", async () => {
+    expect(
+      await subjects({ filter: { tags: { contains: "planning", ignoreCase: true } }, select: [] })
+    ).toEqual(["Kickoff notes"])
+  })
+
+  test("combines scan and filter constraints", async () => {
+    expect(
+      await subjects({
+        scan: { year: "2024" },
+        filter: { subject: { contains: "SUMMARY", ignoreCase: true } },
+        select: [],
+      })
+    ).toEqual(["Retro summary"])
+  })
+
+  test("rejects invalid operators", async () => {
+    await expect(subjects({ filter: { subject: { contain: "x" } }, select: [] })).rejects.toThrow(
+      "Invalid constraint"
+    )
+  })
+})
