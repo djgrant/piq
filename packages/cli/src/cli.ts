@@ -20,22 +20,29 @@ const USAGE = `Usage:
   piq <collection> [options]             Run a query
 
 Query options:
-  --scan k=v        Constrain path params (repeatable, cheapest stage)
-  --filter k=v      Equality-match loaded fields (repeatable)
-  --filter k~=v     Substring-match string fields (case-sensitive)
-  --select a,b,c    Dot-paths to return (required for queries)
+  --scan k[:op]=v     Constrain path params (repeatable, cheapest stage)
+  --filter k[:op]=v   Constrain loaded fields (repeatable)
+  --select a,b,c      Dot-paths to return (required for queries)
   --sort path[:desc]  Sort by dot-path (repeatable, asc default)
-  --limit n         Cap result count (applied after sort)
+  --limit n           Cap result count (applied after sort)
+
+Operators (op defaults to eq):
+  eq                  Equals
+  ieq                 Equals, ignoring case
+  contains            Contains the substring (or an array element does)
+  icontains           Contains the substring, ignoring case
+
+  e.g. --scan from:ieq=alice@example.com --filter subject:icontains=kickoff
 
 Output options:
-  --json            JSON array instead of JSON lines
-  --table           Aligned table for humans
-  --raw             Plain values, one per line (single --select path)
-  --raw0            Plain values, NUL-separated (for xargs -0)
+  --json              JSON array instead of JSON lines
+  --table             Aligned table for humans
+  --raw               Plain values, one per line (single --select path)
+  --raw0              Plain values, NUL-separated (for xargs -0)
 
 Other:
-  --config <path>   Explicit config file (default: nearest piq.config.ts)
-  --help            Show this help
+  --config <path>     Explicit config file (default: nearest piq.config.ts)
+  --help              Show this help
 `
 
 class CliError extends Error {}
@@ -58,9 +65,53 @@ async function readSkill(): Promise<string> {
 function parsePair(input: string, flag: string): [string, string] {
   const eq = input.indexOf("=")
   if (eq === -1) {
-    throw new CliError(`--${flag} expects key=value, got: ${input}`)
+    throw new CliError(`--${flag} expects field[:op]=value, got: ${input}`)
   }
   return [input.slice(0, eq), input.slice(eq + 1)]
+}
+
+const OPERATORS = ["eq", "ieq", "contains", "icontains"] as const
+type Operator = (typeof OPERATORS)[number]
+
+/**
+ * Parses a `field[:op]=value` constraint into the library's constraint form.
+ * Plain `eq` stays an exact value so resolvers can use it to narrow globs.
+ *
+ * @param coerce - Whether equality values become JSON primitives. Scan values
+ *   are path params, which are always strings.
+ */
+function parseConstraint(input: string, flag: string, coerce: boolean): [string, unknown] {
+  const [lhs, value] = parsePair(input, flag)
+
+  if (lhs.endsWith("~")) {
+    throw new CliError(
+      `--${flag} ${input} is no longer supported. Use --${flag} ${lhs.slice(0, -1)}:contains=${value}`
+    )
+  }
+
+  const colon = lhs.indexOf(":")
+  const field = colon === -1 ? lhs : lhs.slice(0, colon)
+  const op = colon === -1 ? "eq" : lhs.slice(colon + 1)
+  if (!field) {
+    throw new CliError(`--${flag} expects field[:op]=value, got: ${input}`)
+  }
+  if (!OPERATORS.includes(op as Operator)) {
+    throw new CliError(
+      `Unknown operator '${op}' in --${flag} ${input}. Use one of: ${OPERATORS.join(", ")}`
+    )
+  }
+
+  const exact = coerce ? coerceValue(value) : value
+  switch (op as Operator) {
+    case "eq":
+      return [field, exact]
+    case "ieq":
+      return [field, { equals: exact, ignoreCase: true }]
+    case "contains":
+      return [field, { contains: value }]
+    case "icontains":
+      return [field, { contains: value, ignoreCase: true }]
+  }
 }
 
 /** Coerce CLI strings to JSON primitives where unambiguous */
@@ -219,17 +270,13 @@ export async function run(argv: string[]): Promise<number> {
 
   let query = from(resolver) as QueryBuilder<AnyResolver, Record<string, unknown>>
 
-  for (const pair of values.scan ?? []) {
-    const [key, value] = parsePair(pair, "scan")
-    query = query.scan({ [key]: value })
+  for (const input of values.scan ?? []) {
+    const [field, constraint] = parseConstraint(input, "scan", false)
+    query = query.scan({ [field]: constraint })
   }
-  for (const pair of values.filter ?? []) {
-    const [key, value] = parsePair(pair, "filter")
-    if (key.endsWith("~")) {
-      query = query.filter({ [key.slice(0, -1)]: { contains: value } })
-    } else {
-      query = query.filter({ [key]: coerceValue(value) })
-    }
+  for (const input of values.filter ?? []) {
+    const [field, constraint] = parseConstraint(input, "filter", true)
+    query = query.filter({ [field]: constraint })
   }
   for (const sortSpec of values.sort ?? []) {
     const [sortPath, direction = "asc"] = sortSpec.split(":")

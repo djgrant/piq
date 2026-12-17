@@ -66,7 +66,9 @@ export interface CompiledPattern {
   /**
    * Generate a glob pattern, optionally constraining specific params.
    *
-   * @param constraints - Optional param values to use instead of wildcards
+   * @param constraints - Optional param values to use instead of wildcards.
+   *   Strings, numbers and booleans are inserted literally. Other values, such
+   *   as operator objects, mark the param as present but keep its wildcard.
    * @returns A glob pattern string
    *
    * @example
@@ -81,7 +83,7 @@ export interface CompiledPattern {
    * that omit a constrained param are pruned. Patterns without optional
    * segments yield a single glob.
    *
-   * @param constraints - Optional param values to use instead of wildcards
+   * @param constraints - Optional param values, as in `toGlob()`
    * @returns Deduplicated glob pattern strings
    */
   toGlobs(constraints?: Record<string, unknown>): string[]
@@ -131,6 +133,10 @@ const REGEX_ESCAPE = /[.*+?^${}()|[\]\\]/g
  * Literal text is escaped so paths containing e.g. `[id]` match verbatim.
  */
 const GLOB_ESCAPE = /[*?[\]{}()!\\]/g
+
+function isGlobLiteral(value: unknown): value is string | number | boolean {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+}
 
 type PatternPart =
   | { kind: "literal"; value: string }
@@ -264,10 +270,9 @@ export function compilePattern(pattern: string): CompiledPattern {
             glob += part.value.replace(GLOB_ESCAPE, "\\$&")
           } else {
             const value = constraints?.[part.name]
-            glob +=
-              value !== undefined && value !== null
-                ? String(value).replace(GLOB_ESCAPE, "\\$&")
-                : "*"
+            glob += isGlobLiteral(value)
+              ? String(value).replace(GLOB_ESCAPE, "\\$&")
+              : "*"
           }
         }
       }

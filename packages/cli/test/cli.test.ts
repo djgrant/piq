@@ -118,15 +118,76 @@ describe("piq CLI", () => {
   })
 })
 
-describe("contains filter", () => {
-  test("--filter k~=v substring-matches", async () => {
-    const { stdout, exitCode } = await runCli([
+describe("constraint operators", () => {
+  async function slugs(args: string[]): Promise<string[]> {
+    const { stdout, stderr, exitCode } = await runCli([
       "notes",
-      "--filter", "title~=Note",
+      ...args,
+      "--sort", "params.slug",
       "--select", "params.slug",
+      "--raw",
     ])
+    expect(stderr).toBe("")
     expect(exitCode).toBe(0)
-    expect(stdout.trim().split("\n").length).toBe(3)
+    return stdout.split("\n").filter(Boolean)
+  }
+
+  test("field=value is an exact match", async () => {
+    expect(await slugs(["--filter", "status=draft"])).toEqual(["second-note"])
+    expect(await slugs(["--filter", "status=Draft"])).toEqual([])
+  })
+
+  test(":eq is the same as field=value", async () => {
+    expect(await slugs(["--filter", "status:eq=draft"])).toEqual(["second-note"])
+    expect(await slugs(["--filter", "priority:eq=3"])).toEqual(["third-note"])
+  })
+
+  test(":ieq matches exactly, ignoring case", async () => {
+    expect(await slugs(["--filter", "status:ieq=DRAFT"])).toEqual(["second-note"])
+    expect(await slugs(["--filter", "title:ieq=second"])).toEqual([])
+  })
+
+  test(":ieq coerces numbers like :eq", async () => {
+    expect(await slugs(["--filter", "priority:ieq=3"])).toEqual(["third-note"])
+  })
+
+  test(":contains substring-matches case-sensitively", async () => {
+    expect(await slugs(["--filter", "title:contains=Note"])).toEqual([
+      "first-note",
+      "second-note",
+      "third-note",
+    ])
+    expect(await slugs(["--filter", "title:contains=note"])).toEqual([])
+  })
+
+  test(":icontains substring-matches ignoring case", async () => {
+    expect(await slugs(["--filter", "title:icontains=SECOND"])).toEqual(["second-note"])
+  })
+
+  test(":icontains matches string-array elements", async () => {
+    expect(await slugs(["--filter", "tags:icontains=ALPHA"])).toEqual(["third-note"])
+  })
+
+  test("scan supports every operator", async () => {
+    expect(await slugs(["--scan", "slug=first-note"])).toEqual(["first-note"])
+    expect(await slugs(["--scan", "slug:eq=first-note"])).toEqual(["first-note"])
+    expect(await slugs(["--scan", "slug:ieq=FIRST-NOTE"])).toEqual(["first-note"])
+    expect(await slugs(["--scan", "slug:contains=FIRST"])).toEqual([])
+    expect(await slugs(["--scan", "slug:icontains=FIRST"])).toEqual(["first-note"])
+  })
+
+  test("scan and filter operators combine", async () => {
+    expect(
+      await slugs([
+        "--scan", "year:eq=2024",
+        "--filter", "title:icontains=note",
+        "--filter", "status:ieq=PUBLISHED",
+      ])
+    ).toEqual(["first-note"])
+  })
+
+  test("values may contain = and : without being misparsed", async () => {
+    expect(await slugs(["--filter", "title:contains=a=b:c"])).toEqual([])
   })
 
   test("zero rows is a clean empty result, no stderr noise", async () => {
@@ -138,6 +199,43 @@ describe("contains filter", () => {
     expect(exitCode).toBe(0)
     expect(stdout.trim()).toBe("")
     expect(stderr.trim()).toBe("")
+  })
+
+  test("the removed ~= syntax errors with its replacement", async () => {
+    const { stderr, exitCode } = await runCli([
+      "notes",
+      "--filter", "title~=Note",
+      "--select", "params.slug",
+    ])
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain("--filter title~=Note is no longer supported")
+    expect(stderr).toContain("--filter title:contains=Note")
+  })
+
+  test("unknown operators error with the valid operators", async () => {
+    const { stderr, exitCode } = await runCli([
+      "notes",
+      "--scan", "slug:like=first",
+      "--select", "params.slug",
+    ])
+    expect(exitCode).toBe(1)
+    expect(stderr).toContain("Unknown operator 'like' in --scan slug:like=first")
+    expect(stderr).toContain("eq, ieq, contains, icontains")
+  })
+
+  test("a missing field or = errors with the expected form", async () => {
+    for (const input of [":ieq=x", "title"]) {
+      const { stderr, exitCode } = await runCli(["notes", "--filter", input, "--select", "params.slug"])
+      expect(exitCode).toBe(1)
+      expect(stderr).toContain("--filter expects field[:op]=value")
+    }
+  })
+
+  test("--help documents the operators", async () => {
+    const { stdout, exitCode } = await runCli(["--help"])
+    expect(exitCode).toBe(0)
+    expect(stdout).toContain("--filter k[:op]=v")
+    expect(stdout).toContain("icontains")
   })
 })
 

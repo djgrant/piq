@@ -29,10 +29,10 @@
  */
 
 import type { Resolver, StandardSchema } from "piqit"
-import { matchesConstraint } from "./filter.js"
+import { compileFilter, compileScan } from "./filter.js"
 
 // =============================================================================
-// Filter Helpers
+// Helpers
 // =============================================================================
 
 /**
@@ -53,41 +53,12 @@ function getByPath(obj: unknown, path: string): unknown {
 }
 
 /**
- * Default filter implementation - checks equality on frontmatter fields.
+ * Returns a namespace of an item, or an empty record when it is missing, so
+ * any constraint on a field in that namespace fails to match.
  */
-function defaultFilter<T>(item: T, filter: Partial<Record<string, unknown>>): boolean {
-  const frontmatter = (item as Record<string, unknown>).frontmatter as Record<string, unknown> | undefined
-
-  if (!frontmatter) {
-    return Object.keys(filter).length === 0
-  }
-
-  for (const [key, constraint] of Object.entries(filter)) {
-    if (!matchesConstraint(frontmatter[key], constraint)) {
-      return false
-    }
-  }
-
-  return true
-}
-
-/**
- * Check if scan constraints match params.
- */
-function matchesScan<T>(item: T, scan: Partial<Record<string, unknown>>): boolean {
-  const params = (item as Record<string, unknown>).params as Record<string, unknown> | undefined
-
-  if (!params) {
-    return Object.keys(scan).length === 0
-  }
-
-  for (const [key, value] of Object.entries(scan)) {
-    if (value !== undefined && params[key] !== value) {
-      return false
-    }
-  }
-
-  return true
+function namespace(item: unknown, name: "params" | "frontmatter"): Record<string, unknown> {
+  const value = (item as Record<string, unknown>)[name]
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {}
 }
 
 /**
@@ -204,12 +175,14 @@ export function staticContent<T extends object>(
 
       // Apply scan constraints (filter by params)
       if (spec.scan && Object.keys(spec.scan).length > 0) {
-        results = results.filter((item) => matchesScan(item, spec.scan!))
+        const matchesScan = compileScan(spec.scan)
+        results = results.filter((item) => matchesScan(namespace(item, "params")))
       }
 
       // Apply filter constraints (filter by frontmatter)
       if (spec.filter && Object.keys(spec.filter).length > 0) {
-        results = results.filter((item) => defaultFilter(item, spec.filter!))
+        const matchesFilter = compileFilter(spec.filter)
+        results = results.filter((item) => matchesFilter(namespace(item, "frontmatter")))
       }
 
       // Apply select to return only requested fields

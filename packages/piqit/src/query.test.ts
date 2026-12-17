@@ -507,4 +507,34 @@ describe("filter constraints", () => {
 
     expect(receivedFilter).toEqual({ title: { contains: "Rule 30" } })
   })
+
+  test("scan and filter operators with ignoreCase pass through unchanged", async () => {
+    let received: { scan?: unknown; filter?: unknown } = {}
+    const resolver: Resolver<
+      StandardSchema<{ from: string }>,
+      StandardSchema<{ subject: string }>,
+      StandardSchema<{ params: { from: string } }>
+    > = {
+      schema: {
+        scanParams: createSchema<{ from: string }>(),
+        filterParams: createSchema<{ subject: string }>(),
+        result: createSchema<{ params: { from: string } }>(),
+      },
+      async resolve(spec) {
+        received = { scan: spec.scan, filter: spec.filter }
+        return []
+      },
+    }
+
+    await from(resolver)
+      .scan({ from: { equals: "alice", ignoreCase: true } })
+      .filter({ subject: { contains: "kickoff", ignoreCase: true } })
+      .select("params.from")
+      .exec()
+
+    expect(received).toEqual({
+      scan: { from: { equals: "alice", ignoreCase: true } },
+      filter: { subject: { contains: "kickoff", ignoreCase: true } },
+    })
+  })
 })

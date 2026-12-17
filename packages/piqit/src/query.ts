@@ -9,7 +9,7 @@ import type {
   StandardSchema,
   Infer,
   QuerySpec,
-  FilterConstraints,
+  Constraints,
   SelectablePaths,
   HasCollision,
   Undot,
@@ -83,8 +83,8 @@ export class QueryBuilder<
   TResult = ResolverResult<TResolver>
 > {
   private resolver: TResolver
-  private _scanConstraints?: Partial<ResolverScan<TResolver>>
-  private _filterConstraints?: FilterConstraints<ResolverFilter<TResolver>>
+  private _scanConstraints?: Constraints<ResolverScan<TResolver>>
+  private _filterConstraints?: Constraints<ResolverFilter<TResolver>>
   private _selectPaths?: string[]
   private _selectAliases?: Record<string, string>
   private _sortKeys?: SortKey[]
@@ -99,12 +99,16 @@ export class QueryBuilder<
   // ===========================================================================
 
   /**
-   * Set scan constraints to narrow the initial data set.
+   * Set scan constraints to narrow the initial data set. Values are exact
+   * matches or operator objects, as in {@link QueryBuilder.filter}.
    *
-   * @param constraints - Partial scan parameters
+   * @param constraints - Scan parameters
    * @returns This builder for chaining
+   *
+   * @example
+   * query.scan({ year: '2024', subject: { contains: 'kickoff', ignoreCase: true } })
    */
-  scan(constraints: Partial<ResolverScan<TResolver>>): this {
+  scan(constraints: Constraints<ResolverScan<TResolver>>): this {
     this._scanConstraints = { ...this._scanConstraints, ...constraints }
     return this
   }
@@ -115,16 +119,25 @@ export class QueryBuilder<
 
   /**
    * Set filter constraints to further narrow results. Values are exact
-   * matches, or operator objects: { contains: '...' } substring-matches
-   * string fields (and string-array elements), case-sensitively.
+   * matches, or operator objects:
+   *
+   * - `{ equals: value }` matches exactly.
+   * - `{ contains: 'text' }` substring-matches string fields and
+   *   string-array elements.
+   *
+   * Matching is case-sensitive unless the operator sets `ignoreCase: true`.
    *
    * @param constraints - Filter parameters
    * @returns This builder for chaining
    *
    * @example
-   * query.filter({ status: 'published', subject: { contains: 'Rule 30' } })
+   * query.filter({
+   *   status: 'published',
+   *   from: { equals: 'alice@example.com', ignoreCase: true },
+   *   subject: { contains: 'rule 30', ignoreCase: true },
+   * })
    */
-  filter(constraints: FilterConstraints<ResolverFilter<TResolver>>): this {
+  filter(constraints: Constraints<ResolverFilter<TResolver>>): this {
     this._filterConstraints = { ...this._filterConstraints, ...constraints }
     return this
   }

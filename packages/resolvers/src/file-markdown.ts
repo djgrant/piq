@@ -15,7 +15,7 @@ import {
   readFrontmatterPickStrict,
   type FrontmatterParseOptions,
 } from "./frontmatter.js"
-import { matchesFilter } from "./filter.js"
+import { compileFilter, compileScan, exactScanValue } from "./filter.js"
 import {
   parseMarkdownBody,
   type BodyOptions,
@@ -326,9 +326,18 @@ export function fileMarkdown<
       > = []
 
       // 1. Generate glob variants from scan constraints (optional path
-      //    segments produce multiple globs)
+      //    segments produce multiple globs). Exact, case-sensitive values
+      //    narrow the glob; operator constraints keep their segment as a
+      //    wildcard and are checked against the extracted params below.
       const scanConstraints = spec.scan as Record<string, unknown> | undefined
-      const globPatterns = pattern.toGlobs(scanConstraints)
+      const matchesScan = compileScan(scanConstraints)
+      const matchesFilter = compileFilter(spec.filter as Record<string, unknown> | undefined)
+      const globConstraints: Record<string, unknown> = {}
+      for (const [key, constraint] of Object.entries(scanConstraints ?? {})) {
+        if (constraint === undefined || constraint === null) continue
+        globConstraints[key] = exactScanValue(constraint) ?? constraint
+      }
+      const globPatterns = pattern.toGlobs(globConstraints)
 
       // 2. Find matching files using Bun.Glob, deduped across variants
       const fileSet = new Set<string>()
@@ -358,18 +367,9 @@ export function fileMarkdown<
         const params = pattern.match(relativePath)
         if (!params) continue
 
-        // Variant globs can over-match, so re-verify scan constraints
-        // against the extracted params
-        if (scanConstraints) {
-          let mismatch = false
-          for (const [key, value] of Object.entries(scanConstraints)) {
-            if (value !== undefined && value !== null && params[key] !== String(value)) {
-              mismatch = true
-              break
-            }
-          }
-          if (mismatch) continue
-        }
+        // Globs can over-match (variants, and wildcards left for operator
+        // constraints), so check every scan constraint against the params
+        if (!matchesScan(params)) continue
 
         const fullPath = path.join(basePath, relativePath)
 
@@ -409,7 +409,7 @@ export function fileMarkdown<
           }
 
           // Check filter constraints
-          if (hasFilter && !matchesFilter(frontmatter, spec.filter as Record<string, unknown>)) {
+          if (hasFilter && !matchesFilter(frontmatter)) {
             continue
           }
         }
