@@ -22,23 +22,20 @@ npm install piqit @piqit/resolvers
 
 ## Documentation
 
-The docs are organized into three sections that match the docs site structure.
+The docs are organized into two sections that match the docs site structure.
 
-### Guide
+### User Manual
 
-- [Getting Started](docs/guide/index.md)
-- [Concepts](docs/guide/concepts.md)
-- [Recipes](docs/guide/recipes.md)
-
-### Reference
-
-- [API Reference](docs/reference/api.md)
-- [Resolvers](docs/reference/resolvers.md)
-- [Resolver Types](docs/reference/types.md)
+- [Introduction](docs/manual/introduction.md)
+- [Installation](docs/manual/installation.md)
+- [Quick Start](docs/manual/quickstart.md)
+- [Query Pipeline](docs/manual/query-pipeline.md)
+- [Recipes](docs/manual/recipes.md)
+- [Resolvers](docs/manual/resolvers.md)
+- [CLI](docs/manual/cli.md)
 
 ### Packages
 
-- [Packages Overview](docs/packages/index.md)
 - [`piqit`](docs/packages/piqit.md)
 - [`@piqit/resolvers`](docs/packages/resolvers.md)
 - [`@piqit/cli`](docs/packages/cli.md)
