@@ -50,8 +50,10 @@ enum Step {
     SetVariable(Option<&'static str>),
     /// Waits until the last change is old enough for the manifest to be saved
     Wait,
+    /// Runs several commands at once, which share the saved manifest
     Query {
         no_cache: bool,
+        commands: usize,
     },
 }
 
@@ -73,7 +75,8 @@ fn step() -> impl Strategy<Value = Step> {
         3 => (change(), 0u64..25).prop_map(|(change, ms)| Step::ChangeDuringQuery(change, ms)),
         1 => value.prop_map(Step::SetVariable),
         3 => Just(Step::Wait),
-        6 => prop::bool::weighted(0.1).prop_map(|no_cache| Step::Query { no_cache }),
+        6 => (prop::bool::weighted(0.1), select(&[1, 1, 1, 4][..]))
+            .prop_map(|(no_cache, commands)| Step::Query { no_cache, commands }),
     ]
 }
 
@@ -163,7 +166,7 @@ proptest! {
                 }
                 Step::SetVariable(value) => variable = *value,
                 Step::Wait => std::thread::sleep(Duration::from_millis(25)),
-                Step::Query { no_cache } => {
+                Step::Query { no_cache, commands } => {
                     let text = fs::read_to_string(dir.join("schema.txt")).unwrap_or_default();
                     let mut parts: Vec<_> = fs::read_dir(dir.join("parts"))
                         .unwrap()
@@ -171,9 +174,17 @@ proptest! {
                         .collect();
                     parts.sort();
                     let expected = format!("{text}-{}-{}", variable.unwrap_or(""), parts.concat());
-                    let mut command = piq(dir, variable);
-                    command.args(no_cache.then_some("--no-cache"));
-                    prop_assert_eq!(output(&mut command), expected);
+                    let outputs: Vec<String> = std::thread::scope(|scope| {
+                        let run = || {
+                            let mut command = piq(dir, variable);
+                            output(command.args(no_cache.then_some("--no-cache")))
+                        };
+                        let running: Vec<_> = (0..*commands).map(|_| scope.spawn(run)).collect();
+                        running.into_iter().map(|c| c.join().unwrap()).collect()
+                    });
+                    for output in outputs {
+                        prop_assert_eq!(&output, &expected);
+                    }
                 }
             }
         }
