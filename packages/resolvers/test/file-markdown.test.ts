@@ -52,7 +52,7 @@ describe("resolve", () => {
     const base = path.relative(process.cwd(), FIXTURES_PATH)
     const relative = fileMarkdown({ base, path: "{year}/{slug}.md", frontmatter: post })
     const results = await relative.resolve({ scan: { year: "2023" }, select: ["file.path"] })
-    expect(results).toEqual([{ file: { path: path.join(base, "2023/old-post.md") } }])
+    expect(results).toEqual([{ file: { path: `${base.replaceAll(path.sep, "/")}/2023/old-post.md` } }])
   })
 })
 

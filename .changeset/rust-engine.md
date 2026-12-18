@@ -20,5 +20,6 @@ Breaking changes:
 - `@piqit/resolvers` no longer exports `compilePattern`, `createParamsSchema`, `slugify`, `extractHeadings`, `markdownToHtml` or the functions that read frontmatter from files. `parseFrontmatter` and `parseMarkdownBody` remain.
 - `FrontmatterParseError` is now `DocumentError`.
 - Missing and null values sort last in both directions.
+- `file.path` uses `/` on Windows too.
 - A repeated frontmatter key keeps its first value.
 - An undefined value in `filter()` is an error.

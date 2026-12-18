@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+/// File times come from a clock that can be a few milliseconds behind the one
+/// that programs read, so a new change can look slightly older than it is.
+const CLOCK_LAG: Duration = Duration::from_millis(20);
 
 /// Something a manifest depends on.
 ///
@@ -37,10 +41,13 @@ impl Input {
         }
     }
 
-    /// Reports whether the input is a file that changed at or after a time.
+    /// Reports whether the input is a file that may have changed at or after a
+    /// time.
     pub(crate) fn changed_since(&self, root: &Path, time: SystemTime) -> bool {
         match self {
-            Self::File { path } => modified(&root.join(path)).is_some_and(|(_, at)| at >= time),
+            Self::File { path } => {
+                modified(&root.join(path)).is_some_and(|(_, at)| at + CLOCK_LAG >= time)
+            }
             Self::Env { .. } => false,
         }
     }

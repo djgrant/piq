@@ -70,9 +70,13 @@ fn check(base: &Path, case: &Value) -> Result<(), String> {
     };
     let mut actual: Vec<Value> =
         serde_json::from_str(&rows.to_json(keys)).map_err(|e| format!("invalid JSON: {e}"))?;
-    let expected = case["rows"]
-        .to_string()
-        .replace("$BASE", base.to_str().unwrap());
+    let expected = case["rows"].to_string().replace(
+        "$BASE",
+        &base
+            .to_str()
+            .unwrap()
+            .replace(std::path::MAIN_SEPARATOR, "/"),
+    );
     let mut expected: Vec<Value> = serde_json::from_str(&expected).unwrap();
     for row in expected.iter_mut().chain(&mut actual) {
         normalise(row);

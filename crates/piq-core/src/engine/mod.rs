@@ -359,8 +359,15 @@ impl Plan {
             .unwrap_or_else(|| compare_str(&ca.path, &cb.path))
     }
 
+    /// Returns the path to show for a file. It uses `/` on every platform, as
+    /// path patterns do.
     fn file_path(&self, candidate: &Candidate) -> String {
-        let base = self.base.trim_end_matches('/');
+        let base = if cfg!(windows) {
+            self.base.replace('\\', "/")
+        } else {
+            self.base.to_owned()
+        };
+        let base = base.trim_end_matches('/');
         match base.strip_prefix("./").unwrap_or(base) {
             "" | "." => candidate.path.clone(),
             base => format!("{base}/{}", candidate.path),
