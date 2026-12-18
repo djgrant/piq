@@ -6,16 +6,37 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A release downloads the binaries from its commit's run on main
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    name: CI
-    runs-on: ubuntu-latest
+  test:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: darwin-arm64, runner: macos-latest }
+          - { platform: darwin-x64, runner: macos-15-intel }
+          # Binaries need at least the glibc version of the system that built
+          # them, so these use the oldest runners
+          - { platform: linux-x64, runner: ubuntu-22.04 }
+          - { platform: linux-arm64, runner: ubuntu-22.04-arm }
+          - { platform: win32-x64, runner: windows-latest }
 
     steps:
+      # The projects in spec/ share their content through links
+      - name: Allow symbolic links
+        if: runner.os == 'Windows'
+        run: git config --global core.symlinks true
+
       - name: Checkout
         uses: actions/checkout@v7
 
@@ -31,10 +52,13 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --filter '!@piqit/docs-site'
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
 
-      # Build first: resolvers/cli resolve `piqit` through its emitted
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "!@piqit/docs-site"
+
+      # Build first: packages resolve each other through their emitted
       # dist/*.d.ts, so the typecheck pass needs the declarations to exist.
       - name: Build
         run: pnpm run build
@@ -42,8 +66,41 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
-      - name: Run tests
+      - name: Run TypeScript tests
         run: pnpm run test
 
       - name: Run Rust tests
         run: cargo test --locked
+
+      - name: Run Swift tests
+        if: runner.os == 'macOS'
+        run: swift test
+        working-directory: packages/piq-swift
+
+      - name: Install and run the packages
+        run: node scripts/smoke-install.mjs
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: |
+            packages/native/platforms/${{ matrix.platform }}/piq.node
+            packages/native/platforms/${{ matrix.platform }}/piq${{ runner.os == 'Windows' && '.exe' || '' }}
+          if-no-files-found: error
+
+  lint:
+    name: Rust lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings

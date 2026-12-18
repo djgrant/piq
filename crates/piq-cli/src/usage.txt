@@ -27,6 +27,7 @@ Output options:
 
 Other:
   --config <path>     Explicit config file (default: nearest piq.config.ts,
-                      piq.config.js or piq.json)
+                      piq.config.js, piq.config.swift or piq.json)
   --no-cache          Load the config again instead of using saved settings
+  --version           Print the version
   --help              Show this help

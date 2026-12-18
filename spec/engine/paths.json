@@ -277,7 +277,7 @@
   {
     "name": "exact scan treats glob characters literally",
     "files": {
-      "a*.md": "",
+      "[ab].md": "",
       "ab.md": ""
     },
     "collection": {
@@ -285,7 +285,7 @@
     },
     "query": {
       "scan": {
-        "slug": "a*"
+        "slug": "[ab]"
       },
       "select": [
         "params.slug"
@@ -293,7 +293,7 @@
     },
     "rows": [
       {
-        "params.slug": "a*"
+        "params.slug": "[ab]"
       }
     ]
   },

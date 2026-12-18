@@ -1,5 +1,5 @@
 use crate::input::hash;
-use crate::Manifest;
+use crate::{Manifest, VERSION};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Write};
@@ -56,8 +56,8 @@ impl Cache {
     /// Returns the manifest for a config if none of its inputs have changed.
     pub(crate) fn get(&self, config: &Path) -> Option<Manifest> {
         let entry: Entry = serde_json::from_slice(&fs::read(self.path(config)).ok()?).ok()?;
-        let current = entry.piq == env!("CARGO_PKG_VERSION")
-            && entry.fingerprints == fingerprints(&entry.manifest, config);
+        let current =
+            entry.piq == VERSION && entry.fingerprints == fingerprints(&entry.manifest, config);
         current.then_some(entry.manifest)
     }
 
@@ -78,7 +78,7 @@ impl Cache {
             return;
         }
         let entry = Entry {
-            piq: env!("CARGO_PKG_VERSION").into(),
+            piq: VERSION.into(),
             fingerprints: fingerprints(manifest, config),
             manifest: manifest.clone(),
         };

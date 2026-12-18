@@ -1,0 +1,24 @@
+---
+"piqit": major
+"@piqit/native": major
+"@piqit/resolvers": major
+"@piqit/cli": major
+---
+
+Queries now run in a native engine, written in Rust.
+
+- `fileMarkdown` works in Node.js as well as Bun, and reads files on other threads.
+- The `piq` command is a native program. It starts in about 3 ms, and loads a `piq.config.ts` only when it changes. Declare environment variables that a config uses with `inputs` and `env()`.
+- Queries with a limit stop reading files early when the sort starts with path params.
+- Projects can use `piq.json` or `piq.config.swift` instead of a TypeScript config.
+
+Breaking changes:
+
+- `fileMarkdown` and `piq` need macOS, Linux with glibc, or 64-bit Windows. `staticContent` still runs anywhere.
+- Node.js 22.18 or Bun is needed to load a `piq.config.ts`.
+- The `frontmatterParse` option is removed.
+- `@piqit/resolvers` no longer exports `compilePattern`, `createParamsSchema`, `slugify`, `extractHeadings`, `markdownToHtml` or the functions that read frontmatter from files. `parseFrontmatter` and `parseMarkdownBody` remain.
+- `FrontmatterParseError` is now `DocumentError`.
+- Missing and null values sort last in both directions.
+- A repeated frontmatter key keeps its first value.
+- An undefined value in `filter()` is an error.
