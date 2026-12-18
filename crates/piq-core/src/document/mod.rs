@@ -2,6 +2,7 @@
 
 pub(crate) mod frontmatter;
 pub(crate) mod markdown;
+mod yaml;
 
 use crate::{BodyPart, Error, Value};
 use frontmatter::{find_fence, AllKeys, Fence};

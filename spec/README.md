@@ -37,6 +37,7 @@ Each case creates some files, runs a query, and lists the rows it must return:
 Some rules apply to every case:
 
 - Rows that tie on every sort key are ordered by file path. Without a `sort`, all rows are.
+- Frontmatter is YAML. Valid YAML gives the values of the YAML 1.2 core schema, with these differences: anchors, aliases and tags are text, infinity is text, every number form of JavaScript's `Number()` is a number, and a top-level key with no value is missing. Text that is not valid YAML, such as `title: @sveltejs/kit`, is a string.
 - Missing and null values sort last in both directions.
 - A field that a document lacks is absent from the row. A field that is null is `null`.
 - A repeated frontmatter key keeps its first value.
@@ -54,9 +55,12 @@ Cases only cover what someone thought of, so tests also run random queries on ra
 | --- | --- |
 | `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. A limit returns the first rows of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
+| `sdks/typescript/tests/yaml.test.ts` | Frontmatter has the same values as in the `yaml` package |
 | `sdks/typescript/tests/random.test.ts` | `staticContent`, which matches in TypeScript, returns the same rows as the Rust engine |
 
 `pok test` runs a few hundred cases. `pok test random` runs thousands, and so does CI every night. **When a random test finds a bug in a query, add a case to `engine/`.** The Rust tests print failures in that format.
+
+Random text still misses what people really write. `pok test documents <directory>` compares the frontmatter of your own Markdown files with the `yaml` package, and lists each difference.
 
 A change to the rules above needs the same change in `reference.rs`. Keep that file simple enough to check by reading, and do not share code with the engine.
 

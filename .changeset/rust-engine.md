@@ -22,5 +22,7 @@ Breaking changes:
 - Sorting a field that mixes numbers and strings puts the numbers first.
 - `file.path` uses `/` on Windows too.
 - A repeated frontmatter key keeps its first value.
+- Frontmatter values follow YAML. Maps and nested lists are objects and arrays, where they were text. Comments are removed, escapes in quoted text are replaced, `>` joins lines, and `|` and `>` text ends with a line break.
+- Lists without indent, and `|-` and `>-` text, now work.
 - An undefined value in `filter()` is an error, with `staticContent` too.
 - `staticContent` treats `{ equals: null }` in `scan()` as no constraint, as `fileMarkdown` does.

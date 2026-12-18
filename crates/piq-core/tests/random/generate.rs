@@ -99,7 +99,9 @@ const STRINGS: &[(&str, &str)] = &[
     ("Hello", "Hello"),
     ("hello", "hello"),
     ("HELLO world", "HELLO world"),
-    ("a:b # c", "a:b # c"),
+    ("a:b#c", "a:b#c"),
+    ("it's \"x\"\n", "\"it's \\\"x\\\"\\n\""),
+    ("it's", "'it''s'"),
     ("é", "é"),
     ("É", "'É'"),
     ("🎉", "🎉"),
@@ -287,7 +289,19 @@ fn field() -> impl Strategy<Value = (Option<Value>, String)> {
     let lines = vec(select(&["one", "two: 2", "  - three", "---x"][..]), 2..4);
     prop_oneof![
         6 => scalar().prop_map(|(value, text)| (Some(value), format!(" {text}"))),
+        1 => scalar().prop_map(|(value, text)| (Some(value), format!(" {text} # note"))),
         1 => Just((None, String::new())),
+        1 => vec((select(FIELDS), scalar()), 1..3).prop_map(|entries| {
+            let mut value = Map::new();
+            let mut text = String::new();
+            for (name, (item, item_text)) in entries {
+                if !value.contains_key(name) {
+                    value.insert(name.into(), item);
+                    text += &format!("\n  {name}: {item_text}");
+                }
+            }
+            (Some(Value::Object(value)), text)
+        }),
         2 => (list, any::<bool>()).prop_map(|(items, block)| {
             let (values, texts): (Vec<Value>, Vec<String>) = items.into_iter().unzip();
             let text = if block && !texts.is_empty() {
@@ -301,7 +315,7 @@ fn field() -> impl Strategy<Value = (Option<Value>, String)> {
             // The first line sets the indent that the others lose
             let lines: Vec<&str> = std::iter::once("first").chain(lines).collect();
             let text: String = lines.iter().map(|line| format!("\n  {line}")).collect();
-            (Some(json!(lines.join("\n"))), format!(" |{text}"))
+            (Some(json!(lines.join("\n"))), format!(" |-{text}"))
         }),
     ]
 }

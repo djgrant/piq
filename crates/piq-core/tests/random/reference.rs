@@ -76,6 +76,7 @@ pub fn normalise(value: &mut Value) {
     match value {
         Value::Number(n) => *value = json!(n.as_f64()),
         Value::Array(items) => items.iter_mut().for_each(normalise),
+        Value::Object(fields) => fields.values_mut().for_each(normalise),
         _ => {}
     }
 }
@@ -114,7 +115,7 @@ fn matches(constraint: &Value, actual: Option<&Value>) -> bool {
     match (constraint.get("equals").unwrap_or(constraint), actual) {
         (Value::String(a), Value::String(b)) => fold(a) == fold(b),
         (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
-        (_, Value::Array(_)) => false,
+        (_, Value::Array(_) | Value::Object(_)) => false,
         (a, b) => a == b,
     }
 }
@@ -157,6 +158,7 @@ fn text(value: &Value) -> String {
             });
             items.collect::<Vec<_>>().join(",")
         }
+        Value::Object(_) => "[object Object]".into(),
         other => other.to_string(),
     }
 }
