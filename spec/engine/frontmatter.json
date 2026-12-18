@@ -1144,5 +1144,44 @@
         "frontmatter.c": "|x x"
       }
     ]
+  },
+  {
+    "name": "reads what it can from frontmatter that is not valid YAML",
+    "files": {
+      "a.md": "---\n_id:7\ntags:\n[a, b]\nitem: x\n- y\nplain: one # comment\n  two\nfolded: one\n  two # comment\n  three\nlist:\n  - a\n  stray\n  - b\nmap:\n  ok: 1\n  ? k\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter._id",
+        "frontmatter.tags",
+        "frontmatter.item",
+        "frontmatter.plain",
+        "frontmatter.folded",
+        "frontmatter.list",
+        "frontmatter.map"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter._id": 7,
+        "frontmatter.tags": [
+          "a",
+          "b"
+        ],
+        "frontmatter.item": "x",
+        "frontmatter.plain": "one",
+        "frontmatter.folded": "one two",
+        "frontmatter.list": [
+          "a",
+          "b"
+        ],
+        "frontmatter.map": {
+          "ok": 1
+        }
+      }
+    ]
   }
 ]
