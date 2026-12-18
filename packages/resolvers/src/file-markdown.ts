@@ -188,13 +188,12 @@ function needsFile(selectPaths: string[]): boolean {
 /**
  * Get which body parts are needed based on select paths.
  */
-function getNeededBodyParts(selectPaths: string[]): BodyOptions {
+function getNeededBodyParts(selectPaths: string[], exposed: BodyOptions): BodyOptions {
   const result: BodyOptions = {}
 
   for (const path of selectPaths) {
     if (path === "body.*") {
-      // Need all body parts
-      return { raw: true, html: true, headings: true }
+      return { ...exposed }
     }
     if (path === "body.raw") result.raw = true
     if (path === "body.html") result.html = true
@@ -359,7 +358,7 @@ export function fileMarkdown<
       const wantFrontmatter = needsFrontmatter(spec.select)
       const wantBody = needsBody(spec.select)
       const hasFilter = spec.filter && Object.keys(spec.filter).length > 0
-      const neededBodyParts = wantBody ? getNeededBodyParts(spec.select) : {}
+      const neededBodyParts = wantBody ? getNeededBodyParts(spec.select, bodyOptions) : {}
       const { wantAll: wantAllFrontmatter, keys: frontmatterKeys } = getFrontmatterKeys(
         spec.select,
         (spec.filter as Record<string, unknown> | undefined) ?? undefined

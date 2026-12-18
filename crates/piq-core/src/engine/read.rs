@@ -1,0 +1,170 @@
+//! Reads the parts of a document that a query needs.
+
+use super::candidate::Candidate;
+use crate::document::frontmatter::{self, find_fence, AllKeys, Fence, Visitor};
+use crate::document::markdown::{body_part, body_text};
+use crate::plan::{Field, Plan};
+use crate::{BodyPart, Constraint, Error, Value};
+use std::fs::File;
+use std::io::{self, Read};
+
+/// Values read from a document.
+#[derive(Default)]
+pub struct Contents {
+    /// One value for each of the plan's keys
+    pub values: Vec<Option<Value>>,
+    /// Every frontmatter field, when the query selects all of them
+    pub all: Vec<(String, Value)>,
+    pub body: String,
+}
+
+/// Frontmatter is usually shorter than this, so one read is enough.
+const READ_SIZE: usize = 8192;
+
+/// Finds the plan's keys, and stops at the first value its filter rejects.
+struct PlanKeys<'a> {
+    keys: &'a [(String, Option<Constraint>)],
+    values: Vec<Option<Value>>,
+    seen: Vec<bool>,
+    remaining: usize,
+    rejected: bool,
+}
+
+impl Visitor for PlanKeys<'_> {
+    fn slot(&mut self, key: &str) -> Option<usize> {
+        let slot = self.keys.iter().position(|(k, _)| k == key).filter(|i| !self.seen[*i])?;
+        self.seen[slot] = true;
+        Some(slot)
+    }
+
+    fn store(&mut self, slot: usize, value: Option<Value>) {
+        self.remaining -= 1;
+        self.rejected |= !accepts(&self.keys[slot].1, value.as_ref());
+        self.values[slot] = value;
+    }
+
+    fn done(&self) -> bool {
+        self.rejected || self.remaining == 0
+    }
+}
+
+fn accepts(constraint: &Option<Constraint>, value: Option<&Value>) -> bool {
+    constraint.as_ref().is_none_or(|c| value.is_some_and(|v| c.matches(v)))
+}
+
+pub fn body_value(part: BodyPart, contents: &Contents) -> Value {
+    body_part(part, &contents.body)
+}
+
+impl Plan {
+    /// Reads one document. Returns `None` when the filter rejects it.
+    pub(super) fn read(
+        &self,
+        candidate: &Candidate,
+        buffer: &mut Vec<u8>,
+    ) -> Result<Option<Contents>, Error> {
+        let mut file = self.open(candidate)?;
+        let mut contents = Contents::default();
+        buffer.clear();
+        if self.reads_frontmatter() {
+            let (start, end) = self.read_frontmatter(candidate, &mut file, buffer)?;
+            let yaml = String::from_utf8_lossy(&buffer[start..end]);
+            match self.parse_frontmatter(&yaml) {
+                Some((values, all)) => (contents.values, contents.all) = (values, all),
+                None => return Ok(None),
+            }
+        }
+        if self.selects_body() && !self.defers_bodies() {
+            file.read_to_end(buffer).map_err(|e| self.error(candidate, e))?;
+            contents.body = body_text(buffer);
+        }
+        Ok(Some(contents))
+    }
+
+    pub(super) fn read_body(
+        &self,
+        candidate: &Candidate,
+        buffer: &mut Vec<u8>,
+    ) -> Result<String, Error> {
+        buffer.clear();
+        self.open(candidate)?
+            .read_to_end(buffer)
+            .map_err(|e| self.error(candidate, e))?;
+        Ok(body_text(buffer))
+    }
+
+    /// Returns the values of the plan's keys, and all fields if the query
+    /// selects them. Returns `None` when the filter rejects the document.
+    #[allow(clippy::type_complexity)]
+    fn parse_frontmatter(
+        &self,
+        yaml: &str,
+    ) -> Option<(Vec<Option<Value>>, Vec<(String, Value)>)> {
+        let mut all = AllKeys::default();
+        let values = if self.select.contains(&Field::AllFrontmatter) {
+            frontmatter::parse(yaml, &mut all);
+            let find = |key: &str| all.0.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+            self.keys.iter().map(|(key, _)| find(key)).collect()
+        } else {
+            let mut keys = PlanKeys {
+                keys: &self.keys,
+                values: vec![None; self.keys.len()],
+                seen: vec![false; self.keys.len()],
+                remaining: self.keys.len(),
+                rejected: false,
+            };
+            frontmatter::parse(yaml, &mut keys);
+            if keys.rejected {
+                return None;
+            }
+            keys.values
+        };
+        let accepted = self.keys.iter().zip(&values).all(|((_, c), v)| accepts(c, v.as_ref()));
+        accepted.then_some((values, all.0))
+    }
+
+    /// Reads until the closing fence is in the buffer, and returns the range
+    /// of the text between the fences.
+    fn read_frontmatter(
+        &self,
+        candidate: &Candidate,
+        file: &mut File,
+        buffer: &mut Vec<u8>,
+    ) -> Result<(usize, usize), Error> {
+        let fail = |message: &str| Err(self.error(candidate, message));
+        loop {
+            let searched = buffer.len();
+            // Doubling keeps long frontmatter from needing many reads
+            let read = read_more(file, buffer, READ_SIZE.max(searched))
+                .map_err(|e| self.error(candidate, e))?;
+            match find_fence(buffer, searched) {
+                Fence::Closed { start, end, .. } => return Ok((start, end)),
+                Fence::Open if read > 0 => {}
+                Fence::Open if !buffer.is_empty() => {
+                    return fail("opening frontmatter fence is not closed")
+                }
+                Fence::Open | Fence::Missing => return fail("missing YAML frontmatter block"),
+                Fence::Malformed => {
+                    return fail("opening frontmatter fence must be followed by a newline")
+                }
+            }
+        }
+    }
+
+    fn open(&self, candidate: &Candidate) -> Result<File, Error> {
+        File::open(self.dir.join(&candidate.path)).map_err(|e| self.error(candidate, e))
+    }
+
+    fn error(&self, candidate: &Candidate, message: impl std::fmt::Display) -> Error {
+        Error::in_file(message, self.file_path(candidate))
+    }
+}
+
+/// Appends up to `size` bytes to the buffer and returns how many were read.
+fn read_more(file: &mut File, buffer: &mut Vec<u8>, size: usize) -> io::Result<usize> {
+    let len = buffer.len();
+    buffer.resize(len + size, 0);
+    let read = file.read(&mut buffer[len..]);
+    buffer.truncate(len + *read.as_ref().unwrap_or(&0));
+    read
+}

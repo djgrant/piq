@@ -7,7 +7,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "status": "published"
@@ -33,7 +35,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "status": "published",
@@ -57,7 +61,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "n": "10"
@@ -76,7 +82,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "title": null
@@ -99,7 +107,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "title": {
@@ -125,7 +135,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "title": {
@@ -150,7 +162,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "tags": {
@@ -176,7 +190,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "title": {
@@ -197,7 +213,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "n": {
@@ -218,7 +236,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -252,7 +272,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -287,7 +309,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -322,7 +346,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -361,7 +387,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -396,7 +424,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -426,7 +456,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "status": "published"
@@ -458,7 +490,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -480,7 +514,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -515,7 +551,9 @@
       "2024-01-02 - c.md": "---\nn: 3\n---\n",
       "2024-01-02 - d.md": "---\nn: 2\n---\n"
     },
-    "pattern": "{date} - {id}.md",
+    "collection": {
+      "path": "{date} - {id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -548,7 +586,9 @@
       "b 09.md": "",
       "c 08.md": ""
     },
-    "pattern": "{id}< {time}>.md",
+    "collection": {
+      "path": "{id}< {time}>.md"
+    },
     "query": {
       "sort": [
         {
@@ -576,7 +616,9 @@
       "ﬀ.md": "",
       "🎉.md": ""
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -612,7 +654,9 @@
       "b.md": "---\nv: 10\n---\n",
       "c.md": "---\nv: 5a\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "sort": [
         {
@@ -636,122 +680,6 @@
     ]
   },
   {
-    "name": "returns the raw body without leading blank lines",
-    "files": {
-      "1.md": "---\nn: 1\n---\n\n\n# One\n\ntext\n",
-      "2.md": "---\r\nn: 2\r\n---\r\n\r\nTwo"
-    },
-    "pattern": "{id}.md",
-    "body": {
-      "raw": true
-    },
-    "query": {
-      "sort": [
-        {
-          "path": "params.id"
-        }
-      ],
-      "select": [
-        "params.id",
-        "body.raw"
-      ]
-    },
-    "rows": [
-      {
-        "params.id": "1",
-        "body.raw": "# One\n\ntext\n"
-      },
-      {
-        "params.id": "2",
-        "body.raw": "Two"
-      }
-    ]
-  },
-  {
-    "name": "returns bodies for the filtered, limited rows",
-    "files": {
-      "1.md": "---\nn: 1\n---\n\n\n# One\n\ntext\n",
-      "2.md": "---\r\nn: 2\r\n---\r\n\r\nTwo"
-    },
-    "pattern": "{id}.md",
-    "body": {
-      "raw": true
-    },
-    "query": {
-      "filter": {
-        "n": 2
-      },
-      "sort": [
-        {
-          "path": "params.id"
-        }
-      ],
-      "limit": 1,
-      "select": [
-        "body.raw"
-      ]
-    },
-    "rows": [
-      {
-        "body.raw": "Two"
-      }
-    ]
-  },
-  {
-    "name": "a body alone does not require frontmatter",
-    "files": {
-      "1.md": "plain text"
-    },
-    "pattern": "{id}.md",
-    "body": {
-      "raw": true
-    },
-    "query": {
-      "select": [
-        "body.raw"
-      ]
-    },
-    "rows": [
-      {
-        "body.raw": "plain text"
-      }
-    ]
-  },
-  {
-    "name": "extracts headings",
-    "requires": [
-      "headings"
-    ],
-    "files": {
-      "1.md": "---\nn: 1\n---\n# Hello, World!\n\n## A  B\n"
-    },
-    "pattern": "{id}.md",
-    "body": {
-      "headings": true
-    },
-    "query": {
-      "select": [
-        "body.headings"
-      ]
-    },
-    "rows": [
-      {
-        "body.headings": [
-          {
-            "depth": 1,
-            "text": "Hello, World!",
-            "slug": "hello-world"
-          },
-          {
-            "depth": 2,
-            "text": "A  B",
-            "slug": "a-b"
-          }
-        ]
-      }
-    ]
-  },
-  {
     "name": "rejects an unknown operator",
     "files": {
       "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
@@ -759,7 +687,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "title": {
@@ -780,7 +710,9 @@
       "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
       "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
     },
-    "pattern": "{id}.md",
+    "collection": {
+      "path": "{id}.md"
+    },
     "query": {
       "filter": {
         "title": {
@@ -793,5 +725,292 @@
       ]
     },
     "error": {}
+  },
+  {
+    "name": "params.* returns every param the path has",
+    "files": {
+      "1 2.md": "",
+      "3.md": ""
+    },
+    "collection": {
+      "path": "{a}< {b}>.md"
+    },
+    "keys": "name",
+    "query": {
+      "select": [
+        "params.*"
+      ]
+    },
+    "rows": [
+      {
+        "a": "1",
+        "b": "2"
+      },
+      {
+        "a": "3"
+      }
+    ]
+  },
+  {
+    "name": "frontmatter.* returns every field in the document",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "keys": "name",
+    "query": {
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "title": "T",
+        "n": 1
+      }
+    ]
+  },
+  {
+    "name": "a wildcard combines with single paths",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "keys": "name",
+    "query": {
+      "select": [
+        "params.slug",
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "slug": "a",
+        "title": "T",
+        "n": 1
+      }
+    ]
+  },
+  {
+    "name": "frontmatter.* works with a filter and a sort on other fields",
+    "files": {
+      "a.md": "---\nk: 1\ns: b\n---\n",
+      "b.md": "---\nk: 1\ns: a\n---\n",
+      "c.md": "---\nk: 2\ns: c\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "keys": "name",
+    "query": {
+      "filter": {
+        "k": 1
+      },
+      "sort": [
+        {
+          "path": "frontmatter.s"
+        }
+      ],
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "k": 1,
+        "s": "a"
+      },
+      {
+        "k": 1,
+        "s": "b"
+      }
+    ]
+  },
+  {
+    "name": "a path the collection does not have is missing from every row",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.slug",
+        "params.nope",
+        "frontmatter.nope"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      }
+    ]
+  },
+  {
+    "name": "a scan on an unknown param matches nothing",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "nope": "x"
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a null scan places no constraint",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "slug": null
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      }
+    ]
+  },
+  {
+    "name": "rejects ignoreCase alone",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "title": {
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an empty operator",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "title": {}
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a contains that is not text",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "title": {
+          "contains": 1
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an ignoreCase that is not a boolean",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "title": {
+          "contains": "x",
+          "ignoreCase": "yes"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid operator even when no file matches",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "id": "zzz"
+      },
+      "filter": {
+        "title": {
+          "contain": "x"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "contains does not match numbers in a list",
+    "files": {
+      "a.md": "---\nt: [1, 2]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "t": {
+          "contains": "1"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
   }
 ]

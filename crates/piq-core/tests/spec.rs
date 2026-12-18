@@ -1,11 +1,9 @@
-//! Runs the shared cases in `conformance/` against this engine.
+//! Runs the shared cases in `spec/engine` against this engine.
 
+use piq_core::{Collection, Error, Keys, Plan, Query, Rows};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
-
-/// Features from a case's `requires` that this engine does not have yet.
-const UNSUPPORTED: &[&str] = &["headings"];
 
 fn decode_base64(text: &str) -> Vec<u8> {
     const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -41,25 +39,32 @@ fn write_files(base: &Path, case: &Value) {
     }
 }
 
+fn run(base: &Path, case: &Value) -> Result<Rows, Error> {
+    let mut collection = case["collection"].clone();
+    collection["base"] = json!(base);
+    let invalid = |e: serde_json::Error| Error::new(e.to_string());
+    let collection: Collection = serde_json::from_value(collection).map_err(invalid)?;
+    let query: Query = serde_json::from_value(case["query"].clone()).map_err(invalid)?;
+    Plan::new(Path::new("/"), &collection, &query)?.run()
+}
+
 /// Returns a description of the problem when the case fails.
 fn check(base: &Path, case: &Value) -> Result<(), String> {
-    let plan = json!({ "base": base, "pattern": case["pattern"], "query": case["query"] });
-    let result: Value = serde_json::from_str(&piq_core::query_json(&plan.to_string()))
-        .map_err(|e| format!("invalid JSON output: {e}"))?;
+    let result = run(base, case);
     if let Some(expected) = case.get("error") {
-        let error = result.get("error").ok_or("expected an error")?;
-        if let Some(file) = expected["file"].as_str() {
-            let actual = error["file"].as_str().unwrap_or_default();
-            if !actual.ends_with(file) {
-                return Err(format!("expected the error to name {file}, got {error}"));
-            }
-        }
-        return Ok(());
+        let error = result.err().ok_or("expected an error")?;
+        let file = expected["file"].as_str().unwrap_or_default();
+        return match error.file.as_deref().unwrap_or_default().ends_with(file) {
+            true => Ok(()),
+            false => Err(format!("expected the error to name {file}, got {error:?}")),
+        };
     }
+    let rows = result.map_err(|e| e.message)?;
+    let keys = if case["keys"] == "name" { Keys::Name } else { Keys::Path };
+    let mut actual: Vec<Value> =
+        serde_json::from_str(&rows.to_json(keys)).map_err(|e| format!("invalid JSON: {e}"))?;
     let expected = case["rows"].to_string().replace("$BASE", base.to_str().unwrap());
     let mut expected: Vec<Value> = serde_json::from_str(&expected).unwrap();
-    let mut actual = result["rows"].as_array().ok_or(format!("{result}"))?.clone();
-    // Both engines write numbers in their shortest form, so 1.0 and 1 are equal
     for row in expected.iter_mut().chain(&mut actual) {
         normalise(row);
     }
@@ -73,6 +78,7 @@ fn check(base: &Path, case: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Makes `1` and `1.0` equal, as JSON does not distinguish them.
 fn normalise(value: &mut Value) {
     match value {
         Value::Number(n) => *value = json!(n.as_f64()),
@@ -83,10 +89,10 @@ fn normalise(value: &mut Value) {
 }
 
 #[test]
-fn conformance() {
-    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
-    let root: PathBuf = std::env::temp_dir().join(format!("piq-conformance-{}", std::process::id()));
-    let (mut passed, mut skipped, mut failures) = (0, vec![], vec![]);
+fn engine_spec() {
+    let cases_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/engine");
+    let root: PathBuf = std::env::temp_dir().join(format!("piq-spec-{}", std::process::id()));
+    let (mut passed, mut failures) = (0, vec![]);
     for entry in fs::read_dir(cases_dir).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_none_or(|e| e != "json") {
@@ -95,11 +101,6 @@ fn conformance() {
         let cases: Vec<Value> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         for (i, case) in cases.iter().enumerate() {
             let name = case["name"].as_str().unwrap();
-            let needs = case["requires"].as_array().into_iter().flatten();
-            if needs.into_iter().any(|r| UNSUPPORTED.contains(&r.as_str().unwrap())) {
-                skipped.push(name.to_owned());
-                continue;
-            }
             let base = root.join(path.file_stem().unwrap()).join(i.to_string());
             write_files(&base, case);
             match check(&base, case) {
@@ -109,6 +110,7 @@ fn conformance() {
         }
     }
     fs::remove_dir_all(&root).unwrap();
-    println!("{passed} passed, skipped: {skipped:?}");
+    println!("{passed} passed");
+    assert!(passed > 0, "no cases were found");
     assert!(failures.is_empty(), "{} failed:\n{}", failures.len(), failures.join("\n"));
 }

@@ -114,6 +114,44 @@ fn parse_value(s: &str) -> Value {
     }
 }
 
+/// Receives keys as [`parse`] finds them.
+pub trait Visitor {
+    /// Returns where to store the key's value, or `None` to ignore the key.
+    fn slot(&mut self, key: &str) -> Option<usize>;
+    /// Takes a value, which is `None` when the key has none.
+    fn store(&mut self, slot: usize, value: Option<Value>);
+    /// Returns true once no more values are needed.
+    fn done(&self) -> bool;
+}
+
+/// Collects every key, in document order. A repeated key keeps its first
+/// value.
+#[derive(Default)]
+pub struct AllKeys(pub Vec<(String, Value)>);
+
+impl Visitor for AllKeys {
+    fn slot(&mut self, key: &str) -> Option<usize> {
+        if self.0.iter().any(|(k, _)| k == key) {
+            return None;
+        }
+        self.0.push((key.to_owned(), Value::Null));
+        Some(self.0.len() - 1)
+    }
+
+    fn store(&mut self, slot: usize, value: Option<Value>) {
+        match value {
+            Some(value) => self.0[slot].1 = value,
+            None => {
+                self.0.remove(slot);
+            }
+        }
+    }
+
+    fn done(&self) -> bool {
+        false
+    }
+}
+
 enum Pending<'a> {
     Inline(&'a str),
     /// A key with no inline value. Its value may be block text or a list
@@ -121,114 +159,87 @@ enum Pending<'a> {
     List(Vec<Value>),
 }
 
-/// Parses the requested keys, storing each value at its key's index in `out`.
-///
-/// `accept` is called with each value as it is found. Parsing stops and
-/// returns `false` as soon as it rejects one.
-pub fn parse_keys(
-    yaml: &str,
-    keys: &[String],
-    out: &mut Vec<Option<Value>>,
-    accept: impl Fn(usize, &Value) -> bool,
-) -> bool {
-    out.clear();
-    out.resize(keys.len(), None);
-    let mut remaining = keys.len();
-    // The key being read. The index is `None` when the key was not requested
-    let mut current: Option<(Option<usize>, Pending)> = None;
-
-    let mut commit = |current: &mut Option<(Option<usize>, Pending)>, remaining: &mut usize| {
-        let Some((Some(index), pending)) = current.take() else {
-            return true;
-        };
-        *remaining -= 1;
-        let value = match pending {
-            Pending::Inline(s) => parse_value(s),
-            Pending::List(items) => Value::Array(items),
-            Pending::Block { lines, .. } => match lines.as_slice() {
-                [] => return true,
-                [line] => parse_value(line),
-                lines => Value::String(lines.join("\n")),
+impl Pending<'_> {
+    fn into_value(self) -> Option<Value> {
+        match self {
+            Self::Inline(s) => Some(parse_value(s)),
+            Self::List(items) => Some(Value::Array(items)),
+            Self::Block { lines, .. } => match lines.as_slice() {
+                [] => None,
+                [line] => Some(parse_value(line)),
+                lines => Some(Value::String(lines.join("\n"))),
             },
-        };
-        let accepted = accept(index, &value);
-        out[index] = Some(value);
-        accepted
-    };
+        }
+    }
 
-    let mut seen = vec![false; keys.len()];
-    let mut rest = Some(yaml);
-    while let Some(text) = rest {
-        let line = match memchr(b'\n', text.as_bytes()) {
-            Some(at) => {
-                rest = Some(&text[at + 1..]);
-                text[..at].strip_suffix('\r').unwrap_or(&text[..at])
+    /// Adds a line to the value. Returns false when the line is not part of
+    /// it.
+    fn push(&mut self, line: &str) -> bool {
+        match self {
+            Self::Inline(_) => false,
+            Self::List(items) => {
+                let item = split_item(line);
+                items.extend(item.map(parse_value));
+                item.is_some()
             }
-            None => {
-                rest = None;
-                text
-            }
-        };
-
-        if let Some((index, pending)) = &mut current {
-            if let Pending::List(items) = pending {
-                if let Some(item) = split_item(line) {
-                    if index.is_some() {
-                        items.push(parse_value(item));
-                    }
-                    continue;
-                }
-            }
-            if let Pending::Block { lines, indent } = pending {
-                if lines.is_empty() {
-                    if let Some(item) = split_item(line) {
-                        let first = index.map(|_| parse_value(item));
-                        *pending = Pending::List(first.into_iter().collect());
-                        continue;
-                    }
-                }
-                let trimmed = line.trim_start_matches(is_js_space);
-                if trimmed.is_empty() {
-                    lines.push(String::new());
-                    continue;
-                }
-                let line_indent = line[..line.len() - trimmed.len()].chars().count();
-                if line_indent > 0 {
-                    if *indent == 0 {
-                        *indent = line_indent;
-                    }
-                    lines.push(line.chars().skip(*indent).collect());
-                    continue;
-                }
-                // A line without indent ends the block. It is also a key line,
-                // or is ignored
-                if !commit(&mut current, &mut remaining) {
-                    return false;
-                }
-                if remaining == 0 {
+            Self::Block { lines, indent } => {
+                if let (true, Some(item)) = (lines.is_empty(), split_item(line)) {
+                    *self = Self::List(vec![parse_value(item)]);
                     return true;
                 }
+                let text = line.trim_start_matches(is_js_space);
+                if text.is_empty() {
+                    lines.push(String::new());
+                    return true;
+                }
+                let line_indent = line[..line.len() - text.len()].chars().count();
+                if line_indent == 0 {
+                    return false;
+                }
+                if *indent == 0 {
+                    *indent = line_indent;
+                }
+                lines.push(line.chars().skip(*indent).collect());
+                true
             }
         }
-
-        let Some((key, value)) = split_key(line) else {
-            continue;
-        };
-        if !commit(&mut current, &mut remaining) {
-            return false;
-        }
-        if remaining == 0 {
-            return true;
-        }
-        let index = keys.iter().position(|k| k == key).filter(|&i| !seen[i]);
-        if let Some(i) = index {
-            seen[i] = true;
-        }
-        let pending = match value {
-            "" | "|" | ">" => Pending::Block { lines: vec![], indent: 0 },
-            value => Pending::Inline(value),
-        };
-        current = Some((index, pending));
     }
-    commit(&mut current, &mut remaining)
+}
+
+/// Parses the text between the fences, stopping once the visitor is done.
+pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
+    // The key being read. The slot is `None` for an ignored key, whose lines
+    // must still be skipped
+    let mut current: Option<(Option<usize>, Pending)> = None;
+
+    for line in yaml.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if let Some((_, pending)) = &mut current {
+            if pending.push(line) {
+                continue;
+            }
+        }
+        let key = split_key(line);
+        // Any other line without indent ends block text, but is ignored after
+        // an inline value or a list
+        if key.is_none() && !matches!(current, Some((_, Pending::Block { .. }))) {
+            continue;
+        }
+        if let Some((Some(slot), pending)) = current.take() {
+            visitor.store(slot, pending.into_value());
+            if visitor.done() {
+                return;
+            }
+        }
+        current = key.map(|(key, value)| {
+            let pending = match value {
+                "" | "|" | ">" => Pending::Block { lines: vec![], indent: 0 },
+                value => Pending::Inline(value),
+            };
+            (visitor.slot(key), pending)
+        });
+    }
+    if let Some((Some(slot), pending)) = current {
+        visitor.store(slot, pending.into_value());
+    }
 }
