@@ -3,7 +3,7 @@
 //! The projects in `spec/projects` each describe the same collection. Build
 //! the TypeScript packages first, with `pok build`.
 
-use piq_config::{Manifest, Project};
+use piq_config::{Cache, Manifest, Project};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -66,7 +66,11 @@ fn swift_matches_json() {
         eprintln!("skipped: Swift is not installed");
         return;
     }
-    let manifest = load("swift/piq.config.swift");
+    // A new cache, so that the library has to compile
+    let dir = tempfile::tempdir().unwrap();
+    let config = projects().join("swift/piq.config.swift");
+    let project = Project::load(&config, Some(&Cache::new(dir.path())));
+    let manifest = project.unwrap_or_else(|e| panic!("{e}")).manifest;
     assert_eq!(manifest.collections, load("json/piq.json").collections);
     assert_eq!(manifest.inputs.len(), 1, "{:?}", manifest.inputs);
 }

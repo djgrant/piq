@@ -58,11 +58,12 @@ pub fn js_trim(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
-/// Converts text the way `Number(text)` does. Returns `None` for NaN.
+/// Converts text the way `Number(text)` does, apart from `Infinity`. Returns
+/// `None` when it is not a number.
 pub fn js_number(s: &str) -> Option<f64> {
     let first = *s.as_bytes().first()?;
     // Most values are words, so reject them before doing any real work
-    if !matches!(first, b'0'..=b'9' | b'+' | b'-' | b'.' | b'I') {
+    if !matches!(first, b'0'..=b'9' | b'+' | b'-' | b'.') {
         return None;
     }
     if first == b'0' && s.len() > 2 {
@@ -78,16 +79,6 @@ pub fn js_number(s: &str) -> Option<f64> {
                     .map(|d| n * f64::from(radix) + f64::from(d))
             });
         }
-    }
-    match s.trim_start_matches(['+', '-']) {
-        "Infinity" if s.len() <= 9 => {
-            return Some(if first == b'-' {
-                f64::NEG_INFINITY
-            } else {
-                f64::INFINITY
-            })
-        }
-        _ => {}
     }
     // Rust also parses "inf" and "nan", which JavaScript does not
     if !s
@@ -248,11 +239,10 @@ pub fn compare_str(a: &str, b: &str) -> Ordering {
         return a.len().cmp(&b.len());
     };
     // UTF-8 bytes sort by code point. UTF-16 differs only in that characters
-    // above U+FFFF, which start with a byte from F0, come before U+E000 to
-    // U+FFFF, which start with EE or EF
+    // above U+FFFF, which start with F0 to F4, come before U+E000 to U+FFFF,
+    // which start with EE or EF
     let order = |byte: u8| match byte {
         0xee | 0xef => byte + 0x10,
-        0xf0.. => byte - 2,
         _ => byte,
     };
     order(a[at]).cmp(&order(b[at]))
@@ -300,7 +290,20 @@ pub fn compare_present<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::compare_str;
+    use super::{compare_str, Value};
+
+    #[test]
+    fn json_keeps_every_value() {
+        let json = |value: Value| value.to_json();
+        assert_eq!(json(Value::Number(-0.0)), "-0");
+        assert_eq!(json(Value::Number(1e21)), "1e+21");
+        assert_eq!(json(Value::Number(1.5e-7)), "1.5e-7");
+        // Parsers overflow these to infinity
+        assert_eq!(json(Value::Number(f64::INFINITY)), "1e999");
+        assert_eq!(json(Value::Number(f64::NEG_INFINITY)), "-1e999");
+        let text = "\"\\\n\r\t\u{1}é🎉";
+        assert_eq!(json(Value::String(text.into())), r#""\"\\\n\r\t\u0001é🎉""#);
+    }
 
     #[test]
     fn compare_str_matches_utf16_order() {
