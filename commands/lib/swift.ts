@@ -24,21 +24,27 @@ export async function buildLibrary(r: Runner): Promise<string> {
   mkdirSync(dir, { recursive: true })
   const object = path.join(dir, "piq.o")
   const library = path.join(dir, "libpiq.a")
+  const compile = "cargo rustc --release --locked -p piq-ffi --crate-type staticlib"
   const compiled = "target/release/libpiq.a"
   rmSync(library, { force: true })
 
   if (process.platform === "darwin") {
-    await r.exec("cargo build --release --locked -p piq-ffi", {
+    await r.exec(compile, {
       env: { MACOSX_DEPLOYMENT_TARGET: MACOS },
     })
     const arch = process.arch === "x64" ? "x86_64" : "arm64"
     const exports = functions.flatMap((name) => ["-exported_symbol", `_${name}`])
     const target = ["-arch", arch, "-platform_version", "macos", MACOS, MACOS]
     await r.exec(["xcrun", "ld", "-r", "-w", ...target, ...exports, "-force_load", compiled, "-o", object])
-    await r.exec(["xcrun", "strip", "-x", object])
+    // Only debug symbols, because the linker in Xcode 26 needs the private ones
+    await r.exec(["xcrun", "strip", "-S", object])
     await r.exec(["xcrun", "libtool", "-static", "-o", library, object])
   } else {
-    await r.exec("cargo build --release --locked -p piq-ffi")
+    await r.exec(compile)
+    // Rust's standard library contains LLVM bitcode, which makes linkers with
+    // an older LLVM fail
+    const bitcode = [".llvmbc", ".llvmcmd"].map((name) => `--remove-section=${name}`)
+    await r.exec(["objcopy", ...bitcode, compiled])
     const roots = functions.map((name) => `--undefined=${name}`)
     await r.exec(["ld", "-r", "--gc-sections", ...roots, compiled, "-o", object])
     const keep = functions.map((name) => `--keep-global-symbol=${name}`)
