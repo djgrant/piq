@@ -1,0 +1,19 @@
+{
+  "name": "@piqit/bench",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "startup": "bun src/startup.ts",
+    "query": "bun src/query.ts"
+  },
+  "devDependencies": {
+    "@piqit/cli": "workspace:*",
+    "@piqit/resolvers": "workspace:*",
+    "@types/bun": "latest",
+    "piqit": "workspace:*",
+    "typescript": "^5.8.3",
+    "zod": "^4.3.6"
+  }
+}

@@ -74,6 +74,27 @@ importers:
         specifier: 1.2.0
         version: 1.2.0(@types/node@25.3.3)(@vitest/ui@5.0.4(vitest@5.0.4))(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.1)(typescript@7.0.2)(yaml@2.8.2)
 
+  packages/bench:
+    devDependencies:
+      '@piqit/cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@piqit/resolvers':
+        specifier: workspace:*
+        version: link:../resolvers
+      '@types/bun':
+        specifier: latest
+        version: 1.4.5
+      piqit:
+        specifier: workspace:*
+        version: link:../piqit
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      zod:
+        specifier: ^4.3.6
+        version: 4.6.7
+
   packages/cli:
     dependencies:
       piqit:
