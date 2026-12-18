@@ -37,7 +37,7 @@ pub fn command(config: &Path, cache_dir: Option<&Path>) -> Result<Command, Error
 }
 
 struct Toolchain {
-    /// The compiler, with links resolved
+    /// The compiler inside the toolchain, not a link or stub that starts it
     swiftc: PathBuf,
     /// The macOS SDK, which other systems do not have
     sdk: Option<Sdk>,
@@ -67,9 +67,13 @@ impl Toolchain {
                 sdk: Some(sdk),
             });
         }
+        // The swiftc on the PATH can be a link, or a version manager's program
+        let info = output(Command::new("swiftc").arg("-print-target-info"))()?;
+        let info: serde_json::Value = serde_json::from_str(&info).ok()?;
+        // <toolchain>/usr/lib/swift
+        let resources = Path::new(info["paths"]["runtimeResourcePath"].as_str()?);
         let file = format!("swiftc{}", std::env::consts::EXE_SUFFIX);
-        let swiftc = std::env::split_paths(&std::env::var_os("PATH")?)
-            .find_map(|dir| dir.join(&file).canonicalize().ok())?;
+        let swiftc = resources.ancestors().nth(2)?.join("bin").join(file);
         Some(Self { swiftc, sdk: None })
     }
 
@@ -152,13 +156,13 @@ impl Toolchain {
     }
 }
 
-/// Starts xcrun, and returns a function that waits for what it prints.
 fn xcrun(args: &[&str]) -> impl FnOnce() -> Option<String> {
-    let child = Command::new("/usr/bin/xcrun")
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
+    output(Command::new("/usr/bin/xcrun").args(args))
+}
+
+/// Starts a command, and returns a function that waits for what it prints.
+fn output(command: &mut Command) -> impl FnOnce() -> Option<String> {
+    let child = command.stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     move || {
         let output = child.ok()?.wait_with_output().ok()?;
         let text = String::from_utf8(output.stdout).ok()?;
