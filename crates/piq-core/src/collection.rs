@@ -1,5 +1,5 @@
 use crate::path_pattern::PathPattern;
-use crate::Error;
+use crate::{Error, Field};
 use serde::{Deserialize, Serialize};
 
 /// A set of markdown files and the values that can be read from them.
@@ -12,7 +12,7 @@ pub struct Collection {
     pub path: String,
     /// Known frontmatter fields. `None` means that any field may exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fields: Option<Vec<String>>,
+    pub fields: Option<Vec<Field>>,
     /// The body parts that queries may select
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub body: Vec<BodyPart>,
@@ -62,7 +62,7 @@ impl Collection {
             .map(|name| format!("params.{name}"))
             .collect();
         match &self.fields {
-            Some(fields) => paths.extend(fields.iter().map(|f| format!("frontmatter.{f}"))),
+            Some(fields) => paths.extend(fields.iter().map(|f| format!("frontmatter.{}", f.name))),
             None => paths.push("frontmatter.*".into()),
         }
         paths.extend(self.body.iter().map(|part| format!("body.{}", part.name())));

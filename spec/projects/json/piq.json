@@ -3,7 +3,13 @@
     "notes": {
       "base": "content",
       "path": "{year}/{slug}.md",
-      "fields": ["title", "status", "priority", "summary", "tags"]
+      "fields": [
+        { "name": "title", "type": "string" },
+        { "name": "status", "type": "string" },
+        { "name": "priority", "type": "number", "description": "1 is the most urgent" },
+        { "name": "summary", "type": "string", "optional": true },
+        { "name": "tags", "type": "array", "optional": true }
+      ]
     }
   }
 }

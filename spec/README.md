@@ -88,7 +88,7 @@ piq runs the generator in the config's directory with two environment variables:
     "mail": {
       "base": "/mail/work",
       "path": "{date} - {subject}.md",
-      "fields": ["subject", "kind"],
+      "fields": [{ "name": "subject", "type": "string" }, "kind"],
       "body": ["raw"]
     },
     "links": { "host": "Its resolver runs in JavaScript", "select": ["params.id"] }
@@ -103,11 +103,19 @@ piq runs the generator in the config's directory with two environment variables:
 - With no `inputs`, piq runs the generator every time.
 - `"uncacheable": "reason"` has the same effect, for a generator that knows it depends on something that inputs cannot describe.
 
-In a collection, `fields` and `body` are optional. A relative `base` starts at the config's directory.
+In a collection, `fields` and `body` are optional. Each field is a name, or an object with a `name` and any of these details:
+
+- `type` is `string`, `number`, `boolean`, `array` or `object`. Leave it out when the type is not known or is something else, such as a date.
+- `optional` is `true` when documents may leave the field out.
+- `description` says what the field means.
+
+piq shows the details in `--schema`. They do not affect queries, and piq does not check documents against them.
+
+A relative `base` starts at the config's directory.
 
 ### Collections that only the generator can query
 
-A collection with `host` has its own code for running queries, such as a custom TypeScript resolver. The value of `host` explains why the engine cannot query it. Optional `scan`, `filter` and `select` lists say which names its queries may use.
+A collection with `host` has its own code for running queries, such as a custom TypeScript resolver. The value of `host` explains why the engine cannot query it. Optional `scan`, `filter` and `select` lists say which names its queries may use. The `filter` list has the same form as `fields`.
 
 To query such a collection, piq runs the generator again with `PIQ_QUERY` set:
 

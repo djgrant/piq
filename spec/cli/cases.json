@@ -1,6 +1,6 @@
 [
   {
-    "name": "lists collections when run without arguments",
+    "name": "lists collections without field details when run without arguments",
     "args": [],
     "stdoutContains": [
       "notes\n",
@@ -8,12 +8,12 @@
     ]
   },
   {
-    "name": "--schema shows what can be scanned, filtered and selected",
+    "name": "--schema shows what can be queried, with the details of each field",
     "args": [
       "notes",
       "--schema"
     ],
-    "stdout": "notes\n  scan:   year, slug\n  filter: title, status, priority, summary, tags\n  select: params.year, params.slug, frontmatter.title, frontmatter.status, frontmatter.priority, frontmatter.summary, frontmatter.tags, file.path\n"
+    "stdout": "notes\n  scan:   year, slug\n  filter: title, status, priority, summary, tags\n  select: params.year, params.slug, frontmatter.title, frontmatter.status, frontmatter.priority, frontmatter.summary, frontmatter.tags, file.path\n\nfields:\n  title     string\n  status    string\n  priority  number            1 is the most urgent\n  summary   string, optional\n  tags      array, optional\n"
   },
   {
     "name": "skill prints the agent skill",

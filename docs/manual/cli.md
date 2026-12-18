@@ -49,7 +49,7 @@ export default defineConfig({
       path: '{year}/{slug}.md',
       frontmatter: z.object({
         title: z.string(),
-        status: z.enum(['draft', 'published']),
+        status: z.enum(['draft', 'published']).describe('draft or published'),
       }),
     }),
   },
@@ -115,6 +115,16 @@ Piq.configure { inputs in
 }
 ```
 
+In `piq.json`, a field can be an object that says more about it. Only `name` is required:
+
+```json
+{ "name": "status", "type": "string", "optional": true, "description": "draft or published" }
+```
+
+`type` is `string`, `number`, `boolean`, `array` or `object`. Leave it out for other values, such as dates. These details appear in `piq <collection> --schema`. `piq` does not check documents against them.
+
+A Swift config gets types and optional fields from the struct. Pass descriptions to `.markdown` by field name, such as `descriptions: ["status": "draft or published"]`.
+
 A Swift config needs the Swift toolchain. It must be a single file, and enums used as field types must be `CaseIterable`.
 
 ## Discovering Collections
@@ -126,10 +136,16 @@ $ piq posts --schema
 posts
   scan:   year, slug
   filter: title, status
-  select: params.year, params.slug, frontmatter.title, frontmatter.status
+  select: params.year, params.slug, frontmatter.title, frontmatter.status, file.path
+
+fields:
+  title   string
+  status  string  draft or published
 ```
 
 Filter fields are listed when the frontmatter schema is a Zod object; other schemas fall back to `frontmatter.*`.
+
+Types and descriptions need Zod 4.2 or later. The descriptions come from `.describe()`, such as `z.enum(['draft', 'published']).describe('draft or published')`.
 
 ## Querying
 

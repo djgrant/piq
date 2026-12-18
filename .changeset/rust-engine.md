@@ -7,6 +7,7 @@ Queries now run in a native engine, written in Rust.
 - `fileMarkdown` works in Node.js as well as Bun, and reads files on other threads.
 - The `piq` command is a native program. It starts in about 3 ms, and loads a `piq.config.ts` only when it changes. Declare environment variables that a config uses with `inputs` and `env()`.
 - Queries with a limit stop reading files early when the sort starts with path params.
+- `piq <collection> --schema` shows each field's type and description, and whether it is optional. `piq.json` and other generators can give these details in `fields`.
 - Projects can use `piq.json` or `piq.config.swift` instead of a TypeScript config.
 
 Breaking changes:

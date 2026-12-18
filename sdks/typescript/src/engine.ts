@@ -6,12 +6,13 @@
  */
 
 import { createRequire } from "node:module"
+import type { FieldDescription } from "./types.js"
 
 /** A file collection as data. Has the same form as a collection in `piq.json`. */
 export interface Collection {
   base: string
   path: string
-  fields?: string[]
+  fields?: FieldDescription[]
   body?: BodyPart[]
 }
 

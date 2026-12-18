@@ -38,6 +38,7 @@ export type {
 
   // Resolver types
   CollectionDescription,
+  FieldDescription,
   Resolver,
   ResolverMeta,
 } from "./types.js"

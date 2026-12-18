@@ -70,7 +70,7 @@ describe("describe", () => {
     expect(resolver.describe?.()).toEqual({
       base: "posts",
       path: "{slug}.md",
-      fields: ["title", "status"],
+      fields: [{ name: "title", type: "string" }, { name: "status", type: "string" }],
       body: ["raw"],
     })
   })
