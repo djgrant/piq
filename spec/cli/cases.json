@@ -678,5 +678,28 @@
     "stderrContains": [
       "--filter expects field[:op]=value"
     ]
+  },
+  {
+    "name": "--version prints a version",
+    "args": [
+      "--version"
+    ],
+    "stdoutContains": [
+      "."
+    ]
+  },
+  {
+    "name": "only one collection can be queried",
+    "args": [
+      "notes",
+      "other",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "other"
+    ]
   }
 ]

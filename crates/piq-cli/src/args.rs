@@ -216,3 +216,24 @@ fn parse_sort(input: &str) -> Result<SortKey> {
         direction,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_scalar;
+    use piq_core::Value;
+
+    #[test]
+    fn only_plain_literals_convert() {
+        for (text, expected) in [
+            ("true", Value::Bool(true)),
+            ("false", Value::Bool(false)),
+            ("null", Value::Null),
+            ("-1.5", Value::Number(-1.5)),
+        ] {
+            assert_eq!(parse_scalar(text), expected);
+        }
+        for text in ["True", "", "-", "1.", ".5", "1e3", "0x10", "1.2.3"] {
+            assert_eq!(parse_scalar(text), Value::String(text.to_owned()));
+        }
+    }
+}
