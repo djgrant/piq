@@ -64,11 +64,10 @@ export async function buildLibrary(r: Runner): Promise<string> {
 function renameSymbol(file: string, from: string, to: string) {
   const object = readFileSync(file)
   const name = Buffer.from(`\0${from}\0`)
-  const at = object.indexOf(name)
-  if (from.length !== to.length || at < 0 || object.indexOf(name, at + 1) >= 0) {
-    throw new Error(`Cannot rename ${from} in ${file}`)
-  }
-  object.write(to, at + 1)
+  let at = object.indexOf(name)
+  if (from.length !== to.length || at < 0) throw new Error(`Cannot rename ${from} in ${file}`)
+  // Xcode 26 writes a name again for each kind of reference to it
+  for (; at >= 0; at = object.indexOf(name, at + 1)) object.write(to, at + 1)
   writeFileSync(file, object)
 }
 
