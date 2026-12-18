@@ -49,13 +49,14 @@ Some rules apply to every case:
 - Symbolic links to files and directories are followed. Broken links are left out.
 - A query with a `limit` may stop before it reads a malformed file, so cases must not depend on whether that file causes an error.
 
-### Random cases
+### Other tests
 
-Cases only cover what someone thought of, so tests also run random queries on random documents:
+Cases only cover what someone thought of, so other tests run random queries on random documents, or check what rows cannot show:
 
 | Test | Checks |
 | --- | --- |
 | `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. A limit returns the first rows of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
 | `sdks/typescript/tests/yaml.test.ts` | Frontmatter has the same values as in the `yaml` package |

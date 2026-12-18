@@ -33,6 +33,7 @@ pub struct Stats {
     pub listed: usize,
     /// Times a file was opened
     pub opened: usize,
+    pub bytes_read: usize,
     pub list_time: Duration,
     pub match_time: Duration,
     pub read_time: Duration,
@@ -112,10 +113,12 @@ impl Plan {
         documents.truncate(self.limit.unwrap_or(usize::MAX));
         if self.defers_bodies() {
             let bodies = parallel_map(&documents, self.threads, 8, Vec::new, |buffer, document| {
-                self.read_body(&candidates[document.candidate], buffer)
+                let body = self.read_body(&candidates[document.candidate], buffer);
+                (body, buffer.len())
             });
             stats.opened += documents.len();
-            for (document, body) in documents.iter_mut().zip(bodies) {
+            for (document, (body, bytes)) in documents.iter_mut().zip(bodies) {
+                stats.bytes_read += bytes;
                 let Some(body) = body? else { return Ok(None) };
                 document.contents.body = body;
             }
@@ -272,9 +275,11 @@ impl Plan {
             if self.reads_files() {
                 stats.opened += batch.len();
                 let read = parallel_map(batch, self.threads, 16, Vec::new, |buffer, candidate| {
-                    self.read(candidate, buffer)
+                    let contents = self.read(candidate, buffer);
+                    (contents, buffer.len())
                 });
-                for (i, contents) in read.into_iter().enumerate() {
+                for (i, (contents, bytes)) in read.into_iter().enumerate() {
+                    stats.bytes_read += bytes;
                     if let Some(contents) = contents? {
                         documents.push(Document {
                             candidate: start + i,
