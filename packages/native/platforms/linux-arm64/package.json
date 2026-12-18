@@ -27,6 +27,6 @@
     ]
   },
   "scripts": {
-    "prepack": "node ../../../../scripts/check-native.mjs"
+    "prepack": "cd ../../../.. && pnpm exec pok native check linux-arm64"
   }
 }

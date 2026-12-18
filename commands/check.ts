@@ -1,8 +1,16 @@
-import { defineCommand } from "@pokit/core";
+import { defineCommand } from "@pokit/core"
+
+const packages = ["native", "piqit", "resolvers", "cli", "integration"]
 
 export const command = defineCommand({
-  label: "Run workspace type checks",
+  label: "Check TypeScript types",
   run: async (r) => {
-    await r.exec("pnpm run typecheck");
+    await r.group("Check types", { layout: "sequence" }, async (g) => {
+      for (const name of packages) {
+        await g.activity(`packages/${name}`, () =>
+          r.exec(["pnpm", "exec", "tsc", "--noEmit", "-p", `packages/${name}`])
+        )
+      }
+    })
   },
-});
+})
