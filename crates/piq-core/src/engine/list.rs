@@ -2,6 +2,8 @@
 
 use super::parallel::parallel_map;
 use crate::path_pattern::Segment;
+use crate::Error;
+use std::fs::DirEntry;
 use std::io;
 use std::path::Path;
 
@@ -31,7 +33,7 @@ pub fn list_files(
     mut depth: usize,
     variants: &[Vec<Segment>],
     threads: usize,
-) -> io::Result<Vec<String>> {
+) -> Result<Vec<String>, Error> {
     let mut files = vec![];
     while !level.is_empty() {
         let listed = parallel_map(
@@ -39,7 +41,10 @@ pub fn list_files(
             threads,
             1,
             || (),
-            |(), dir| list_dir(base, dir, variants, depth),
+            |(), dir| {
+                list_dir(base, dir, variants, depth)
+                    .map_err(|e| list_error(&base.join(&dir.path), e))
+            },
         );
         level = vec![];
         for result in listed {
@@ -52,12 +57,52 @@ pub fn list_files(
     Ok(files)
 }
 
+pub fn list_error(dir: &Path, error: io::Error) -> Error {
+    Error::new(format!("Cannot list {}: {error}", dir.display()))
+}
+
+/// Reports whether a path no longer exists, or never did.
+pub fn is_gone(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
+}
+
+#[derive(PartialEq)]
+enum Kind {
+    File,
+    Dir,
+}
+
+/// Follows symbolic links. Returns `None` for broken links, entries that were
+/// deleted and special files.
+fn kind(entry: &DirEntry) -> io::Result<Option<Kind>> {
+    let kind = entry.file_type().and_then(|kind| {
+        if kind.is_symlink() {
+            return Ok(std::fs::metadata(entry.path())?.file_type());
+        }
+        Ok(kind)
+    });
+    Ok(match kind {
+        Ok(kind) if kind.is_file() => Some(Kind::File),
+        Ok(kind) if kind.is_dir() => Some(Kind::Dir),
+        Ok(_) => None,
+        Err(e) if is_gone(&e) => None,
+        // Opening the entry reports the problem, if the query needs it
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Some(Kind::File),
+        // A link to itself
+        Err(_) if entry.file_type().is_ok_and(|kind| kind.is_symlink()) => None,
+        Err(e) => return Err(e),
+    })
+}
+
 /// Returns the names of the directories in `dir` that a param may match.
 pub fn list_dir_names(dir: &Path) -> io::Result<Vec<String>> {
     let mut names = vec![];
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
+        if kind(&entry)? == Some(Kind::Dir) {
             let name = entry.file_name().into_string();
             names.extend(name.ok().filter(|name| !name.starts_with('.')));
         }
@@ -100,14 +145,7 @@ fn list_dir(
 
     let entries = match std::fs::read_dir(base.join(&dir.path)) {
         Ok(entries) => entries,
-        Err(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-            ) =>
-        {
-            return Ok((files, dirs))
-        }
+        Err(e) if is_gone(&e) => return Ok((files, dirs)),
         Err(e) => return Err(e),
     };
     for entry in entries {
@@ -121,16 +159,15 @@ fn list_dir(
                 .copied()
                 .filter(move |&v| is_last(v) == last && variants[v][depth].may_match(name))
         };
-        let kind = entry.file_type()?;
-        if kind.is_file() {
-            if matching(true).next().is_some() {
-                files.push(format!("{}{name}", dir.path));
-            }
-        } else if kind.is_dir() {
-            let matched: Vec<usize> = matching(false).collect();
-            if matched.is_empty() {
-                continue;
-            }
+        let may_be_file = matching(true).next().is_some();
+        let matched: Vec<usize> = matching(false).collect();
+        if !may_be_file && matched.is_empty() {
+            continue;
+        }
+        let kind = kind(&entry)?;
+        if kind == Some(Kind::File) && may_be_file {
+            files.push(format!("{}{name}", dir.path));
+        } else if kind == Some(Kind::Dir) && !matched.is_empty() {
             let path = format!("{}{name}/", dir.path);
             match dirs.iter_mut().find(|d| d.path == path) {
                 Some(existing) => existing.variants.extend(matched),

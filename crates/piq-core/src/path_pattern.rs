@@ -36,6 +36,7 @@ enum Token {
     Any,
 }
 
+#[derive(Clone)]
 pub struct PathPattern {
     chunks: Vec<Chunk>,
     pub params: Vec<String>,

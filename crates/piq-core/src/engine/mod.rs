@@ -65,6 +65,21 @@ impl Plan {
     }
 
     pub fn run_with_stats(&self) -> Result<(Rows, Stats), Error> {
+        if let Some(result) = self.try_run()? {
+            return Ok(result);
+        }
+        // Another document may have to take the deleted one's place. Reading
+        // each file only once cannot fail in this way
+        let plan = Self {
+            may_defer_bodies: false,
+            ..self.clone()
+        };
+        Ok(plan.try_run()?.expect("only deferred bodies can be gone"))
+    }
+
+    /// Returns `None` when a document was deleted before its deferred body was
+    /// read.
+    fn try_run(&self) -> Result<Option<(Rows, Stats)>, Error> {
         let mut stats = Stats::default();
         let mut clock = Instant::now();
         let mut lap = || std::mem::replace(&mut clock, Instant::now()).elapsed();
@@ -101,7 +116,8 @@ impl Plan {
             });
             stats.opened += documents.len();
             for (document, body) in documents.iter_mut().zip(bodies) {
-                document.contents.body = body?;
+                let Some(body) = body? else { return Ok(None) };
+                document.contents.body = body;
             }
         }
         let rows = documents
@@ -115,13 +131,13 @@ impl Plan {
             })
             .collect();
         stats.finish_time = lap();
-        Ok((
+        Ok(Some((
             Rows {
                 columns: self.columns.clone(),
                 rows,
             },
             stats,
-        ))
+        )))
     }
 
     /// Finds the directories to start listing from. There is usually just the
@@ -130,7 +146,7 @@ impl Plan {
     fn start_listing(&self) -> Result<Listing, Error> {
         // An absent base is most likely a typo, so it is an error. Absent
         // subdirectories only mean that no file matches
-        std::fs::read_dir(&self.dir).map_err(|e| self.list_error(e))?;
+        std::fs::read_dir(&self.dir).map_err(|e| list::list_error(&self.dir, e))?;
 
         let mut exact = vec![None; self.pattern.params.len()];
         let mut required = vec![false; self.pattern.params.len()];
@@ -204,11 +220,6 @@ impl Plan {
             &listing.variants,
             self.threads,
         )
-        .map_err(|e| self.list_error(e))
-    }
-
-    fn list_error(&self, error: std::io::Error) -> Error {
-        Error::new(format!("Cannot list {}: {error}", self.dir.display()))
     }
 
     fn match_path(&self, path: String) -> Option<Candidate> {
@@ -312,7 +323,7 @@ impl Plan {
     /// is cheaper.
     fn defers_bodies(&self) -> bool {
         let sorts_by_body = self.sort.iter().any(|(f, _)| matches!(f, Field::Body(_)));
-        self.limit.is_some() && self.selects_body() && !sorts_by_body
+        self.may_defer_bodies && self.limit.is_some() && self.selects_body() && !sorts_by_body
     }
 
     fn reads_frontmatter(&self) -> bool {

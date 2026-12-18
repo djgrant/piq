@@ -23,6 +23,7 @@ pub(crate) enum Field {
 }
 
 /// A query that is ready to run against a collection.
+#[derive(Clone)]
 pub struct Plan {
     /// The directory to search
     pub(crate) dir: PathBuf,
@@ -41,6 +42,8 @@ pub struct Plan {
     pub(crate) limit: Option<usize>,
     /// The body parts the collection exposes
     pub(crate) body: Vec<BodyPart>,
+    /// Whether bodies may be read after the other values
+    pub(crate) may_defer_bodies: bool,
     pub(crate) threads: usize,
 }
 
@@ -96,6 +99,7 @@ impl Plan {
             sort,
             limit: query.limit,
             body: collection.body.clone(),
+            may_defer_bodies: true,
             threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
         })
     }

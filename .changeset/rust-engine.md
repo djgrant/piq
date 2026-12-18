@@ -21,6 +21,7 @@ Breaking changes:
 - Missing and null values sort last in both directions.
 - Sorting a field that mixes numbers and strings puts the numbers first.
 - `file.path` uses `/` on Windows too.
+- Symbolic links to files and directories are followed.
 - A repeated frontmatter key keeps its first value.
 - Frontmatter values follow YAML. Maps and nested lists are objects and arrays, where they were text. Comments are removed, escapes in quoted text are replaced, `>` joins lines, and `|` and `>` text ends with a line break.
 - Lists without indent, and `|-` and `>-` text, now work.
