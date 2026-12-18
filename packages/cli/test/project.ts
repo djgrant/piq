@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 
 /** Projects are created outside the repo, so their imports need full paths. */
-export const packages = path.resolve(import.meta.dir, "../..")
+export const packages = path.resolve(import.meta.dir, "../..").replaceAll(path.sep, "/")
 
 /** Creates a project from file contents by path, and deletes it after use. */
 export async function createProject(files: Record<string, string>) {

@@ -69,8 +69,10 @@ jobs:
       - name: Run TypeScript tests
         run: pnpm run test
 
+      # Later checks run even when one fails, to show every problem at once
       - name: Run Rust tests
-        run: cargo test --locked
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-fail-fast
 
       - name: Run Swift tests
         if: runner.os == 'macOS'
@@ -78,6 +80,7 @@ jobs:
         working-directory: packages/piq-swift
 
       - name: Install and run the packages
+        if: ${{ !cancelled() }}
         run: node scripts/smoke-install.mjs
 
       - name: Upload binaries

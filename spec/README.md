@@ -42,6 +42,7 @@ Some rules apply to every case:
 - A repeated frontmatter key keeps its first value.
 - Strings sort by UTF-16 code unit, as JavaScript compares them.
 - `$BASE` in an expected value stands for the collection's base.
+- `file.path` uses `/` on every platform, including Windows.
 - A query with a `limit` may stop before it reads a malformed file, so cases must not depend on whether that file causes an error.
 
 ## Config manifests

@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 struct Project {
@@ -48,8 +49,14 @@ impl Project {
         self.dir.path().join(name)
     }
 
+    /// Writes a file that looks a second old, as manifests are not saved when
+    /// an input has only just changed.
     fn write(&self, name: &str, text: &str) {
         fs::write(self.path(name), text).unwrap();
+        let file = fs::File::options().write(true).open(self.path(name));
+        file.unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(1))
+            .unwrap();
     }
 
     fn piq(&self, args: &[&str]) -> Command {

@@ -108,7 +108,7 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
 
         const rows = toJson(await runCase(base, testCase))
         const expected = JSON.parse(
-          JSON.stringify(testCase.rows).replaceAll("$BASE", base)
+          JSON.stringify(testCase.rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
         ) as unknown[]
         if (testCase.query.sort) expect(rows).toEqual(expected)
         else expect(asSet(rows)).toEqual(asSet(expected))
