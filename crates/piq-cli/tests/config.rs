@@ -258,7 +258,15 @@ fn a_generator_can_answer_queries_itself() {
         let output = project.piq(args).output().unwrap();
         (text(&output.stdout), text(&output.stderr))
     };
-    let query = ["docs", "--scan", "id:ieq=X", "--sort", "params.id:desc", "--limit", "3"];
+    let query = [
+        "docs",
+        "--scan",
+        "id:ieq=X",
+        "--sort",
+        "params.id:desc",
+        "--limit",
+        "3",
+    ];
     let (rows, _) = run(&[&query[..], &["--select", "params.id,frontmatter.*"]].concat());
     assert_eq!(rows, "{\"id\":\"x\",\"n\":1,\"m\":null}\n");
     let request: serde_json::Value =
@@ -278,7 +286,9 @@ fn a_generator_can_answer_queries_itself() {
         run(&["docs", "--schema"]).0,
         "docs\n  scan:   id\n  select: params.id, frontmatter.*\n"
     );
-    assert!(run(&["docs", "--select", "params.ix"]).1.contains("Unknown select path 'params.ix'"));
+    assert!(run(&["docs", "--select", "params.ix"])
+        .1
+        .contains("Unknown select path 'params.ix'"));
 }
 
 #[test]
