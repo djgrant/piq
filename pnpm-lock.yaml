@@ -109,6 +109,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@piqit/native':
+        specifier: workspace:*
+        version: link:../native
       piqit:
         specifier: workspace:*
         version: link:../piqit
@@ -138,6 +141,41 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  packages/native:
+    devDependencies:
+      '@types/bun':
+        specifier: latest
+        version: 1.4.5
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+    optionalDependencies:
+      '@piqit/native-darwin-arm64':
+        specifier: workspace:*
+        version: link:platforms/darwin-arm64
+      '@piqit/native-darwin-x64':
+        specifier: workspace:*
+        version: link:platforms/darwin-x64
+      '@piqit/native-linux-arm64':
+        specifier: workspace:*
+        version: link:platforms/linux-arm64
+      '@piqit/native-linux-x64':
+        specifier: workspace:*
+        version: link:platforms/linux-x64
+      '@piqit/native-win32-x64':
+        specifier: workspace:*
+        version: link:platforms/win32-x64
+
+  packages/native/platforms/darwin-arm64: {}
+
+  packages/native/platforms/darwin-x64: {}
+
+  packages/native/platforms/linux-arm64: {}
+
+  packages/native/platforms/linux-x64: {}
+
+  packages/native/platforms/win32-x64: {}
+
   packages/piqit:
     devDependencies:
       '@types/bun':
@@ -149,6 +187,9 @@ importers:
 
   packages/resolvers:
     dependencies:
+      '@piqit/native':
+        specifier: workspace:*
+        version: link:../native
       piqit:
         specifier: workspace:*
         version: link:../piqit

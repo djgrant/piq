@@ -72,7 +72,7 @@ piq posts --sort params.date:desc --limit 5 --select params.slug,frontmatter.tit
 
 ## Configure the CLI
 
-Install the Bun-based CLI and define collections in `piq.config.ts` at the project root.
+Install the CLI and define collections in `piq.config.ts` at the project root.
 
 ```bash
 npm install @piqit/cli @piqit/resolvers zod
@@ -195,7 +195,7 @@ const post = await piq
 
 ## Choose a resolver
 
-Use `fileMarkdown` for Markdown files in Bun-based server or build environments. It exposes:
+Use `fileMarkdown` for Markdown files in servers, scripts and builds. It exposes:
 
 - `params.*` from `{placeholder}` values in the path, available during scan
 - `frontmatter.*` validated by any Standard Schema-compatible schema

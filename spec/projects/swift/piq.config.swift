@@ -12,7 +12,7 @@ struct Note: Decodable {
     let tags: [String]?
 }
 
-try configurePiq { _ in
+Piq.configure { _ in
     [
         "notes": try .markdown(
             base: "content",

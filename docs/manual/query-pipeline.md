@@ -96,8 +96,8 @@ A search for messages from Alice about the kickoff should not depend on how the 
 
 Operators keep `scan()` cheap, because the resolver checks them against path params without opening any files. With `fileMarkdown`, exact values do the most to narrow the search:
 
-- An exact, case-sensitive value (`'2024'` or `{ equals: '2024' }`) is written into the glob, so `Bun.Glob` only lists matching paths.
-- Any other operator leaves that part of the glob as `*`. The resolver lists every path for that segment, then checks the extracted params.
+- An exact, case-sensitive value (`'2024'` or `{ equals: '2024' }`) limits which directories are listed.
+- With any other operator, the resolver lists every path for that segment, then checks the extracted params.
 
 Path params are strings, so `scan()` compares exact values as strings. `.scan({ year: 2024 })` matches the path `2024/hello-world.md`.
 
@@ -134,6 +134,8 @@ An object with an unknown key, such as `{ contain: 'x' }`, or with both `equals`
 .sort('params.date', 'desc')
 .limit(1)
 ```
+
+When the first sort key is a whole directory name, `fileMarkdown` also stops listing directories once the limit is met. With files stored as `{year}/{date} - {slug}.md`, sorting by `params.year` and then `params.date` lists only the newest years. Sorting by `params.date` alone lists every year, because the resolver does not know that the two are related.
 
 If the first sort key is a frontmatter field, every file that matches the scan must be read.
 

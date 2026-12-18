@@ -7,8 +7,8 @@
 //!   [`Manifest`], which holds the collections and the inputs they depend on.
 //!
 //! Running a generator is slow, so its manifest is cached and reused for as
-//! long as every input is unchanged. Nothing here knows how a generator works
-//! or which schema library it uses.
+//! long as every input is unchanged. Only the modules under `generator` know
+//! about particular languages.
 
 mod cache;
 mod discover;
@@ -20,10 +20,11 @@ mod manifest;
 pub use cache::Cache;
 pub use discover::find_config;
 pub use error::Error;
-pub use generator::{ConfigFile, Generator};
+pub use generator::Generator;
 pub use input::Input;
 pub use manifest::{CollectionEntry, Manifest, MANIFEST_VERSION};
 
+use generator::ConfigFile;
 use std::path::{Path, PathBuf};
 
 /// A project's collections, ready to query.
@@ -43,20 +44,30 @@ impl Project {
         let config = std::path::absolute(config).map_err(|e| Error::file(config, e))?;
         let root = config.parent().unwrap_or(Path::new("/")).to_owned();
         let generator = match ConfigFile::read(&config)? {
-            ConfigFile::Data(manifest) => return Ok(Self { root, manifest, generator: None }),
+            ConfigFile::Data(manifest) => {
+                return Ok(Self {
+                    root,
+                    manifest,
+                    generator: None,
+                })
+            }
             ConfigFile::Generated(generator) => generator,
         };
         let manifest = match cache.and_then(|cache| cache.get(&config)) {
             Some(manifest) => manifest,
             None => {
                 let started = std::time::SystemTime::now();
-                let manifest = generator.run()?;
+                let manifest = generator.run(cache.map(Cache::dir))?;
                 if let Some(cache) = cache {
                     cache.put(&config, &manifest, started);
                 }
                 manifest
             }
         };
-        Ok(Self { root, manifest, generator: Some(generator) })
+        Ok(Self {
+            root,
+            manifest,
+            generator: Some(generator),
+        })
     }
 }

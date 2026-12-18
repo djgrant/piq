@@ -1279,5 +1279,324 @@
         "params.id": "149"
       }
     ]
+  },
+  {
+    "name": "rows without a sort are in path order, also with a limit",
+    "files": {
+      "c.md": "",
+      "a.md": "",
+      "b.md": "",
+      "d/x.md": ""
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.slug"
+      ],
+      "limit": 2
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      },
+      {
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "an exact scan does not match a directory that differs in case",
+    "files": {
+      "news/a.md": ""
+    },
+    "collection": {
+      "path": "{section}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "section": "News"
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a limit on directories in sort order finds the first matches",
+    "files": {
+      "2001/01.md": "---\nkind: common\n---\n",
+      "2001/02.md": "---\nkind: common\n---\n",
+      "2001/03.md": "---\nkind: common\n---\n",
+      "2001/04.md": "---\nkind: common\n---\n",
+      "2001/05.md": "---\nkind: common\n---\n",
+      "2001/06.md": "---\nkind: common\n---\n",
+      "2001/07.md": "---\nkind: common\n---\n",
+      "2002/01.md": "---\nkind: common\n---\n",
+      "2002/02.md": "---\nkind: common\n---\n",
+      "2002/03.md": "---\nkind: common\n---\n",
+      "2002/04.md": "---\nkind: common\n---\n",
+      "2002/05.md": "---\nkind: common\n---\n",
+      "2002/06.md": "---\nkind: common\n---\n",
+      "2002/07.md": "---\nkind: common\n---\n",
+      "2003/01.md": "---\nkind: common\n---\n",
+      "2003/02.md": "---\nkind: common\n---\n",
+      "2003/03.md": "---\nkind: common\n---\n",
+      "2003/04.md": "---\nkind: common\n---\n",
+      "2003/05.md": "---\nkind: rare\n---\n",
+      "2003/06.md": "---\nkind: common\n---\n",
+      "2003/07.md": "---\nkind: common\n---\n",
+      "2004/01.md": "---\nkind: common\n---\n",
+      "2004/02.md": "---\nkind: common\n---\n",
+      "2004/03.md": "---\nkind: common\n---\n",
+      "2004/04.md": "---\nkind: common\n---\n",
+      "2004/05.md": "---\nkind: common\n---\n",
+      "2004/06.md": "---\nkind: common\n---\n",
+      "2004/07.md": "---\nkind: common\n---\n",
+      "2005/01.md": "---\nkind: common\n---\n",
+      "2005/02.md": "---\nkind: common\n---\n",
+      "2005/03.md": "---\nkind: common\n---\n",
+      "2005/04.md": "---\nkind: common\n---\n",
+      "2005/05.md": "---\nkind: common\n---\n",
+      "2005/06.md": "---\nkind: common\n---\n",
+      "2005/07.md": "---\nkind: common\n---\n",
+      "2006/01.md": "---\nkind: common\n---\n",
+      "2006/02.md": "---\nkind: common\n---\n",
+      "2006/03.md": "---\nkind: common\n---\n",
+      "2006/04.md": "---\nkind: common\n---\n",
+      "2006/05.md": "---\nkind: common\n---\n",
+      "2006/06.md": "---\nkind: common\n---\n",
+      "2006/07.md": "---\nkind: common\n---\n",
+      "2007/01.md": "---\nkind: common\n---\n",
+      "2007/02.md": "---\nkind: common\n---\n",
+      "2007/03.md": "---\nkind: common\n---\n",
+      "2007/04.md": "---\nkind: common\n---\n",
+      "2007/05.md": "---\nkind: common\n---\n",
+      "2007/06.md": "---\nkind: common\n---\n",
+      "2007/07.md": "---\nkind: common\n---\n",
+      "2008/01.md": "---\nkind: common\n---\n",
+      "2008/02.md": "---\nkind: common\n---\n",
+      "2008/03.md": "---\nkind: common\n---\n",
+      "2008/04.md": "---\nkind: common\n---\n",
+      "2008/05.md": "---\nkind: common\n---\n",
+      "2008/06.md": "---\nkind: common\n---\n",
+      "2008/07.md": "---\nkind: common\n---\n",
+      "2009/01.md": "---\nkind: common\n---\n",
+      "2009/02.md": "---\nkind: common\n---\n",
+      "2009/03.md": "---\nkind: common\n---\n",
+      "2009/04.md": "---\nkind: common\n---\n",
+      "2009/05.md": "---\nkind: common\n---\n",
+      "2009/06.md": "---\nkind: common\n---\n",
+      "2009/07.md": "---\nkind: common\n---\n",
+      "2010/01.md": "---\nkind: common\n---\n",
+      "2010/02.md": "---\nkind: common\n---\n",
+      "2010/03.md": "---\nkind: common\n---\n",
+      "2010/04.md": "---\nkind: common\n---\n",
+      "2010/05.md": "---\nkind: common\n---\n",
+      "2010/06.md": "---\nkind: common\n---\n",
+      "2010/07.md": "---\nkind: common\n---\n",
+      "2011/01.md": "---\nkind: common\n---\n",
+      "2011/02.md": "---\nkind: common\n---\n",
+      "2011/03.md": "---\nkind: common\n---\n",
+      "2011/04.md": "---\nkind: common\n---\n",
+      "2011/05.md": "---\nkind: common\n---\n",
+      "2011/06.md": "---\nkind: common\n---\n",
+      "2011/07.md": "---\nkind: common\n---\n"
+    },
+    "collection": {
+      "path": "{year}/{month}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        },
+        {
+          "path": "params.month"
+        }
+      ],
+      "limit": 9,
+      "select": [
+        "params.year",
+        "params.month"
+      ]
+    },
+    "rows": [
+      {
+        "params.year": "2011",
+        "params.month": "01"
+      },
+      {
+        "params.year": "2011",
+        "params.month": "02"
+      },
+      {
+        "params.year": "2011",
+        "params.month": "03"
+      },
+      {
+        "params.year": "2011",
+        "params.month": "04"
+      },
+      {
+        "params.year": "2011",
+        "params.month": "05"
+      },
+      {
+        "params.year": "2011",
+        "params.month": "06"
+      },
+      {
+        "params.year": "2011",
+        "params.month": "07"
+      },
+      {
+        "params.year": "2010",
+        "params.month": "01"
+      },
+      {
+        "params.year": "2010",
+        "params.month": "02"
+      }
+    ]
+  },
+  {
+    "name": "a limit on directories in sort order keeps searching older directories",
+    "files": {
+      "2001/01.md": "---\nkind: common\n---\n",
+      "2001/02.md": "---\nkind: common\n---\n",
+      "2001/03.md": "---\nkind: common\n---\n",
+      "2001/04.md": "---\nkind: common\n---\n",
+      "2001/05.md": "---\nkind: common\n---\n",
+      "2001/06.md": "---\nkind: common\n---\n",
+      "2001/07.md": "---\nkind: common\n---\n",
+      "2002/01.md": "---\nkind: common\n---\n",
+      "2002/02.md": "---\nkind: common\n---\n",
+      "2002/03.md": "---\nkind: common\n---\n",
+      "2002/04.md": "---\nkind: common\n---\n",
+      "2002/05.md": "---\nkind: common\n---\n",
+      "2002/06.md": "---\nkind: common\n---\n",
+      "2002/07.md": "---\nkind: common\n---\n",
+      "2003/01.md": "---\nkind: common\n---\n",
+      "2003/02.md": "---\nkind: common\n---\n",
+      "2003/03.md": "---\nkind: common\n---\n",
+      "2003/04.md": "---\nkind: common\n---\n",
+      "2003/05.md": "---\nkind: rare\n---\n",
+      "2003/06.md": "---\nkind: common\n---\n",
+      "2003/07.md": "---\nkind: common\n---\n",
+      "2004/01.md": "---\nkind: common\n---\n",
+      "2004/02.md": "---\nkind: common\n---\n",
+      "2004/03.md": "---\nkind: common\n---\n",
+      "2004/04.md": "---\nkind: common\n---\n",
+      "2004/05.md": "---\nkind: common\n---\n",
+      "2004/06.md": "---\nkind: common\n---\n",
+      "2004/07.md": "---\nkind: common\n---\n",
+      "2005/01.md": "---\nkind: common\n---\n",
+      "2005/02.md": "---\nkind: common\n---\n",
+      "2005/03.md": "---\nkind: common\n---\n",
+      "2005/04.md": "---\nkind: common\n---\n",
+      "2005/05.md": "---\nkind: common\n---\n",
+      "2005/06.md": "---\nkind: common\n---\n",
+      "2005/07.md": "---\nkind: common\n---\n",
+      "2006/01.md": "---\nkind: common\n---\n",
+      "2006/02.md": "---\nkind: common\n---\n",
+      "2006/03.md": "---\nkind: common\n---\n",
+      "2006/04.md": "---\nkind: common\n---\n",
+      "2006/05.md": "---\nkind: common\n---\n",
+      "2006/06.md": "---\nkind: common\n---\n",
+      "2006/07.md": "---\nkind: common\n---\n",
+      "2007/01.md": "---\nkind: common\n---\n",
+      "2007/02.md": "---\nkind: common\n---\n",
+      "2007/03.md": "---\nkind: common\n---\n",
+      "2007/04.md": "---\nkind: common\n---\n",
+      "2007/05.md": "---\nkind: common\n---\n",
+      "2007/06.md": "---\nkind: common\n---\n",
+      "2007/07.md": "---\nkind: common\n---\n",
+      "2008/01.md": "---\nkind: common\n---\n",
+      "2008/02.md": "---\nkind: common\n---\n",
+      "2008/03.md": "---\nkind: common\n---\n",
+      "2008/04.md": "---\nkind: common\n---\n",
+      "2008/05.md": "---\nkind: common\n---\n",
+      "2008/06.md": "---\nkind: common\n---\n",
+      "2008/07.md": "---\nkind: common\n---\n",
+      "2009/01.md": "---\nkind: common\n---\n",
+      "2009/02.md": "---\nkind: common\n---\n",
+      "2009/03.md": "---\nkind: common\n---\n",
+      "2009/04.md": "---\nkind: common\n---\n",
+      "2009/05.md": "---\nkind: common\n---\n",
+      "2009/06.md": "---\nkind: common\n---\n",
+      "2009/07.md": "---\nkind: common\n---\n",
+      "2010/01.md": "---\nkind: common\n---\n",
+      "2010/02.md": "---\nkind: common\n---\n",
+      "2010/03.md": "---\nkind: common\n---\n",
+      "2010/04.md": "---\nkind: common\n---\n",
+      "2010/05.md": "---\nkind: common\n---\n",
+      "2010/06.md": "---\nkind: common\n---\n",
+      "2010/07.md": "---\nkind: common\n---\n",
+      "2011/01.md": "---\nkind: common\n---\n",
+      "2011/02.md": "---\nkind: common\n---\n",
+      "2011/03.md": "---\nkind: common\n---\n",
+      "2011/04.md": "---\nkind: common\n---\n",
+      "2011/05.md": "---\nkind: common\n---\n",
+      "2011/06.md": "---\nkind: common\n---\n",
+      "2011/07.md": "---\nkind: common\n---\n"
+    },
+    "collection": {
+      "path": "{year}/{month}.md"
+    },
+    "query": {
+      "filter": {
+        "kind": "rare"
+      },
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2003/05.md"
+      }
+    ]
+  },
+  {
+    "name": "directories in sort order below an exact scan",
+    "files": {
+      "mail/2023/a.md": "",
+      "mail/2024/b.md": "",
+      "chat/2025/c.md": ""
+    },
+    "collection": {
+      "path": "{kind}/{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "kind": "mail"
+      },
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "b"
+      }
+    ]
   }
 ]

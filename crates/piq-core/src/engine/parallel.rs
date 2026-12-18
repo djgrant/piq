@@ -27,7 +27,10 @@ pub fn parallel_map<T: Sync, S, R: Send>(
                 return done;
             }
             let end = (start + batch).min(items.len());
-            let results: Vec<R> = items[start..end].iter().map(|i| map(&mut state, i)).collect();
+            let results: Vec<R> = items[start..end]
+                .iter()
+                .map(|i| map(&mut state, i))
+                .collect();
             done.push((start, results));
         }
     };
@@ -40,5 +43,8 @@ pub fn parallel_map<T: Sync, S, R: Send>(
         batches
     });
     batches.sort_unstable_by_key(|(start, _)| *start);
-    batches.into_iter().flat_map(|(_, results)| results).collect()
+    batches
+        .into_iter()
+        .flat_map(|(_, results)| results)
+        .collect()
 }

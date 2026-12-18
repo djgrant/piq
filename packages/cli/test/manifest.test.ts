@@ -11,6 +11,8 @@ import { z } from "${import.meta.resolve("zod")}"
 const frontmatter = z.object({ title: z.string() })
 `
 
+const staticLists = { scan: undefined, filter: undefined, select: undefined }
+
 /** Lists the project's own files among the inputs, by relative path */
 const ownFiles = (manifest: Manifest, dir: string) =>
   manifest.inputs.flatMap((input) =>
@@ -32,7 +34,7 @@ describe("createManifest", () => {
       uncacheable: undefined,
       collections: {
         posts: { base: "posts", path: "{slug}.md", fields: ["title"], body: ["raw"] },
-        links: { host: "Its resolver runs in JavaScript" },
+        links: { host: "Its resolver runs in JavaScript", ...staticLists },
       },
     })
   })

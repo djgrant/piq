@@ -31,7 +31,11 @@ impl Cache {
     /// Returns the user's cache, or `None` when they have no home directory.
     /// `PIQ_CACHE_DIR` overrides the location.
     pub fn for_user() -> Option<Self> {
-        let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let var = |name| {
+            std::env::var_os(name)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
         let dir = var("PIQ_CACHE_DIR").or_else(|| {
             if cfg!(target_os = "macos") {
                 Some(var("HOME")?.join("Library/Caches/piq"))
@@ -43,6 +47,10 @@ impl Cache {
             }
         })?;
         Some(Self::new(dir))
+    }
+
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
     }
 
     /// Returns the manifest for a config if none of its inputs have changed.
@@ -62,7 +70,11 @@ impl Cache {
         // If a file changed while the generator ran, the manifest may be based
         // on the old contents
         let root = root(config);
-        if manifest.inputs.iter().any(|input| input.changed_since(root, started)) {
+        if manifest
+            .inputs
+            .iter()
+            .any(|input| input.changed_since(root, started))
+        {
             return;
         }
         let entry = Entry {
@@ -75,7 +87,10 @@ impl Cache {
     }
 
     fn path(&self, config: &Path) -> PathBuf {
-        self.dir.join(format!("{}.json", hash(config.as_os_str().as_encoded_bytes())))
+        self.dir.join(format!(
+            "{}.json",
+            hash(config.as_os_str().as_encoded_bytes())
+        ))
     }
 
     /// Writes to a temporary file first, so that a command running at the same
@@ -87,7 +102,9 @@ impl Cache {
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(&partial)?.write_all(&serde_json::to_vec(entry)?)?;
+        options
+            .open(&partial)?
+            .write_all(&serde_json::to_vec(entry)?)?;
         fs::rename(&partial, path)
     }
 }
@@ -97,5 +114,9 @@ fn root(config: &Path) -> &Path {
 }
 
 fn fingerprints(manifest: &Manifest, config: &Path) -> Vec<String> {
-    manifest.inputs.iter().map(|input| input.fingerprint(root(config))).collect()
+    manifest
+        .inputs
+        .iter()
+        .map(|input| input.fingerprint(root(config)))
+        .collect()
 }

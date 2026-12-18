@@ -3,7 +3,11 @@ import XCTest
 
 @testable import PiqConfig
 
-final class FieldNamesTests: XCTestCase {
+private func fields<T: Decodable>(of type: T.Type) throws -> [String] {
+    try Piq.Collection.markdown(base: "", path: "", frontmatter: type).fields
+}
+
+final class FieldTests: XCTestCase {
     func testListsFieldsInOrder() throws {
         enum Status: String, Decodable, CaseIterable { case draft, published }
         struct Author: Decodable { let name: String }
@@ -18,7 +22,7 @@ final class FieldNamesTests: XCTestCase {
             let related: [String: Status]?
         }
         XCTAssertEqual(
-            try fieldNames(of: Post.self),
+            try fields(of: Post.self),
             ["title", "status", "priority", "score", "tags", "date", "author", "related"]
         )
     }
@@ -28,7 +32,7 @@ final class FieldNamesTests: XCTestCase {
             let messageId: String
             enum CodingKeys: String, CodingKey { case messageId = "message-id" }
         }
-        XCTAssertEqual(try fieldNames(of: Message.self), ["message-id"])
+        XCTAssertEqual(try fields(of: Message.self), ["message-id"])
     }
 
     func testExplainsAnEnumItCannotFill() {
@@ -37,7 +41,7 @@ final class FieldNamesTests: XCTestCase {
             let title: String
             let status: Status
         }
-        XCTAssertThrowsError(try fieldNames(of: Post.self)) { error in
+        XCTAssertThrowsError(try fields(of: Post.self)) { error in
             let message = String(describing: error)
             XCTAssertTrue(message.contains("after the field 'status'"), message)
             XCTAssertTrue(message.contains("CaseIterable"), message)
@@ -45,31 +49,40 @@ final class FieldNamesTests: XCTestCase {
     }
 }
 
-final class InputsTests: XCTestCase {
+final class ManifestTests: XCTestCase {
     func testRecordsWhatTheConfigReads() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("piq-inputs-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try "hello".write(
-            to: root.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("piq-\(UUID().uuidString)").path
+        try "héllo".write(toFile: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: file) }
 
-        let inputs = Inputs(root: root, environment: ["SET": "yes"])
-        XCTAssertEqual(inputs.env("SET"), "yes")
-        XCTAssertNil(inputs.env("UNSET"))
-        XCTAssertEqual(try inputs.file("a.txt"), "hello")
+        let inputs = Piq.Inputs()
+        XCTAssertNotNil(inputs.env("PATH"))
+        XCTAssertNil(inputs.env("PIQ_TEST_UNSET"))
+        XCTAssertEqual(try inputs.file(file), "héllo")
+        XCTAssertThrowsError(try inputs.file("/no/such/file"))
         XCTAssertEqual(
-            inputs.recorded, [.env(name: "SET"), .env(name: "UNSET"), .file(path: "a.txt")])
+            inputs.recorded,
+            [.env("PATH"), .env("PIQ_TEST_UNSET"), .file(file), .file("/no/such/file")]
+        )
     }
 
-    func testTracksThePackageThatHoldsTheConfig() {
-        let inputs = packageSources(containing: URL(fileURLWithPath: #filePath))
-        let paths = inputs.map { input -> String in
-            guard case .file(let path) = input else { return "" }
-            return path
-        }
-        XCTAssertTrue(paths.contains { $0.hasSuffix("piq-swift/Package.swift") })
-        XCTAssertTrue(paths.contains { $0.hasSuffix("Sources/PiqConfig") })
-        XCTAssertTrue(paths.contains { $0.hasSuffix("Sources/PiqConfig/Inputs.swift") })
+    func testWritesValidJSON() throws {
+        struct Empty: Decodable {}
+        let base = "quote \" backslash \\ tab \t newline \n é 🎉"
+        let collection = try Piq.Collection.markdown(
+            base: base, path: "{a}.md", frontmatter: Empty.self, body: [.raw, .headings])
+        let inputs = Piq.Inputs()
+        _ = inputs.env("A")
+        let text = Piq.manifest(collections: ["b": collection, "a": collection], inputs: inputs)
+        let json = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSDictionary
+        let expected: NSDictionary = ["base": base, "path": "{a}.md", "fields": [], "body": ["raw", "headings"]]
+        XCTAssertEqual(
+            json,
+            [
+                "version": 1, "inputs": [["type": "env", "name": "A"]],
+                "collections": ["a": expected, "b": expected],
+            ]
+        )
     }
 }

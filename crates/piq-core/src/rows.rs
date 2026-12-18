@@ -1,5 +1,6 @@
-use crate::value::{write_json_field, write_json_list};
+use crate::value::{write_json_field, write_json_key, write_json_list};
 use crate::Value;
+use serde_json::Value as Json;
 
 /// Query results.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +31,41 @@ pub enum Keys {
 /// A named value in a row. The value is `None` when the document lacks it.
 pub type Entry<'a> = (String, Option<&'a Value>);
 
+impl Column {
+    pub fn new(path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            spread: path.ends_with(".*"),
+        }
+    }
+}
+
 impl Rows {
+    /// Selects values from documents that something other than the engine
+    /// read. Each document groups its values by namespace, such as
+    /// `{"params": {"slug": "a"}}`.
+    pub fn from_documents(select: &[String], documents: &[Json]) -> Self {
+        let rows = documents.iter().map(|document| {
+            let value = |path: &String| {
+                let (namespace, name) = path.split_once('.')?;
+                let fields = document.get(namespace)?;
+                Some(Value::from(
+                    if name == "*" {
+                        fields
+                    } else {
+                        fields.get(name)?
+                    }
+                    .clone(),
+                ))
+            };
+            select.iter().map(value).collect()
+        });
+        Self {
+            columns: select.iter().map(|p| Column::new(p)).collect(),
+            rows: rows.collect(),
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.rows.len()
     }
@@ -54,12 +89,14 @@ impl Rows {
                 }
             };
             for (column, value) in self.columns.iter().zip(row) {
-                let (namespace, name) =
-                    column.path.rsplit_once('.').unwrap_or(("", column.path.as_str()));
+                let (namespace, name) = column
+                    .path
+                    .rsplit_once('.')
+                    .unwrap_or(("", column.path.as_str()));
                 match value {
-                    Some(Value::Object(fields)) if column.spread => {
-                        fields.iter().for_each(|(name, value)| add(namespace, name, Some(value)))
-                    }
+                    Some(Value::Object(fields)) if column.spread => fields
+                        .iter()
+                        .for_each(|(name, value)| add(namespace, name, Some(value))),
                     value => add(namespace, name, value.as_ref()),
                 }
             }
@@ -70,6 +107,52 @@ impl Rows {
     /// Returns the rows as a JSON array of objects, without missing values.
     pub fn to_json(&self, keys: Keys) -> String {
         self.write_array(keys, None)
+    }
+
+    /// Returns the rows as a JSON array, with the values of each row grouped by
+    /// namespace. This is the form that [`Rows::from_documents`] reads.
+    pub fn to_json_documents(&self) -> String {
+        /// A column's index, its name within the namespace, and whether it
+        /// is a wildcard
+        type NamespaceField<'a> = (usize, &'a str, bool);
+        let mut namespaces: Vec<(&str, Vec<NamespaceField>)> = vec![];
+        for (i, column) in self.columns.iter().enumerate() {
+            let (namespace, name) = column.path.split_once('.').unwrap_or((&column.path, ""));
+            let field = (i, name, column.spread);
+            match namespaces.iter_mut().find(|(n, _)| *n == namespace) {
+                // A wildcard already includes the other fields
+                Some((_, fields)) if fields.iter().any(|(.., spread)| *spread) => {}
+                Some((_, fields)) if column.spread => *fields = vec![field],
+                Some((_, fields)) => fields.push(field),
+                None => namespaces.push((namespace, vec![field])),
+            }
+        }
+        let mut out = String::new();
+        write_json_list(&mut out, None, ['[', ']'], &self.rows, |row, out, _| {
+            write_json_list(
+                out,
+                None,
+                ['{', '}'],
+                &namespaces,
+                |(namespace, fields), out, _| {
+                    write_json_key(namespace, out);
+                    if let [(i, _, true)] = fields[..] {
+                        row[i]
+                            .as_ref()
+                            .unwrap_or(&Value::Object(vec![]))
+                            .write_json(out, None);
+                        return;
+                    }
+                    let present = fields
+                        .iter()
+                        .filter_map(|(i, name, _)| Some((name, row[*i].as_ref()?)));
+                    write_json_list(out, None, ['{', '}'], present, |(name, value), out, _| {
+                        write_json_field(name, value, out, None)
+                    });
+                },
+            );
+        });
+        out
     }
 
     /// Like [`Rows::to_json`], with indentation.
@@ -89,14 +172,26 @@ impl Rows {
 
     fn write_array(&self, keys: Keys, indent: Option<usize>) -> String {
         let mut out = String::new();
-        write_json_list(&mut out, indent, ['[', ']'], self.entries(keys), write_entries);
+        write_json_list(
+            &mut out,
+            indent,
+            ['[', ']'],
+            self.entries(keys),
+            write_entries,
+        );
         out
     }
 }
 
 fn write_entries(entries: Vec<Entry>, out: &mut String, indent: Option<usize>) {
-    let present = entries.iter().filter_map(|(key, value)| Some((key, (*value)?)));
-    write_json_list(out, indent, ['{', '}'], present, |(key, value), out, indent| {
-        write_json_field(key, value, out, indent)
-    });
+    let present = entries
+        .iter()
+        .filter_map(|(key, value)| Some((key, (*value)?)));
+    write_json_list(
+        out,
+        indent,
+        ['{', '}'],
+        present,
+        |(key, value), out, indent| write_json_field(key, value, out, indent),
+    );
 }

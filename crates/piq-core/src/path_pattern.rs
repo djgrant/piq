@@ -7,7 +7,10 @@ use regex::Regex;
 #[derive(Debug, Clone)]
 enum Part {
     Literal(String),
-    Param { index: usize, constraint: Option<String> },
+    Param {
+        index: usize,
+        constraint: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -26,7 +29,10 @@ pub struct Segment(Vec<Token>);
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
+    /// Text from the pattern
     Literal(String),
+    /// The only value that a scan accepts for a param
+    Exact(String),
     Any,
 }
 
@@ -45,32 +51,46 @@ impl PathPattern {
         while !rest.is_empty() {
             let open = rest.find('<').unwrap_or(rest.len());
             if open > 0 {
-                chunks.push(Chunk { optional: false, parts: parse_parts(&rest[..open], &mut params) });
+                chunks.push(Chunk {
+                    optional: false,
+                    parts: parse_parts(&rest[..open], &mut params),
+                });
             }
             if open == rest.len() {
                 break;
             }
-            let close = rest[open..]
-                .find('>')
-                .ok_or_else(|| Error::new(format!("Unclosed optional segment in pattern: {pattern}")))?
-                + open;
+            let close = rest[open..].find('>').ok_or_else(|| {
+                Error::new(format!("Unclosed optional segment in pattern: {pattern}"))
+            })? + open;
             let inner = &rest[open + 1..close];
             if inner.contains('<') {
                 return Err(Error::new(format!(
                     "Nested optional segments are not supported: {pattern}"
                 )));
             }
-            chunks.push(Chunk { optional: true, parts: parse_parts(inner, &mut params) });
+            chunks.push(Chunk {
+                optional: true,
+                parts: parse_parts(inner, &mut params),
+            });
             rest = &rest[close + 1..];
         }
-        let constrained = chunks
-            .iter()
-            .flat_map(|c| &c.parts)
-            .any(|p| matches!(p, Part::Param { constraint: Some(_), .. }));
+        let constrained = chunks.iter().flat_map(|c| &c.parts).any(|p| {
+            matches!(
+                p,
+                Part::Param {
+                    constraint: Some(_),
+                    ..
+                }
+            )
+        });
         let regex = constrained
             .then(|| Regex::new(&to_regex(&chunks)).map_err(|e| Error::new(e.to_string())))
             .transpose()?;
-        Ok(Self { chunks, params, regex })
+        Ok(Self {
+            chunks,
+            params,
+            regex,
+        })
     }
 
     /// Matches a path relative to the base, returning the span of each param.
@@ -84,7 +104,8 @@ impl PathPattern {
             );
         }
         let mut captures = vec![None; self.params.len()];
-        self.match_chunk(0, path, 0, &mut captures).then_some(captures)
+        self.match_chunk(0, path, 0, &mut captures)
+            .then_some(captures)
     }
 
     fn match_chunk(&self, chunk: usize, path: &str, at: usize, captures: &mut Captures) -> bool {
@@ -161,7 +182,7 @@ impl PathPattern {
                 .map(|p| match p {
                     Part::Literal(s) => Token::Literal(s.clone()),
                     Part::Param { index, .. } => {
-                        exact[*index].clone().map_or(Token::Any, Token::Literal)
+                        exact[*index].clone().map_or(Token::Any, Token::Exact)
                     }
                 })
                 .collect();
@@ -188,26 +209,45 @@ impl PathPattern {
 }
 
 fn parse_parts(text: &str, params: &mut Vec<String>) -> Vec<Part> {
-    let placeholder =
-        Regex::new(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(?::([^{}]+))?\}").expect("the regex is valid");
     let mut parts = vec![];
-    let mut cursor = 0;
-    for found in placeholder.captures_iter(text) {
-        let whole = found.get(0).expect("group 0 always matches");
-        if whole.start() > cursor {
-            parts.push(Part::Literal(text[cursor..whole.start()].to_owned()));
+    let mut literal_start = 0;
+    let mut at = 0;
+    while let Some(open) = text[at..].find('{').map(|i| at + i) {
+        // Other uses of braces are literal text
+        let Some((name, constraint, end)) = parse_placeholder(&text[open..]) else {
+            at = open + 1;
+            continue;
+        };
+        if open > literal_start {
+            parts.push(Part::Literal(text[literal_start..open].to_owned()));
         }
         parts.push(Part::Param {
             index: params.len(),
-            constraint: found.get(2).map(|m| m.as_str().trim().to_owned()),
+            constraint: constraint.map(|c| c.trim().to_owned()),
         });
-        params.push(found[1].to_owned());
-        cursor = whole.end();
+        params.push(name.to_owned());
+        at = open + end;
+        literal_start = at;
     }
-    if cursor < text.len() {
-        parts.push(Part::Literal(text[cursor..].to_owned()));
+    if literal_start < text.len() {
+        parts.push(Part::Literal(text[literal_start..].to_owned()));
     }
     parts
+}
+
+/// Parses `{name}` or `{name:constraint}` at the start of the text, and returns
+/// where it ends.
+fn parse_placeholder(text: &str) -> Option<(&str, Option<&str>, usize)> {
+    let close = text.find('}')?;
+    let inner = &text[1..close];
+    let (name, constraint) = match inner.split_once(':') {
+        Some((name, constraint)) => (name, Some(constraint)),
+        None => (inner, None),
+    };
+    let valid_name = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let valid = valid_name && constraint.is_none_or(|c| !c.is_empty() && !c.contains('{'));
+    valid.then_some((name, constraint, close + 1))
 }
 
 fn to_regex(chunks: &[Chunk]) -> String {
@@ -245,7 +285,7 @@ fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
     };
     for token in tokens {
         match token {
-            Token::Any => push(&mut segments, Token::Any),
+            token @ (Token::Any | Token::Exact(_)) => push(&mut segments, token),
             Token::Literal(s) => {
                 for (i, piece) in s.split('/').enumerate() {
                     if i > 0 {
@@ -262,7 +302,12 @@ fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
 }
 
 impl Segment {
-    /// Returns the name when only one name can match.
+    /// Reports whether one param makes up the whole segment.
+    pub fn is_any(&self) -> bool {
+        self.0 == [Token::Any]
+    }
+
+    /// Returns the name when the pattern has no params here.
     pub fn literal(&self) -> Option<&str> {
         match self.0.as_slice() {
             [Token::Literal(s)] => Some(s),
@@ -270,20 +315,31 @@ impl Segment {
         }
     }
 
+    /// Returns the name when only one name can match.
+    pub fn known(&self) -> Option<&str> {
+        match self.0.as_slice() {
+            [Token::Literal(s) | Token::Exact(s)] => Some(s),
+            _ => None,
+        }
+    }
+
     /// Tests a directory entry. This can accept names the full pattern
     /// rejects, so matching paths still need [`PathPattern::captures`].
     pub fn may_match(&self, name: &str) -> bool {
+        if let Some(known) = self.known() {
+            return name == known;
+        }
         let first = self.0.first();
-        if name.starts_with('.') && !matches!(first, Some(Token::Literal(_))) {
+        if name.starts_with('.') && matches!(first, Some(Token::Any)) {
             return false;
         }
-        if let Some(Token::Literal(s)) = first {
+        if let Some(Token::Literal(s) | Token::Exact(s)) = first {
             if !name.starts_with(s.as_str()) {
                 return false;
             }
         }
         match self.0.last() {
-            Some(Token::Literal(s)) => name.ends_with(s.as_str()),
+            Some(Token::Literal(s) | Token::Exact(s)) => name.ends_with(s.as_str()),
             _ => true,
         }
     }

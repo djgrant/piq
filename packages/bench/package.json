@@ -6,6 +6,7 @@
   "license": "MIT",
   "scripts": {
     "startup": "bun src/startup.ts",
+    "config": "bun src/config.ts",
     "query": "bun src/query.ts"
   },
   "devDependencies": {

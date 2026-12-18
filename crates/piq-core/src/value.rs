@@ -1,6 +1,7 @@
 //! Document values, with the conversions and ordering JavaScript gives them.
 
 use crate::Direction;
+use serde::{Serialize, Serializer};
 use serde_json::Value as Json;
 use std::cmp::Ordering;
 use std::fmt::Write;
@@ -24,9 +25,25 @@ impl From<Json> for Value {
             Json::Number(n) => Self::Number(n.as_f64().unwrap_or(f64::NAN)),
             Json::String(s) => Self::String(s),
             Json::Array(items) => Self::Array(items.into_iter().map(Self::from).collect()),
-            Json::Object(fields) => {
-                Self::Object(fields.into_iter().map(|(k, v)| (k, Self::from(v))).collect())
-            }
+            Json::Object(fields) => Self::Object(
+                fields
+                    .into_iter()
+                    .map(|(k, v)| (k, Self::from(v)))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+impl Serialize for Value {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Null => serializer.serialize_unit(),
+            Self::Bool(b) => serializer.serialize_bool(*b),
+            Self::Number(n) => serializer.serialize_f64(*n),
+            Self::String(s) => serializer.serialize_str(s),
+            Self::Array(items) => serializer.collect_seq(items),
+            Self::Object(fields) => serializer.collect_map(fields.iter().map(|(k, v)| (k, v))),
         }
     }
 }
@@ -57,18 +74,26 @@ pub fn js_number(s: &str) -> Option<f64> {
         };
         if radix != 0 {
             return s[2..].chars().try_fold(0.0, |n, c| {
-                c.to_digit(radix).map(|d| n * f64::from(radix) + f64::from(d))
+                c.to_digit(radix)
+                    .map(|d| n * f64::from(radix) + f64::from(d))
             });
         }
     }
     match s.trim_start_matches(['+', '-']) {
         "Infinity" if s.len() <= 9 => {
-            return Some(if first == b'-' { f64::NEG_INFINITY } else { f64::INFINITY })
+            return Some(if first == b'-' {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            })
         }
         _ => {}
     }
     // Rust also parses "inf" and "nan", which JavaScript does not
-    if !s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.' | b'e' | b'E')) {
+    if !s
+        .bytes()
+        .all(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.' | b'e' | b'E'))
+    {
         return None;
     }
     s.parse().ok()
@@ -106,7 +131,13 @@ impl Value {
             Value::String(s) => s.clone(),
             Value::Array(items) => items
                 .iter()
-                .map(|v| if *v == Value::Null { String::new() } else { v.to_js_string() })
+                .map(|v| {
+                    if *v == Value::Null {
+                        String::new()
+                    } else {
+                        v.to_js_string()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(","),
             Value::Object(_) => "[object Object]".into(),
@@ -137,11 +168,13 @@ impl Value {
                     item.write_json(out, indent)
                 })
             }
-            Value::Object(fields) => {
-                write_json_list(out, indent, ['{', '}'], fields, |(key, value), out, indent| {
-                    write_json_field(key, value, out, indent)
-                })
-            }
+            Value::Object(fields) => write_json_list(
+                out,
+                indent,
+                ['{', '}'],
+                fields,
+                |(key, value), out, indent| write_json_field(key, value, out, indent),
+            ),
         }
     }
 }
@@ -150,6 +183,11 @@ pub fn write_json_field(key: &str, value: &Value, out: &mut String, indent: Opti
     write_json_string(key, out);
     out.push_str(if indent.is_some() { ": " } else { ":" });
     value.write_json(out, indent);
+}
+
+pub fn write_json_key(key: &str, out: &mut String) {
+    write_json_string(key, out);
+    out.push(':');
 }
 
 pub fn write_json_list<T>(
@@ -203,26 +241,36 @@ fn write_json_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
-/// Compares strings by UTF-16 code unit, as JavaScript does.
+/// Orders strings by UTF-16 code unit, as JavaScript does.
 pub fn compare_str(a: &str, b: &str) -> Ordering {
-    // Byte order only differs once a 4-byte character (a surrogate pair in
-    // UTF-16) is involved
-    let has_surrogates = |s: &str| s.bytes().any(|b| b >= 0xf0);
-    if has_surrogates(a) || has_surrogates(b) {
-        a.encode_utf16().cmp(b.encode_utf16())
-    } else {
-        a.cmp(b)
-    }
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let Some(at) = a.iter().zip(b).position(|(a, b)| a != b) else {
+        return a.len().cmp(&b.len());
+    };
+    // UTF-8 bytes sort by code point. UTF-16 differs only in that characters
+    // above U+FFFF, which start with a byte from F0, come before U+E000 to
+    // U+FFFF, which start with EE or EF
+    let order = |byte: u8| match byte {
+        0xee | 0xef => byte + 0x10,
+        0xf0.. => byte - 2,
+        _ => byte,
+    };
+    order(a[at]).cmp(&order(b[at]))
 }
 
 /// Orders two sort keys. Missing and null values come last in both directions.
 pub fn compare(a: Option<&Value>, b: Option<&Value>, direction: Direction) -> Ordering {
     let present = |v: &&Value| **v != Value::Null;
-    compare_present(a.filter(present), b.filter(present), direction, |a, b| match (a, b) {
-        (Value::Number(a), Value::Number(b)) => a.partial_cmp(b).unwrap_or(Ordering::Equal),
-        (Value::String(a), Value::String(b)) => compare_str(a, b),
-        (a, b) => compare_str(&a.to_js_string(), &b.to_js_string()),
-    })
+    compare_present(
+        a.filter(present),
+        b.filter(present),
+        direction,
+        |a, b| match (a, b) {
+            (Value::Number(a), Value::Number(b)) => a.partial_cmp(b).unwrap_or(Ordering::Equal),
+            (Value::String(a), Value::String(b)) => compare_str(a, b),
+            (a, b) => compare_str(&a.to_js_string(), &b.to_js_string()),
+        },
+    )
 }
 
 /// Orders values that may be missing, with missing values last in both
@@ -241,5 +289,24 @@ pub fn compare_present<T>(
             Direction::Asc => compare(a, b),
             Direction::Desc => compare(a, b).reverse(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compare_str;
+
+    #[test]
+    fn compare_str_matches_utf16_order() {
+        let strings = [
+            "", "a", "ab", "b", "é", "è", "日", "\u{d7ff}", "\u{e000}", "\u{ff21}", "\u{ffff}",
+            "\u{10000}", "🎉", "🎊", "\u{10ffff}", "a🎉", "a\u{e000}", "🎉a",
+        ];
+        for a in strings {
+            for b in strings {
+                let expected = a.encode_utf16().cmp(b.encode_utf16());
+                assert_eq!(compare_str(a, b), expected, "{a:?} {b:?}");
+            }
+        }
     }
 }

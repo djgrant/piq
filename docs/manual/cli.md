@@ -7,7 +7,7 @@ description: Query collections from the command line
 
 `@piqit/cli` ships a `piq` binary for querying collections from the command line. It exists so that agents and scripts can pull specific fields from a document collection on demand, instead of maintaining index files or improvising extraction scripts.
 
-Requires the Bun runtime.
+The command is a native program. It needs Node.js or Bun only to load a TypeScript config, and it saves the result, so later commands do not start either.
 
 Run `piq skill` to print the bundled agent skill. This command does not require a `piq.config.ts`, so the skill can be loaded before working in a configured project.
 
@@ -37,6 +37,67 @@ export default defineConfig({
   },
 })
 ```
+
+### Values From Outside the Config
+
+`piq` loads a TypeScript config once and saves the collections in your user cache directory. It loads the config again when the config, a local file it imports, or the lockfile changes.
+
+`piq` cannot see other things that the config depends on, such as environment variables. Declare them as `inputs`:
+
+```typescript
+import { defineConfig, env } from '@piqit/cli'
+
+export default defineConfig({
+  inputs: { mailDir: env('MAIL_DIR') },
+  load: ({ mailDir }) => ({
+    collections: {
+      mail: fileMarkdown({ base: mailDir ?? 'mail', path: '{date} - {subject}.md', frontmatter }),
+    },
+  }),
+})
+```
+
+- `env(name)` is a variable's value, or `undefined` when it is not set.
+- `file(path)` is the text of a file, relative to the config.
+- A config that reads `process.env` directly still works, but it is loaded for every command.
+- `--no-cache` loads the config again.
+
+### Other Config Languages
+
+A project can use `piq.json` or `piq.config.swift` instead. These do not need Node.js or Bun.
+
+```json
+{
+  "collections": {
+    "posts": {
+      "base": "content/posts",
+      "path": "{year}/{slug}.md",
+      "fields": ["title", "status"]
+    }
+  }
+}
+```
+
+```swift
+import PiqConfig
+
+struct Post: Decodable {
+    let title: String
+    let status: String
+}
+
+Piq.configure { inputs in
+    [
+        "posts": try .markdown(
+            base: inputs.env("POSTS_DIR") ?? "content/posts",
+            path: "{year}/{slug}.md",
+            frontmatter: Post.self
+        )
+    ]
+}
+```
+
+A Swift config needs the Swift toolchain. It must be a single file, and enums used as field types must be `CaseIterable`.
 
 ## Discovering Collections
 

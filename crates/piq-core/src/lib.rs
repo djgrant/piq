@@ -30,6 +30,7 @@ mod value;
 
 pub use collection::{BodyPart, Collection};
 pub use constraint::Constraint;
+pub use document::{parse_body, parse_frontmatter};
 pub use engine::Stats;
 pub use error::Error;
 pub use plan::Plan;

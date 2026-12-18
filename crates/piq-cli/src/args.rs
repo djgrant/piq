@@ -17,8 +17,14 @@ pub enum Request {
     Help,
     Skill,
     /// Show what can be queried, in one collection or in all of them
-    Describe { collection: Option<String> },
-    Query { collection: String, query: Query, format: Format },
+    Describe {
+        collection: Option<String>,
+    },
+    Query {
+        collection: String,
+        query: Query,
+        format: Format,
+    },
 }
 
 const OPERATORS: [&str; 4] = ["eq", "ieq", "contains", "icontains"];
@@ -57,12 +63,20 @@ impl Args {
                 }
                 Long("json") => formats.push(("--json".into(), Format::Json)),
                 Long("table") => formats.push(("--table".into(), Format::Table)),
-                Long("raw") => {
-                    formats.push(("--raw".into(), Format::Raw { flag: "--raw", separator: '\n' }))
-                }
-                Long("raw0") => {
-                    formats.push(("--raw0".into(), Format::Raw { flag: "--raw0", separator: '\0' }))
-                }
+                Long("raw") => formats.push((
+                    "--raw".into(),
+                    Format::Raw {
+                        flag: "--raw",
+                        separator: '\n',
+                    },
+                )),
+                Long("raw0") => formats.push((
+                    "--raw0".into(),
+                    Format::Raw {
+                        flag: "--raw0",
+                        separator: '\0',
+                    },
+                )),
                 Long("schema") => schema = true,
                 Long("config") => config = Some(PathBuf::from(parser.value()?)),
                 Long("no-cache") => use_cache = false,
@@ -72,7 +86,13 @@ impl Args {
             }
         }
 
-        let with = |request| Ok(Self { request, config: config.clone(), use_cache });
+        let with = |request| {
+            Ok(Self {
+                request,
+                config: config.clone(),
+                use_cache,
+            })
+        };
         if help {
             return with(Request::Help);
         }
@@ -90,7 +110,9 @@ impl Args {
             .into());
         }
         let select = select.ok_or_else(|| {
-            format!("--select is required. Run 'piq {collection} --schema' to see selectable paths.")
+            format!(
+                "--select is required. Run 'piq {collection} --schema' to see selectable paths."
+            )
         })?;
         query.select = select
             .split(',')
@@ -98,7 +120,9 @@ impl Args {
             .filter(|path| !path.is_empty())
             .map(str::to_owned)
             .collect();
-        let format = formats.pop().map_or(Format::JsonLines, |(_, format)| format);
+        let format = formats
+            .pop()
+            .map_or(Format::JsonLines, |(_, format)| format);
         if let Format::Raw { flag, .. } = format {
             if query.select.len() != 1 {
                 return Err(format!(
@@ -109,7 +133,11 @@ impl Args {
                 .into());
             }
         }
-        with(Request::Query { collection, query, format })
+        with(Request::Query {
+            collection,
+            query,
+            format,
+        })
     }
 }
 
@@ -133,8 +161,14 @@ fn parse_constraint(
     }
     let ignore_case = operator.starts_with('i');
     let constraint = match operator {
-        "eq" | "ieq" => Constraint::Equals { value: parse_value(text), ignore_case },
-        "contains" | "icontains" => Constraint::Contains { text: text.to_owned(), ignore_case },
+        "eq" | "ieq" => Constraint::Equals {
+            value: parse_value(text),
+            ignore_case,
+        },
+        "contains" | "icontains" => Constraint::Contains {
+            text: text.to_owned(),
+            ignore_case,
+        },
         _ => {
             return Err(format!(
                 "Unknown operator '{operator}' in --{flag} {input}. Use one of: {}",
@@ -172,5 +206,8 @@ fn parse_sort(input: &str) -> Result<SortKey> {
         "desc" => Direction::Desc,
         _ => return Err(format!("--sort direction must be asc or desc, got: {input}").into()),
     };
-    Ok(SortKey { path: path.to_owned(), direction })
+    Ok(SortKey {
+        path: path.to_owned(),
+        direction,
+    })
 }

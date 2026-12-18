@@ -6,10 +6,17 @@
 use crate::value::{is_js_space, js_number, js_trim, Value};
 use memchr::{memchr, memmem};
 
+pub const NOT_CLOSED: &str = "opening frontmatter fence is not closed";
+pub const MALFORMED: &str = "opening frontmatter fence must be followed by a newline";
+
 #[derive(Debug, PartialEq)]
 pub enum Fence {
     /// The frontmatter text spans `start..end`, and the body follows at `body`
-    Closed { start: usize, end: usize, body: usize },
+    Closed {
+        start: usize,
+        end: usize,
+        body: usize,
+    },
     /// The closing fence is not in the bytes read so far
     Open,
     Missing,
@@ -22,7 +29,11 @@ pub enum Fence {
 /// `searched` is how many bytes an earlier call already covered, so that
 /// growing the buffer does not repeat the search.
 pub fn find_fence(bytes: &[u8], searched: usize) -> Fence {
-    let bom = if bytes.starts_with(b"\xef\xbb\xbf") { 3 } else { 0 };
+    let bom = if bytes.starts_with(b"\xef\xbb\xbf") {
+        3
+    } else {
+        0
+    };
     let head = &bytes[bom..];
     if !head.starts_with(b"---") {
         return Fence::Missing;
@@ -50,7 +61,11 @@ pub fn find_fence(bytes: &[u8], searched: usize) -> Fence {
     } else {
         newline
     };
-    Fence::Closed { start, end, body: newline + 4 }
+    Fence::Closed {
+        start,
+        end,
+        body: newline + 4,
+    }
 }
 
 /// Splits `key: value`, returning the trimmed value.
@@ -62,7 +77,9 @@ fn split_key(line: &str) -> Option<(&str, &str)> {
     let key_len = bytes
         .iter()
         .position(|b| !matches!(b, b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-'))?;
-    let value = line[key_len..].trim_start_matches(is_js_space).strip_prefix(':')?;
+    let value = line[key_len..]
+        .trim_start_matches(is_js_space)
+        .strip_prefix(':')?;
     let value = value.trim_start_matches(is_js_space);
     if has_line_terminator(value) {
         return None;
@@ -86,8 +103,7 @@ fn split_item(line: &str) -> Option<&str> {
 /// Reports characters that `.` does not match in a JavaScript regex. A lone
 /// carriage return can be here because only `\n` and `\r\n` split lines.
 fn has_line_terminator(s: &str) -> bool {
-    memchr(b'\r', s.as_bytes()).is_some()
-        || (!s.is_ascii() && s.contains(['\u{2028}', '\u{2029}']))
+    memchr(b'\r', s.as_bytes()).is_some() || (!s.is_ascii() && s.contains(['\u{2028}', '\u{2029}']))
 }
 
 fn parse_value(s: &str) -> Value {
@@ -155,7 +171,10 @@ impl Visitor for AllKeys {
 enum Pending<'a> {
     Inline(&'a str),
     /// A key with no inline value. Its value may be block text or a list
-    Block { lines: Vec<String>, indent: usize },
+    Block {
+        lines: Vec<String>,
+        indent: usize,
+    },
     List(Vec<Value>),
 }
 
@@ -233,7 +252,10 @@ pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
         }
         current = key.map(|(key, value)| {
             let pending = match value {
-                "" | "|" | ">" => Pending::Block { lines: vec![], indent: 0 },
+                "" | "|" | ">" => Pending::Block {
+                    lines: vec![],
+                    indent: 0,
+                },
                 value => Pending::Inline(value),
             };
             (visitor.slot(key), pending)

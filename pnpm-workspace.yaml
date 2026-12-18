@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - packages/native/platforms/*
   - docs
 allowBuilds:
   esbuild: true

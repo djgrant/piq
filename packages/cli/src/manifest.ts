@@ -3,29 +3,36 @@ import path from "node:path"
 import type { CollectionDescription } from "piqit"
 import { loadConfig, type AnyResolver } from "./config.js"
 import type { InputDescription } from "./inputs.js"
-import { findLockfile, findSources } from "./sources.js"
+import { findLockfile, trackSources } from "./sources.js"
 
 /** What the native CLI needs to know about a project. See spec/README.md. */
 export interface Manifest {
   version: 1
   inputs: InputDescription[]
   uncacheable?: string
-  collections: Record<string, CollectionDescription | { host: string }>
+  collections: Record<string, CollectionDescription | HostCollection>
+}
+
+/** A collection that only its own resolver can query. */
+interface HostCollection {
+  host: string
+  scan?: string[]
+  filter?: string[]
+  select?: string[]
 }
 
 /** Loads a config and describes it as data. */
 export async function createManifest(configPath: string): Promise<Manifest> {
-  // Listed before loading, so that an edit made in between is noticed
-  const sources = findSources(configPath)
+  const sources = trackSources(configPath)
   const { collections, inputs } = await loadConfig(configPath)
   const lockfile = findLockfile(configPath)
-  const uncacheable = findUndeclaredEnv(sources)
+  const uncacheable = findUndeclaredEnv(sources())
 
   return {
     version: 1,
     inputs: [
       // The config's own path can be a link to the first source
-      ...[...new Set([configPath, ...sources, ...(lockfile ? [lockfile] : [])])].map(
+      ...[...new Set([configPath, ...sources(), ...(lockfile ? [lockfile] : [])])].map(
         (file) => ({ type: "file", path: file }) as const
       ),
       ...inputs,
@@ -37,8 +44,11 @@ export async function createManifest(configPath: string): Promise<Manifest> {
   }
 }
 
-function describe(resolver: AnyResolver): CollectionDescription | { host: string } {
-  return resolver.describe?.() ?? { host: "Its resolver runs in JavaScript" }
+function describe(resolver: AnyResolver): CollectionDescription | HostCollection {
+  const { scanKeys: scan, filterKeys: filter, selectPaths: select } = resolver.meta ?? {}
+  return (
+    resolver.describe?.() ?? { host: "Its resolver runs in JavaScript", scan, filter, select }
+  )
 }
 
 /**

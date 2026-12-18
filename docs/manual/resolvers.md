@@ -29,7 +29,7 @@ Resolves are simple executors. They do not have a query planner. Efficiency come
 
 ## `fileMarkdown`
 
-`fileMarkdown` reads Markdown files from disk using Bun APIs (`Bun.Glob`, `Bun.file`). It derives scan parameters from path placeholders, parses YAML frontmatter, and optionally renders Markdown to HTML.
+`fileMarkdown` reads Markdown files from disk with a native engine. It derives scan parameters from path placeholders, parses YAML frontmatter, and optionally renders Markdown to HTML.
 
 ```typescript
 const posts = fileMarkdown({
@@ -43,12 +43,12 @@ const posts = fileMarkdown({
 })
 ```
 
-- Requires Bun runtime.
-- Scan values come from path placeholders. Exact, case-sensitive scan values narrow the glob; other [operators](./query-pipeline.md#constraint-operators) are checked against each matched path without opening the file.
+- Runs in Node.js and Bun. Reading happens on other threads, so it does not block the event loop.
+- Scan values come from path placeholders. Exact, case-sensitive scan values limit which directories are listed; other [operators](./query-pipeline.md#constraint-operators) are checked against each matched path without opening the file.
 - Filter checks frontmatter fields with the same operators.
 - `file.path` selects each record's source path (the configured `base` joined to the matched file), for citing or opening the file. Materialised only when selected.
 
-Use `fileMarkdown` in Bun-based server and build contexts.
+Use `fileMarkdown` in servers, scripts and builds.
 
 ### Path Pattern Syntax
 
@@ -69,7 +69,7 @@ path: '{date}< {time}> - {from} - {subject} [{id}].md'
 matches both `2024-01-05 - alice - Kickoff notes [abc123].md` and `2024-01-05 09-30-00 - alice - Kickoff notes [abc123].md`. When the segment is absent, its params are omitted from the extracted values.
 
 - Scanning on a param inside an optional segment only matches files that include the segment.
-- Literal characters that are special in globs, such as the square brackets around `[{id}]`, are escaped automatically.
+- Characters that are special in globs, such as the square brackets around `[{id}]`, have no special meaning.
 - Optional segments cannot be nested.
 
 ## `staticContent`

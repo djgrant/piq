@@ -16,22 +16,32 @@ struct Project {
 
 /// A manifest for the project's documents, with the given extra fields.
 fn manifest(extra: &str) -> String {
-    format!(r#"{{"version":1,{extra}"collections":{{"docs":{{"base":"docs","path":"{{id}}.md"}}}}}}"#)
+    format!(
+        r#"{{"version":1,{extra}"collections":{{"docs":{{"base":"docs","path":"{{id}}.md"}}}}}}"#
+    )
 }
 
 impl Project {
     /// Creates a project whose generator runs a shell script.
     fn new(script: &str) -> Self {
-        let project = Self { dir: tempfile::tempdir().unwrap() };
+        let project = Self {
+            dir: tempfile::tempdir().unwrap(),
+        };
         fs::create_dir(project.path("docs")).unwrap();
         project.write("docs/a.md", "---\nn: 1\n---\n");
-        project.write("piq.json", r#"{"generator":{"command":["sh","generate.sh"]}}"#);
+        project.write(
+            "piq.json",
+            r#"{"generator":{"command":["sh","generate.sh"]}}"#,
+        );
         project.write("generate.sh", &format!("echo run >> runs.log\n{script}"));
         project
     }
 
     fn with_manifest(extra: &str) -> Self {
-        Self::new(&format!("cat > \"$PIQ_OUTPUT\" <<'END'\n{}\nEND", manifest(extra)))
+        Self::new(&format!(
+            "cat > \"$PIQ_OUTPUT\" <<'END'\n{}\nEND",
+            manifest(extra)
+        ))
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -58,11 +68,17 @@ impl Project {
         let mut command = self.piq(&["docs", "--select", "params.id", "--raw"]);
         let output = configure(&mut command).output().unwrap();
         assert_eq!(text(&output.stdout), "a\n", "{}", text(&output.stderr));
-        fs::read_to_string(self.path("runs.log")).unwrap_or_default().lines().count()
+        fs::read_to_string(self.path("runs.log"))
+            .unwrap_or_default()
+            .lines()
+            .count()
     }
 
     fn error(&self) -> String {
-        let output = self.piq(&["docs", "--select", "params.id"]).output().unwrap();
+        let output = self
+            .piq(&["docs", "--select", "params.id"])
+            .output()
+            .unwrap();
         assert_eq!(output.status.code(), Some(1));
         text(&output.stderr)
     }
@@ -100,7 +116,10 @@ fn notices_a_file_that_did_not_exist_before() {
 fn the_config_file_is_always_an_input() {
     let project = Project::with_manifest(r#""inputs":[{"type":"env","name":"PIQ_TEST_VALUE"}],"#);
     assert_eq!(project.query(|c| c), 1);
-    project.write("piq.json", r#"{ "generator": { "command": ["sh", "generate.sh"] } }"#);
+    project.write(
+        "piq.json",
+        r#"{ "generator": { "command": ["sh", "generate.sh"] } }"#,
+    );
     assert_eq!(project.query(|c| c), 2);
 }
 
@@ -116,7 +135,10 @@ fn reuses_the_manifest_until_an_environment_variable_changes() {
 
     for entry in fs::read_dir(project.path("cache")).unwrap() {
         let saved = fs::read_to_string(entry.unwrap().path()).unwrap();
-        assert!(!saved.contains("secret"), "the cache must not hold environment values");
+        assert!(
+            !saved.contains("secret"),
+            "the cache must not hold environment values"
+        );
     }
 }
 
@@ -154,7 +176,10 @@ fn no_cache_always_runs_the_generator() {
 #[test]
 fn works_without_a_usable_cache() {
     let project = Project::with_manifest(r#""inputs":[{"type":"file","path":"piq.json"}],"#);
-    assert_eq!(project.query(|c| c.env("PIQ_CACHE_DIR", "/dev/null/cache")), 1);
+    assert_eq!(
+        project.query(|c| c.env("PIQ_CACHE_DIR", "/dev/null/cache")),
+        1
+    );
 
     assert_eq!(project.query(|c| c), 2);
     for entry in fs::read_dir(project.path("cache")).unwrap() {
@@ -169,14 +194,22 @@ fn what_a_generator_prints_does_not_mix_with_results() {
         "echo chatter\ncat > \"$PIQ_OUTPUT\" <<'END'\n{}\nEND",
         manifest("")
     ));
-    let output = project.piq(&["docs", "--select", "params.id", "--raw"]).output().unwrap();
-    assert_eq!((text(&output.stdout), text(&output.stderr)), ("a\n".into(), "chatter\n".into()));
+    let output = project
+        .piq(&["docs", "--select", "params.id", "--raw"])
+        .output()
+        .unwrap();
+    assert_eq!(
+        (text(&output.stdout), text(&output.stderr)),
+        ("a\n".into(), "chatter\n".into())
+    );
 }
 
 #[test]
 fn explains_generator_failures() {
     assert!(Project::new("exit 3").error().contains("exit status: 3"));
-    assert!(Project::new("").error().contains("did not write a manifest"));
+    assert!(Project::new("")
+        .error()
+        .contains("did not write any output"));
     assert!(Project::new(r#"echo '{"version":99}' > "$PIQ_OUTPUT""#)
         .error()
         .contains("version 99 is not supported"));
@@ -187,7 +220,10 @@ fn explains_generator_failures() {
     .contains("missing field `path`"));
 
     let missing = Project::with_manifest("");
-    missing.write("piq.json", r#"{"generator":{"command":["piq-no-such-program"]}}"#);
+    missing.write(
+        "piq.json",
+        r#"{"generator":{"command":["piq-no-such-program"]}}"#,
+    );
     assert!(missing.error().contains("cannot run `piq-no-such-program`"));
 }
 
@@ -196,19 +232,53 @@ fn explains_invalid_json_configs() {
     let project = Project::with_manifest("");
     for config in ["{}", r#"{"generator":{"command":[]}}"#] {
         project.write("piq.json", config);
-        assert!(project.error().contains("expected either `collections` or `generator.command`"));
+        assert!(project
+            .error()
+            .contains("expected either `collections` or `generator.command`"));
     }
-    project.write("piq.json", r#"{"collections":{"docs":{"base":"docs","pth":"x"}}}"#);
+    project.write(
+        "piq.json",
+        r#"{"collections":{"docs":{"base":"docs","pth":"x"}}}"#,
+    );
     assert!(project.error().contains("unknown field `pth`"));
 }
 
 #[test]
-fn explains_a_collection_only_the_generator_can_query() {
+fn a_generator_can_answer_queries_itself() {
     let project = Project::new(
-        r#"echo '{"version":1,"collections":{"docs":{"host":"it has a custom resolver"}}}' > "$PIQ_OUTPUT""#,
+        r#"if [ -n "$PIQ_QUERY" ]; then
+             printf %s "$PIQ_QUERY" > query.json
+             echo '{"rows":[{"params":{"id":"x"},"frontmatter":{"n":1,"m":null}}]}' > "$PIQ_OUTPUT"
+           else
+             echo '{"version":1,"collections":{"docs":{"host":"it is in a database",
+               "scan":["id"],"select":["params.id","frontmatter.*"]}}}' > "$PIQ_OUTPUT"
+           fi"#,
     );
-    let error = project.error();
-    assert!(error.contains("Cannot query 'docs'") && error.contains("custom resolver"), "{error}");
+    let run = |args: &[&str]| {
+        let output = project.piq(args).output().unwrap();
+        (text(&output.stdout), text(&output.stderr))
+    };
+    let query = ["docs", "--scan", "id:ieq=X", "--sort", "params.id:desc", "--limit", "3"];
+    let (rows, _) = run(&[&query[..], &["--select", "params.id,frontmatter.*"]].concat());
+    assert_eq!(rows, "{\"id\":\"x\",\"n\":1,\"m\":null}\n");
+    let request: serde_json::Value =
+        serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
+    assert_eq!(
+        request,
+        serde_json::json!({ "collection": "docs", "query": {
+            "scan": { "id": { "equals": "X", "ignoreCase": true } },
+            "filter": {},
+            "select": ["params.id", "frontmatter.*"],
+            "sort": [{ "path": "params.id", "direction": "desc" }],
+            "limit": 3,
+        }})
+    );
+
+    assert_eq!(
+        run(&["docs", "--schema"]).0,
+        "docs\n  scan:   id\n  select: params.id, frontmatter.*\n"
+    );
+    assert!(run(&["docs", "--select", "params.ix"]).1.contains("Unknown select path 'params.ix'"));
 }
 
 #[test]
@@ -220,14 +290,17 @@ fn finds_the_nearest_config_and_resolves_paths_from_it() {
 
     let elsewhere = tempfile::tempdir().unwrap();
     let config = project.path("piq.json");
-    assert_eq!(project.query(|c| c.current_dir(elsewhere.path()).arg("--config").arg(&config)), 2);
+    assert_eq!(
+        project.query(|c| c.current_dir(elsewhere.path()).arg("--config").arg(&config)),
+        2
+    );
 
     let output = project
         .piq(&["docs", "--select", "params.id"])
         .current_dir(elsewhere.path())
         .output()
         .unwrap();
-    assert!(text(&output.stderr).contains("No piq.config.ts or piq.json found"));
+    assert!(text(&output.stderr).contains("No piq config found"));
 }
 
 #[test]
@@ -237,7 +310,10 @@ fn writes_everything_to_a_slow_reader() {
         project.write(&format!("docs/{i:04}-{}.md", "x".repeat(40)), "");
     }
     let Output { stdout, .. } = Command::new("sh")
-        .args(["-c", r#""$0" docs --select file.path --raw | (sleep 0.3; cat)"#])
+        .args([
+            "-c",
+            r#""$0" docs --select file.path --raw | (sleep 0.3; cat)"#,
+        ])
         .arg(env!("CARGO_BIN_EXE_piq"))
         .current_dir(project.dir.path())
         .output()

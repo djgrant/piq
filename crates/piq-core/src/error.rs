@@ -9,11 +9,17 @@ pub struct Error {
 
 impl Error {
     pub fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into(), file: None }
+        Self {
+            message: message.into(),
+            file: None,
+        }
     }
 
     pub fn in_file(message: impl fmt::Display, file: String) -> Self {
-        Self { message: format!("{message} in {file}"), file: Some(file) }
+        Self {
+            message: format!("{message} in {file}"),
+            file: Some(file),
+        }
     }
 }
 

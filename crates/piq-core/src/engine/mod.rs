@@ -6,16 +6,21 @@
 //! - Files are not opened when the path has everything the query needs.
 //! - With a limit, and when the leading sort keys come from the path, files
 //!   are read in sort order and reading stops once the result is complete.
+//!
+//! When the first sort key is a directory name, such as `{year}`, directories
+//! are also listed in that order, and only until the result is complete.
 
 mod candidate;
 mod list;
 mod parallel;
 mod read;
 
+use crate::path_pattern::Segment;
 use crate::plan::{Field, Plan};
-use crate::value::{compare, compare_str};
+use crate::value::{compare, compare_present, compare_str};
 use crate::{BodyPart, Direction, Error, Rows, Value};
 use candidate::Candidate;
+use list::Dir;
 use parallel::parallel_map;
 use read::Contents;
 use std::cmp::Ordering;
@@ -42,6 +47,15 @@ struct Document {
     contents: Contents,
 }
 
+/// Directories that are still to be listed.
+struct Listing {
+    /// In reverse order
+    dirs: Vec<Dir>,
+    /// How many pattern segments the directories match
+    depth: usize,
+    variants: Vec<Vec<Segment>>,
+}
+
 /// The fewest files to read before checking whether the limit is met.
 const FIRST_BATCH: usize = 16;
 
@@ -55,20 +69,31 @@ impl Plan {
         let mut clock = Instant::now();
         let mut lap = || std::mem::replace(&mut clock, Instant::now()).elapsed();
 
-        let paths = self.list()?;
-        stats.listed = paths.len();
-        stats.list_time = lap();
+        let mut candidates: Vec<Candidate> = vec![];
+        let mut documents: Vec<Document> = vec![];
+        if !self.matches_nothing {
+            let mut listing = self.start_listing()?;
+            let mut batch = 1;
+            while !listing.dirs.is_empty() {
+                let paths = self.list(&mut listing, batch)?;
+                stats.listed += paths.len();
+                stats.list_time += lap();
 
-        let mut candidates: Vec<Candidate> =
-            paths.into_iter().filter_map(|path| self.match_path(path)).collect();
-        stats.match_time = lap();
+                let start = candidates.len();
+                candidates.extend(paths.into_iter().filter_map(|path| self.match_path(path)));
+                stats.match_time += lap();
 
-        let mut documents = self.read_documents(&mut candidates, &mut stats)?;
-        stats.read_time = lap();
-
-        if !self.sort.is_empty() {
-            documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));
+                self.read_documents(&mut candidates, start, &mut documents, &mut stats)?;
+                stats.read_time += lap();
+                if self.limit.is_some_and(|limit| documents.len() >= limit) {
+                    // Documents in later directories sort after all of these
+                    break;
+                }
+                batch *= 4;
+            }
         }
+        // Without sort keys, this puts documents in path order
+        documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));
         documents.truncate(self.limit.unwrap_or(usize::MAX));
         if self.defers_bodies() {
             let bodies = parallel_map(&documents, self.threads, 8, Vec::new, |buffer, document| {
@@ -90,13 +115,23 @@ impl Plan {
             })
             .collect();
         stats.finish_time = lap();
-        Ok((Rows { columns: self.columns.clone(), rows }, stats))
+        Ok((
+            Rows {
+                columns: self.columns.clone(),
+                rows,
+            },
+            stats,
+        ))
     }
 
-    fn list(&self) -> Result<Vec<String>, Error> {
-        if self.matches_nothing {
-            return Ok(vec![]);
-        }
+    /// Finds the directories to start listing from. There is usually just the
+    /// base. When the first sort key is a directory's name, there is an entry
+    /// for each of those directories, in sort order.
+    fn start_listing(&self) -> Result<Listing, Error> {
+        // An absent base is most likely a typo, so it is an error. Absent
+        // subdirectories only mean that no file matches
+        std::fs::read_dir(&self.dir).map_err(|e| self.list_error(e))?;
+
         let mut exact = vec![None; self.pattern.params.len()];
         let mut required = vec![false; self.pattern.params.len()];
         for (index, constraint) in &self.scan {
@@ -104,8 +139,76 @@ impl Plan {
             exact[*index] = constraint.exact_str().map(str::to_owned);
         }
         let variants = self.pattern.variants(&exact, &required);
-        list::list_files(&self.dir, &variants, self.threads)
-            .map_err(|e| Error::new(format!("Cannot list {}: {e}", self.dir.display())))
+
+        if let Some((parent, depth, direction)) = self.sorted_level(&variants, &exact) {
+            if let Ok(mut names) = list::list_dir_names(&self.dir.join(&parent)) {
+                // The next directory to list is taken from the end
+                names.sort_unstable_by(|a, b| {
+                    compare_present(Some(b), Some(a), direction, |a, b| compare_str(a, b))
+                });
+                let dirs = names
+                    .iter()
+                    .map(|name| Dir::new(format!("{parent}{name}/"), &variants));
+                return Ok(Listing {
+                    dirs: dirs.collect(),
+                    depth: depth + 1,
+                    variants,
+                });
+            }
+        }
+        Ok(Listing {
+            dirs: vec![Dir::new(String::new(), &variants)],
+            depth: 0,
+            variants,
+        })
+    }
+
+    /// Finds the pattern segment that the first sort key names, when listing
+    /// its directories in order can avoid listing some of them. Returns the
+    /// path above it, its depth and the direction.
+    fn sorted_level(
+        &self,
+        variants: &[Vec<Segment>],
+        exact: &[Option<String>],
+    ) -> Option<(String, usize, Direction)> {
+        self.limit?;
+        let (Field::Param(param), direction) = *self.sort.first()? else {
+            return None;
+        };
+        let [segments] = variants else { return None };
+        // The segments above must be known, and the param must be the whole
+        // name of a directory
+        let depth = segments
+            .iter()
+            .position(|segment| segment.known().is_none())?;
+        let is_param = exact.iter().position(Option::is_none) == Some(param);
+        if !is_param || !segments[depth].is_any() || depth + 1 == segments.len() {
+            return None;
+        }
+        // Only names from the pattern are safe to open without a lookup
+        let above = segments[..depth]
+            .iter()
+            .map(|s| Some(format!("{}/", s.literal()?)));
+        Some((above.collect::<Option<String>>()?, depth, direction))
+    }
+
+    /// Lists files below the next `batch` directories.
+    fn list(&self, listing: &mut Listing, batch: usize) -> Result<Vec<String>, Error> {
+        let next = listing
+            .dirs
+            .split_off(listing.dirs.len().saturating_sub(batch));
+        list::list_files(
+            &self.dir,
+            next,
+            listing.depth,
+            &listing.variants,
+            self.threads,
+        )
+        .map_err(|e| self.list_error(e))
+    }
+
+    fn list_error(&self, error: std::io::Error) -> Error {
+        Error::new(format!("Cannot list {}: {error}", self.dir.display()))
     }
 
     fn match_path(&self, path: String) -> Option<Candidate> {
@@ -113,30 +216,34 @@ impl Plan {
         let candidate = Candidate { path, captures };
         self.scan
             .iter()
-            .all(|(i, constraint)| candidate.param(*i).is_some_and(|p| constraint.matches_str(p)))
+            .all(|(i, constraint)| {
+                candidate
+                    .param(*i)
+                    .is_some_and(|p| constraint.matches_str(p))
+            })
             .then_some(candidate)
     }
 
-    /// Reads candidates and returns those that pass the filter. This reorders
-    /// `candidates`.
+    /// Reads the candidates from `start` onwards, and adds those that pass the
+    /// filter to `documents`. This reorders the candidates that it reads.
     fn read_documents(
         &self,
         candidates: &mut [Candidate],
+        mut start: usize,
+        documents: &mut Vec<Document>,
         stats: &mut Stats,
-    ) -> Result<Vec<Document>, Error> {
+    ) -> Result<(), Error> {
         let path_keys = self.leading_path_keys();
         let can_stop_early = path_keys > 0 || self.sort.is_empty();
         let mut size = match self.limit {
-            Some(0) => return Ok(vec![]),
+            Some(0) => return Ok(()),
             Some(limit) if can_stop_early => limit.max(FIRST_BATCH),
             _ => candidates.len(),
         };
 
-        let mut documents: Vec<Document> = vec![];
-        let mut start = 0;
         while start < candidates.len() {
             let end = (start + size).min(candidates.len());
-            if self.limit.is_some() && path_keys > 0 {
+            if self.limit.is_some() && can_stop_early {
                 // Only the next batch has to be in order, so the rest is not
                 // sorted
                 let order = |a: &Candidate, b: &Candidate| {
@@ -158,7 +265,10 @@ impl Plan {
                 });
                 for (i, contents) in read.into_iter().enumerate() {
                     if let Some(contents) = contents? {
-                        documents.push(Document { candidate: start + i, contents });
+                        documents.push(Document {
+                            candidate: start + i,
+                            contents,
+                        });
                     }
                 }
             } else {
@@ -168,12 +278,17 @@ impl Plan {
                 }));
             }
 
-            if let Some(limit) = self.limit.filter(|l| can_stop_early && documents.len() >= *l) {
+            if let Some(limit) = self
+                .limit
+                .filter(|l| can_stop_early && documents.len() >= *l)
+            {
                 // Later sort keys can still reorder files that tie on the path
                 // keys, so the whole tied group must be read
                 let last_kept = &candidates[documents[limit - 1].candidate];
                 let group_done = path_keys == self.sort.len()
-                    || self.compare_path_keys(last_kept, &candidates[end - 1], path_keys).is_ne();
+                    || self
+                        .compare_path_keys(last_kept, &candidates[end - 1], path_keys)
+                        .is_ne();
                 if group_done {
                     break;
                 }
@@ -181,12 +296,15 @@ impl Plan {
             start = end;
             size *= 4;
         }
-        Ok(documents)
+        Ok(())
     }
 
     fn selects_body(&self) -> bool {
         let sort = self.sort.iter().map(|(field, _)| field);
-        self.select.iter().chain(sort).any(|f| matches!(f, Field::Body(_) | Field::AllBody))
+        self.select
+            .iter()
+            .chain(sort)
+            .any(|f| matches!(f, Field::Body(_) | Field::AllBody))
     }
 
     /// With a limit, most documents that are read may be dropped, so bodies
@@ -231,7 +349,8 @@ impl Plan {
                     compare(a, b, *direction)
                 }
                 Field::Body(_) => {
-                    let [a, b] = [(a, ca), (b, cb)].map(|(d, c)| self.value(*field, c, &d.contents));
+                    let [a, b] =
+                        [(a, ca), (b, cb)].map(|(d, c)| self.value(*field, c, &d.contents));
                     compare(a.as_ref(), b.as_ref(), *direction)
                 }
                 field => ca.compare(cb, *field, *direction),
@@ -270,7 +389,10 @@ impl Plan {
             )])),
             Field::Body(part) => Some(body(part)),
             Field::AllBody => Some(Value::Object(
-                self.body.iter().map(|p: &BodyPart| (p.name().to_owned(), body(*p))).collect(),
+                self.body
+                    .iter()
+                    .map(|p: &BodyPart| (p.name().to_owned(), body(*p)))
+                    .collect(),
             )),
             Field::Unknown => None,
         }
@@ -285,6 +407,6 @@ impl Candidate {
             Field::FilePath => Some(candidate.path.as_str()),
             _ => None,
         });
-        crate::value::compare_present(a, b, direction, compare_str)
+        compare_present(a, b, direction, compare_str)
     }
 }

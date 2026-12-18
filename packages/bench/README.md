@@ -7,13 +7,16 @@ pnpm run build
 cargo build --release
 ```
 
-Then run either suite:
+Then run a suite:
 
 ```bash
 # What each CLI costs on a project with one document
 bun packages/bench/src/startup.ts [runs]
 
-# Query engines, with the cost of each stage
+# Each config language, before and after a change
+bun packages/bench/src/config.ts [runs]
+
+# Queries, with the cost of each stage
 bun packages/bench/src/query.ts [messages] [bodyBytes] [runs]
 ```
 

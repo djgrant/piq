@@ -1,9 +1,8 @@
 /**
- * @piqit/cli - Configuration API for the piq CLI
+ * @piqit/cli - Configuration API for the piq command
  *
- * This module exports the pieces a piq.config.ts needs. The programs in this
- * package are separate: generate.ts turns a config into a manifest for the
- * native CLI, and cli.ts runs whole queries in Bun.
+ * The command itself is a native program from @piqit/native. It runs
+ * generate.ts when it needs to load a piq.config.ts.
  */
 
 export { defineConfig, findConfig, loadConfig } from "./config.js"
