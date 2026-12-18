@@ -6,3 +6,4 @@ bun.lock
 .screenshots/
 *tsconfig.tsbuildinfo
 .looped/
+target/

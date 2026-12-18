@@ -12,6 +12,8 @@
     "@piqit/cli": "workspace:*",
     "@piqit/resolvers": "workspace:*",
     "@types/bun": "latest",
+    "fast-glob": "^3.3.3",
+    "gray-matter": "^4.0.3",
     "piqit": "workspace:*",
     "typescript": "^5.8.3",
     "zod": "^4.3.6"
