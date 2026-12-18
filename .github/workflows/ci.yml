@@ -75,7 +75,7 @@ jobs:
         run: pnpm exec pok test rust
 
       - name: Run Swift tests
-        if: runner.os == 'macOS'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: pnpm exec pok test swift
 
       - name: Pack the command
@@ -91,6 +91,14 @@ jobs:
         with:
           name: native-${{ matrix.platform }}
           path: sdks/typescript/platforms/${{ matrix.platform }}/piq.node
+          if-no-files-found: error
+
+      - name: Upload the Swift library
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: swift-${{ matrix.platform }}
+          path: target/swift/libpiq.a
           if-no-files-found: error
 
       - name: Upload the command

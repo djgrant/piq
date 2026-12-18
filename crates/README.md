@@ -5,7 +5,7 @@ piq.json ───────────────────────�
 piq.config.ts ──── Bun or Node ─┼─▶ piq-config ─▶ piq-cli ──┐
 piq.config.swift ─ Swift ───────┘    (cache)                ▼
                                   JavaScript ─▶ piq-node ─▶ piq-core ─▶ rows
-                             other languages ─▶ piq-ffi ────┘
+                                       Swift ─▶ piq-ffi ────┘
 ```
 
 | Crate | Responsibility | Does not know about |
@@ -26,7 +26,7 @@ Inside `piq-core`, a query passes through these modules:
 5. `engine` sorts and limits, and decides when it can stop listing and reading.
 6. `rows` names the values and writes JSON.
 
-`piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases.
+`piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases. `Piq` in `sdks/swift` runs `piq-ffi`, which `pok build swift` packs for SwiftPM.
 
 To test:
 
