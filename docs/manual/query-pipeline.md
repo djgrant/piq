@@ -121,7 +121,23 @@ An object with an unknown key, such as `{ contain: 'x' }`, or with both `equals`
 - Chain `sort()` calls for multi-key sorts; earlier keys take precedence.
 - A sort key does not need to appear in the select. The resolver materialises it for ordering, then the row is flattened from the select paths alone.
 - Wildcard paths such as `frontmatter.*` are not valid sort keys.
-- Numbers and dates compare numerically; everything else compares as strings. Missing values sort last.
+- Numbers and dates compare numerically; everything else compares as strings. Missing and null values sort last in both directions.
+- With `fileMarkdown`, rows that tie on every sort key come back in file path order.
+
+### Stopping early
+
+`fileMarkdown` can stop before it has read every file when the query has a `limit()` and its first sort key is a `params` field or `file.path`. It reads files in sort order and stops once the limit is met. `single()` counts as a limit of one.
+
+```typescript
+// Opens only the newest files, until it finds an invoice
+.filter({ kind: 'invoice' })
+.sort('params.date', 'desc')
+.limit(1)
+```
+
+If the first sort key is a frontmatter field, every file that matches the scan must be read.
+
+A file with malformed frontmatter causes an error only if the query reads it. A query that stops early can therefore succeed even though a later file is malformed.
 
 ## Execution Notes
 

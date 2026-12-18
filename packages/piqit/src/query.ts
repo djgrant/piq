@@ -14,7 +14,10 @@ import type {
   HasCollision,
   Undot,
   UndotWithAliases,
+  SortDirection,
+  SortKey,
 } from "./types.js"
+import { createRowComparator } from "./sort.js"
 import { undot, undotWithAliases } from "./undot.js"
 
 // =============================================================================
@@ -36,43 +39,6 @@ type ResolverFilter<R> = R extends Resolver<any, infer TFilter, any>
 
 /** Concrete (non-wildcard) selectable paths, usable as sort keys */
 type SortablePaths<R> = Exclude<SelectablePaths<ResolverResult<R>>, `${string}.*`>
-
-/** Sort direction */
-export type SortDirection = "asc" | "desc"
-
-interface SortKey {
-  path: string
-  direction: SortDirection
-}
-
-/** Read a dot-path value from a namespaced record */
-function getPathValue(record: Record<string, unknown>, path: string): unknown {
-  let value: unknown = record
-  for (const segment of path.split(".")) {
-    if (value == null || typeof value !== "object") return undefined
-    value = (value as Record<string, unknown>)[segment]
-  }
-  return value
-}
-
-/**
- * Compare two values for sorting. Numbers and dates compare numerically,
- * everything else compares as strings. Undefined/null sort last in both
- * directions.
- */
-function compareValues(a: unknown, b: unknown, direction: SortDirection): number {
-  if (a == null && b == null) return 0
-  if (a == null) return 1
-  if (b == null) return -1
-  const cmp = comparePresent(a, b)
-  return direction === "desc" ? -cmp : cmp
-}
-
-function comparePresent(a: unknown, b: unknown): number {
-  if (typeof a === "number" && typeof b === "number") return a - b
-  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime()
-  return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0
-}
 
 // =============================================================================
 // QueryBuilder
@@ -268,23 +234,14 @@ export class QueryBuilder<
       scan: this._scanConstraints,
       filter: this._filterConstraints,
       select: resolvePaths,
+      sort: this._sortKeys,
+      limit: this._limit,
     }
 
     let rawResults = await this.resolver.resolve(spec as any)
 
     if (this._sortKeys?.length) {
-      const keys = this._sortKeys
-      rawResults = [...rawResults].sort((a, b) => {
-        for (const { path, direction } of keys) {
-          const cmp = compareValues(
-            getPathValue(a as Record<string, unknown>, path),
-            getPathValue(b as Record<string, unknown>, path),
-            direction
-          )
-          if (cmp !== 0) return cmp
-        }
-        return 0
-      })
+      rawResults = [...rawResults].sort(createRowComparator(this._sortKeys))
     }
 
     if (this._limit !== undefined) {
@@ -314,7 +271,10 @@ export class QueryBuilder<
    * @returns A SingleQueryBuilder for accessing the first result
    */
   single(): SingleQueryBuilder<TResult> {
-    return new SingleQueryBuilder(this)
+    const first = new QueryBuilder<TResolver, TResult>(this.resolver)
+    Object.assign(first, this)
+    first._limit = Math.min(this._limit ?? 1, 1)
+    return new SingleQueryBuilder(first)
   }
 
   /**

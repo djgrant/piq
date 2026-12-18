@@ -28,6 +28,8 @@ export type {
 
   // Query types
   QuerySpec,
+  SortDirection,
+  SortKey,
   ConstraintOperator,
   Constraints,
 
@@ -41,7 +43,7 @@ export type {
 // =============================================================================
 
 export { QueryBuilder, SingleQueryBuilder, from } from "./query.js"
-export type { SortDirection } from "./query.js"
+export { createRowComparator } from "./sort.js"
 
 // =============================================================================
 // Undotting Utilities

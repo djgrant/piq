@@ -1,4 +1,5 @@
-import { describe, test, expect } from "bun:test"
+import { afterAll, beforeAll, describe, test, expect } from "bun:test"
+import { from } from "piqit"
 import { fileMarkdown } from "../src/file-markdown"
 import { compilePattern } from "../src/path-pattern"
 import { parseFrontmatter, parseFrontmatterStrict, readFrontmatter } from "../src/frontmatter"
@@ -864,5 +865,48 @@ describe("file.path selection", () => {
       select: ["params.slug"],
     })
     expect(results[0].file).toBeUndefined()
+  })
+})
+
+describe("early termination", () => {
+  let base: string
+  const kindSchema: StandardSchema<{ kind: string }> = {
+    "~standard": {
+      version: 1,
+      vendor: "test",
+      validate: (value) => ({ value: value as { kind: string } }),
+    },
+  }
+
+  beforeAll(async () => {
+    base = await mkdtemp(path.join(tmpdir(), "piq-early-"))
+    for (let i = 0; i < 200; i++) {
+      const id = String(i).padStart(3, "0")
+      // Reading a file without frontmatter throws, so these prove which files
+      // a query opened
+      const text = i < 100 ? "unreadable" : `---\nkind: ${i % 10 === 0 ? "invoice" : "other"}\n---\n`
+      await writeFile(path.join(base, `${id}.md`), text)
+    }
+  })
+  afterAll(() => rm(base, { recursive: true, force: true }))
+
+  const query = () =>
+    from(
+      fileMarkdown({ base, path: "{id}.md", frontmatter: kindSchema })
+    ).filter({ kind: "invoice" })
+
+  test("stops reading once the limit is met in path order", async () => {
+    const rows = await query().sort("params.id", "desc").limit(2).select("params.id").exec()
+    expect(rows).toEqual([{ id: "190" }, { id: "180" }])
+  })
+
+  test("single() stops after the first match", async () => {
+    const row = await query().sort("params.id", "desc").select("params.id").single().exec()
+    expect(row).toEqual({ id: "190" })
+  })
+
+  test("reads every file when sorting by frontmatter", async () => {
+    const result = query().sort("frontmatter.kind").limit(1).select("params.id").exec()
+    await expect(result).rejects.toThrow("missing YAML frontmatter block")
   })
 })
