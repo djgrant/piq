@@ -26,7 +26,9 @@
     Invoke-WebRequest -UseBasicParsing "$url/$archive" -OutFile "$tmp\$archive"
     Invoke-WebRequest -UseBasicParsing "$url/checksums.txt" -OutFile "$tmp\checksums.txt"
     $line = Get-Content "$tmp\checksums.txt" | Where-Object { $_.EndsWith("  $archive") }
-    $actual = (Get-FileHash "$tmp\$archive" -Algorithm SHA256).Hash
+    # Get-FileHash is missing when PowerShell 7 starts Windows PowerShell
+    $sha256 = [Security.Cryptography.SHA256]::Create()
+    $actual = [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes("$tmp\$archive"))) -replace '-'
     if (-not $line -or ($line -split ' ')[0] -ne $actual) { throw 'The download is damaged: its checksum is wrong' }
 
     # Windows has its own tar. Another one on the PATH may not accept C:
