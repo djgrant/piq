@@ -2,7 +2,15 @@
   "mode": "pre",
   "tag": "rc",
   "initialVersions": {
-    "piqit": "1.0.0-rc.0"
+    "piqit": "1.0.0-rc.0",
+    "@piqit/bench": "0.0.0",
+    "@piqit/native-darwin-arm64": "1.0.0-rc.0",
+    "@piqit/native-darwin-x64": "1.0.0-rc.0",
+    "@piqit/native-linux-arm64": "1.0.0-rc.0",
+    "@piqit/native-linux-x64": "1.0.0-rc.0",
+    "@piqit/native-win32-x64": "1.0.0-rc.0"
   },
-  "changesets": []
+  "changesets": [
+    "rust-engine"
+  ]
 }
