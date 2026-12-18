@@ -8,7 +8,7 @@ export const buildNative = defineTask({
   label: "Build the Rust engine and command",
   run: async (r) => {
     if (!platforms.includes(platform)) {
-      throw new Error(`There is no package for ${platform}. Add one to sdks/typescript/native/platforms`)
+      throw new Error(`There is no package for ${platform}. Add one to sdks/typescript/platforms`)
     }
     process.env.PIQ_VERSION = version()
     await r.exec("cargo build --release --locked -p piq-cli -p piq-node")

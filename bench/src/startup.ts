@@ -23,7 +23,7 @@ const cases: Array<{ name: string; cwd: string; cmd: string[] }> = [
   { name: "node, empty program", cwd: root, cmd: ["node", "-e", "0"] },
   { name: "bun, empty program", cwd: root, cmd: ["bun", "-e", "0"] },
   { name: "bun + piqit", cwd: root, cmd: load("piqit") },
-  { name: "bun + resolvers", cwd: root, cmd: load("@piqit/resolvers") },
+  { name: "bun + resolvers", cwd: root, cmd: load("piqit/resolvers") },
   { name: "bun + zod", cwd: root, cmd: load("zod") },
   { name: "bun + config without zod", cwd: root, cmd: load(path.join(plainProject, "piq.config.ts")) },
   { name: "bun + config with zod", cwd: root, cmd: load(path.join(zodProject, "piq.config.ts")) },

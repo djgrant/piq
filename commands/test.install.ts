@@ -10,16 +10,14 @@ import { commandFile, platform, root, version } from "./lib/native"
 const isWindows = process.platform === "win32"
 
 const packages: Record<string, string> = {
-  piqit: "piqit",
-  "@piqit/native": "native",
-  [`@piqit/native-${platform}`]: `native/platforms/${platform}`,
-  "@piqit/resolvers": "resolvers",
+  piqit: ".",
+  [`@piqit/native-${platform}`]: `platforms/${platform}`,
 }
 
 const project = {
   "content/2024/a.md": "---\ntitle: Hello\n---\n# Hi\n",
   "posts.ts": `
-    import { fileMarkdown } from "@piqit/resolvers"
+    import { fileMarkdown } from "piqit/resolvers"
     import { z } from "zod"
     export const posts = fileMarkdown({
       base: "content",
@@ -87,11 +85,7 @@ export const command = defineCommand({
         const [archive] = readdirSync(destination)
         archives[name] = `file:${path.join(destination, archive!).replaceAll("\\", "/")}`
       }
-      const dependencies = {
-        piqit: archives.piqit,
-        "@piqit/resolvers": archives["@piqit/resolvers"],
-        zod: "^4.3.6",
-      }
+      const dependencies = { piqit: archives.piqit, zod: "^4.3.6" }
       writeFileSync(
         path.join(app, "package.json"),
         JSON.stringify({ type: "module", dependencies, overrides: archives })

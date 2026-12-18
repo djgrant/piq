@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 export const root = path.resolve(import.meta.dirname, "../..")
-export const platformsDir = path.join(root, "sdks/typescript/native/platforms")
+export const platformsDir = path.join(root, "sdks/typescript/platforms")
 
 /** Platforms with a build, such as `darwin-arm64`. */
 export const platforms = readdirSync(platformsDir).sort()
@@ -22,5 +22,5 @@ export function checkNative(platform: string) {
 }
 
 export function version(): string {
-  return JSON.parse(readFileSync(path.join(platformsDir, "../package.json"), "utf8")).version
+  return JSON.parse(readFileSync(path.join(root, "sdks/typescript/package.json"), "utf8")).version
 }

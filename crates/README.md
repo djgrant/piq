@@ -26,7 +26,7 @@ Inside `piq-core`, a query passes through these modules:
 5. `engine` sorts and limits, and decides when it can stop listing and reading.
 6. `rows` names the values and writes JSON.
 
-`sdks/typescript/native` publishes `piq-node` to npm, with a package for each platform. `piq-cli` is published as a download on GitHub Releases.
+`piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases.
 
 To test:
 

@@ -15,7 +15,7 @@ export default defineConfig({
       contentDirectory: ".",
       pagesDirectory: "pages",
       logo: "./views/logo.tsx",
-      version: { packageJson: "sdks/typescript/piqit/package.json" },
+      version: { packageJson: "sdks/typescript/package.json" },
       deployment: {
         name: "piq-docs",
         compatibilityDate: "2025-09-24",

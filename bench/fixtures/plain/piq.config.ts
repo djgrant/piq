@@ -1,5 +1,5 @@
 import { defineConfig } from "piqit/config"
-import { fileMarkdown } from "@piqit/resolvers"
+import { fileMarkdown } from "piqit/resolvers"
 import type { StandardSchema } from "piqit"
 
 const frontmatter: StandardSchema<{ title: string }> = {

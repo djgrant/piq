@@ -2,9 +2,7 @@
   "mode": "pre",
   "tag": "rc",
   "initialVersions": {
-    "@piqit/integration-tests": "0.0.0",
-    "piqit": "1.0.0-rc.0",
-    "@piqit/resolvers": "1.0.0-rc.0"
+    "piqit": "1.0.0-rc.0"
   },
   "changesets": []
 }

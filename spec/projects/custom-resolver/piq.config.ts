@@ -1,5 +1,5 @@
 import { defineConfig } from "piqit/config"
-import { staticContent } from "@piqit/resolvers"
+import { staticContent } from "piqit"
 
 // The engine cannot query this, so the native command passes the whole query
 // to Bun

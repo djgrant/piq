@@ -8,4 +8,4 @@ bun.lock
 .looped/
 target/
 .build/
-sdks/typescript/native/platforms/*/piq.node
+sdks/typescript/platforms/*/piq.node

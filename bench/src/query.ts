@@ -13,7 +13,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { availableParallelism, tmpdir } from "node:os"
 import path from "node:path"
 import { from, type StandardSchema } from "piqit"
-import { fileMarkdown } from "@piqit/resolvers"
+import { fileMarkdown } from "piqit/resolvers"
 import { MAIL_PATTERN, mailCorpus } from "./corpus.js"
 import { printTable, summarise } from "./stats.js"
 

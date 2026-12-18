@@ -1,0 +1,45 @@
+{
+  "name": "piqit",
+  "version": "1.0.0-rc.0",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/djgrant/piq.git",
+    "directory": "sdks/typescript"
+  },
+  "homepage": "https://github.com/djgrant/piq#readme",
+  "bugs": {
+    "url": "https://github.com/djgrant/piq/issues"
+  },
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./resolvers": {
+      "types": "./dist/resolvers/index.d.ts",
+      "default": "./dist/resolvers/index.js"
+    },
+    "./config": {
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "optionalDependencies": {
+    "@piqit/native-darwin-arm64": "workspace:*",
+    "@piqit/native-darwin-x64": "workspace:*",
+    "@piqit/native-linux-arm64": "workspace:*",
+    "@piqit/native-linux-x64": "workspace:*",
+    "@piqit/native-win32-x64": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.8.3",
+    "zod": "^4.3.6"
+  }
+}

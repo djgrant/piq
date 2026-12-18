@@ -1,6 +1,6 @@
 packages:
-  - sdks/typescript/*
-  - sdks/typescript/native/platforms/*
+  - sdks/typescript
+  - sdks/typescript/platforms/*
   - bench
   - docs
 allowBuilds:

@@ -5,7 +5,7 @@ This guide shows you how to define a Markdown resolver, runs a query, and shows 
 ## Define a resolver
 
 ```typescript
-import { fileMarkdown } from "@piqit/resolvers";
+import { fileMarkdown } from "piqit/resolvers";
 import { z } from "zod";
 
 export const posts = fileMarkdown({

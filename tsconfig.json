@@ -20,7 +20,6 @@
   },
   "include": [],
   "references": [
-    { "path": "sdks/typescript/piqit" },
-    { "path": "sdks/typescript/resolvers" }
+    { "path": "sdks/typescript" }
   ]
 }

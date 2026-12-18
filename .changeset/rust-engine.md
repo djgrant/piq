@@ -1,7 +1,5 @@
 ---
 "piqit": major
-"@piqit/native": major
-"@piqit/resolvers": major
 ---
 
 Queries now run in a native engine, written in Rust.
@@ -13,11 +11,12 @@ Queries now run in a native engine, written in Rust.
 
 Breaking changes:
 
+- `@piqit/resolvers` is now part of `piqit`. Import `fileMarkdown` from `piqit/resolvers`, and `staticContent` from `piqit`.
 - `@piqit/cli` is no longer published. Install the `piq` command with the script in the CLI manual, and import `defineConfig` from `piqit/config`.
 - `fileMarkdown` and `piq` need macOS, Linux with glibc, or 64-bit Windows. `staticContent` still runs anywhere.
 - Node.js 22.18 or Bun is needed to load a `piq.config.ts`.
 - The `frontmatterParse` option is removed.
-- `@piqit/resolvers` no longer exports `compilePattern`, `createParamsSchema`, `slugify`, `extractHeadings`, `markdownToHtml` or the functions that read frontmatter from files. `parseFrontmatter` and `parseMarkdownBody` remain.
+- `piqit/resolvers` does not have the old exports `compilePattern`, `createParamsSchema`, `slugify`, `extractHeadings`, `markdownToHtml` or the functions that read frontmatter from files. `parseFrontmatter` and `parseMarkdownBody` remain.
 - `FrontmatterParseError` is now `DocumentError`.
 - Missing and null values sort last in both directions.
 - `file.path` uses `/` on Windows too.

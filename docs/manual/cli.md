@@ -32,14 +32,14 @@ The script checks the download and puts `piq` in `~/.local/bin`, or in `%LOCALAP
 Then add the packages that a TypeScript config imports to your project:
 
 ```bash
-npm install piqit @piqit/resolvers zod
+npm install piqit zod
 ```
 
 Declare collections in a `piq.config.ts` at the root of your project. The CLI finds the nearest config by walking up from the working directory, and resolves relative `base` paths against the config's directory.
 
 ```typescript
 import { defineConfig } from 'piqit/config'
-import { fileMarkdown } from '@piqit/resolvers'
+import { fileMarkdown } from 'piqit/resolvers'
 import { z } from 'zod'
 
 export default defineConfig({

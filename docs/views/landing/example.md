@@ -1,7 +1,7 @@
 ::code-panels
 
 ```ts [collection.ts]
-import { fileMarkdown } from "@piqit/resolvers";
+import { fileMarkdown } from "piqit/resolvers";
 
 const posts = fileMarkdown({
   base: "content/posts",
