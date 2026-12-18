@@ -2,7 +2,6 @@
 "piqit": major
 "@piqit/native": major
 "@piqit/resolvers": major
-"@piqit/cli": major
 ---
 
 Queries now run in a native engine, written in Rust.
@@ -14,6 +13,7 @@ Queries now run in a native engine, written in Rust.
 
 Breaking changes:
 
+- `@piqit/cli` is no longer published. Install the `piq` command with the script in the CLI manual, and import `defineConfig` from `piqit/config`.
 - `fileMarkdown` and `piq` need macOS, Linux with glibc, or 64-bit Windows. `staticContent` still runs anywhere.
 - Node.js 22.18 or Bun is needed to load a `piq.config.ts`.
 - The `frontmatterParse` option is removed.

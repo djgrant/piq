@@ -111,8 +111,8 @@ The generator must filter, sort and limit, and then write documents to `PIQ_OUTP
 
 | Config | Generator |
 | --- | --- |
-| `piq.config.ts`, `piq.config.js` | `generate.js` in `@piqit/cli`, run with Bun, or with Node.js when Bun is not installed |
-| `piq.config.swift` | The config itself, run by Swift's interpreter with the library in `packages/piq-swift` |
+| `piq.config.ts`, `piq.config.js` | `config/generate.js` in `piqit`, run with Bun, or with Node.js when Bun is not installed |
+| `piq.config.swift` | The config itself, run by Swift's interpreter with the library in `sdks/swift` |
 | `piq.json` with `collections` | None |
 | `piq.json` with `generator` | Any command, such as `{ "generator": { "command": ["python3", "collections.py"] } }` |
 

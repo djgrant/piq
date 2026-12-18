@@ -56,9 +56,16 @@ const rows = await piq
 - `single()` wraps a query for first-row access (`exec`, `execOrThrow`).
 - `stream()` currently emits from an already-resolved result array.
 
-## Build/Check (Workspace)
+## `piqit/config`
 
-```bash
-bun run --filter piqit build
-bun run --filter piqit check
+```typescript
+import { defineConfig, env, file, findConfig, loadConfig } from 'piqit/config'
+import type { PiqConfig, AnyResolver } from 'piqit/config'
 ```
+
+Describes a project's collections for the [`piq` command](../manual/cli.md). It needs Node.js 22.18 or later, or Bun.
+
+- `defineConfig(config)` – types a `piq.config.ts`.
+- `env(name)`, `file(path)` – declare values that a config depends on. See [Values From Outside the Config](../manual/cli.md#values-from-outside-the-config).
+- `findConfig(startDir)` – returns the nearest `piq.config.ts` or `piq.config.js`, searching upwards from a directory, or `null`.
+- `loadConfig(path)` – imports a config file, and checks that it default-exports a `collections` object.

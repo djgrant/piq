@@ -10,7 +10,6 @@ export const packages: DocCategory = {
       links: [
         { label: "piqit", slug: "packages/piqit" },
         { label: "@piqit/resolvers", slug: "packages/resolvers" },
-        { label: "@piqit/cli", slug: "packages/cli" },
       ],
     },
   ],

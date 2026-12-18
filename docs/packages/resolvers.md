@@ -62,10 +62,3 @@ const postsResolver = staticContent(precompiledPosts)
 
 - No filesystem dependency.
 - Intended for edge and other runtime-safe execution environments.
-
-## Build/Check (Workspace)
-
-```bash
-bun run --filter @piqit/resolvers build
-bun run --filter @piqit/resolvers check
-```

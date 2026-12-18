@@ -5,7 +5,6 @@
   "fixed": [
     [
       "piqit",
-      "@piqit/cli",
       "@piqit/resolvers",
       "@piqit/native",
       "@piqit/native-darwin-arm64",

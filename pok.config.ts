@@ -13,13 +13,13 @@ export default defineConfig({
       changesets: true,
       // `pok build` builds all of these, and the plugin runs it once
       packages: [
-        { file: 'packages/piqit/package.json', build: 'pnpm exec pok build' },
-        { file: 'packages/native/package.json', build: 'pnpm exec pok build' },
-        { file: 'packages/resolvers/package.json', build: 'pnpm exec pok build' },
-        { file: 'packages/cli/package.json', build: 'pnpm exec pok build' },
-        // Last, so that the binaries CI tested replace the local build
+        { file: 'sdks/typescript/piqit/package.json', build: 'pnpm exec pok build' },
+        { file: 'sdks/typescript/native/package.json', build: 'pnpm exec pok build' },
+        { file: 'sdks/typescript/resolvers/package.json', build: 'pnpm exec pok build' },
+        // Last, so that the binaries CI tested replace the local build.
+        // `pok cli release` publishes the command, once these are out
         ...platforms.map((platform) => ({
-          file: `packages/native/platforms/${platform}/package.json`,
+          file: `sdks/typescript/native/platforms/${platform}/package.json`,
           build: 'pnpm exec pok native fetch',
         })),
       ],

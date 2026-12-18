@@ -13,17 +13,18 @@
   },
   "packageManager": "pnpm@11.17.0",
   "workspaces": [
-    "packages/*",
-    "packages/native/platforms/*"
+    "sdks/typescript/*",
+    "sdks/typescript/native/platforms/*",
+    "bench"
   ],
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
-    "@piqit/cli": "workspace:*",
     "@piqit/resolvers": "workspace:*",
     "@pokit/core": "^1.0.2",
     "@pokit/terminal": "^1.0.2",
     "@types/bun": "latest",
     "concurrently": "^9.1.2",
+    "piqit": "workspace:*",
     "pok-plugins": "github:djgrant/pok-plugins",
     "pokit": "^0.5.2",
     "typescript": "^5.8.3",

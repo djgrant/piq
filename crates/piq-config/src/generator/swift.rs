@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
-const LIBRARY: &str = include_str!("../../../../packages/piq-swift/Sources/PiqConfig/Piq.swift");
+const LIBRARY: &str = include_str!("../../../../sdks/swift/Sources/PiqConfig/Piq.swift");
 
 pub fn command(config: &Path, cache_dir: Option<&Path>) -> Result<Command, Error> {
     let toolchain = Toolchain::find()

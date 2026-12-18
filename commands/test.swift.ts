@@ -2,7 +2,7 @@ import { defineCommand, defineTask } from "@pokit/core"
 
 export const swiftTests = defineTask({
   label: "Run the Swift tests",
-  exec: "swift test --package-path packages/piq-swift",
+  exec: "swift test",
 })
 
 export const command = defineCommand({
