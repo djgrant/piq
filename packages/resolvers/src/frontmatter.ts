@@ -10,9 +10,10 @@
 
 /**
  * Regex to match YAML frontmatter block at the start of content.
- * Matches --- at start, captures content, ends with ---
+ * Matches --- at start, captures content, ends with ---. The captured content
+ * is undefined when the block is empty.
  */
-const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---/
+const FRONTMATTER_REGEX = /^---\r?\n(?:([\s\S]*?)\r?\n)??---/
 const FRONTMATTER_FENCE_ANYWHERE_REGEX = /(^|\r?\n)---\r?\n/
 
 export class FrontmatterParseError extends Error {
@@ -65,7 +66,7 @@ export function parseFrontmatter(
   const match = FRONTMATTER_REGEX.exec(content)
   if (!match) return null
 
-  const yaml = match[1]
+  const yaml = match[1] ?? ""
   return parseSimpleYaml(yaml, options)
 }
 
@@ -86,7 +87,7 @@ export function parseFrontmatterStrict(
     if (!match) {
       throw new FrontmatterParseError("opening frontmatter fence is not closed", filePath)
     }
-    return parseSimpleYaml(match[1], options)
+    return parseSimpleYaml(match[1] ?? "", options)
   }
 
   if (content.startsWith("---")) {
@@ -124,7 +125,7 @@ export function parseFrontmatterPickStrict(
     if (!match) {
       throw new FrontmatterParseError("opening frontmatter fence is not closed", filePath)
     }
-    return parseSimpleYamlPick(match[1], keys, options)
+    return parseSimpleYamlPick(match[1] ?? "", keys, options)
   }
 
   if (content.startsWith("---")) {
@@ -153,7 +154,7 @@ export function parseFrontmatterPickStrict(
  */
 export function extractFrontmatterString(content: string): string | null {
   const match = FRONTMATTER_REGEX.exec(content)
-  return match ? match[1] : null
+  return match ? (match[1] ?? "") : null
 }
 
 /**
@@ -193,12 +194,11 @@ function parseSimpleYaml(
   let multilineIndent = 0
 
   function commitValue() {
-    if (currentKey) {
+    // A repeated key keeps its first value, so that reading a subset of keys
+    // can stop early and still agree with reading all of them
+    if (currentKey && !Object.hasOwn(result, currentKey)) {
       if (inBlockArray) {
-        // Commit block array
         result[currentKey] = blockArrayItems
-        blockArrayItems = []
-        inBlockArray = false
       } else if (currentValue.length === 1) {
         result[currentKey] = parseYamlValue(currentValue[0], normalizedOptions)
       } else if (currentValue.length > 1) {
@@ -208,6 +208,8 @@ function parseSimpleYaml(
     currentKey = null
     currentValue = []
     inMultiline = false
+    inBlockArray = false
+    blockArrayItems = []
   }
 
   for (const line of lines) {
@@ -319,7 +321,7 @@ function parseSimpleYamlPick(
   function commitValue() {
     if (!currentKey) return
 
-    if (want.has(currentKey)) {
+    if (want.has(currentKey) && !Object.hasOwn(result, currentKey)) {
       if (inBlockArray) {
         result[currentKey] = blockArrayItems
       } else if (currentValue.length === 1) {
@@ -484,77 +486,17 @@ export async function readFrontmatter(
  * Reads incrementally and stops once frontmatter is complete when it starts
  * at byte 0. Falls back to scanning the whole file only when needed to
  * preserve strict fence-position behavior.
+ *
+ * @throws FrontmatterParseError when the fences are malformed
+ * @throws The underlying error when the file cannot be read
  */
 export async function readFrontmatterStrict(
   path: string,
   chunkSize = 8192,
   options?: FrontmatterParseOptions
 ): Promise<Record<string, unknown> | null> {
-  try {
-    const file = Bun.file(path)
-    const size = file.size
-    if (size === 0) return null
-
-    const firstReadSize = Math.min(chunkSize, size)
-    const firstChunk = await file.slice(0, firstReadSize).text()
-
-    const hasFrontmatterAtStart = firstChunk.startsWith("---\n") || firstChunk.startsWith("---\r\n")
-
-    if (hasFrontmatterAtStart) {
-      let content = firstChunk
-      let offset = firstReadSize
-
-      while (!/\r?\n---/.test(content)) {
-        if (offset >= size) {
-          throw new FrontmatterParseError("opening frontmatter fence is not closed", path)
-        }
-
-        const end = Math.min(offset + chunkSize, size)
-        const nextChunk = await file.slice(offset, end).text()
-        content += nextChunk
-        offset = end
-      }
-
-      return parseFrontmatterStrict(content, path, options)
-    }
-
-    if (firstChunk.startsWith("---")) {
-      throw new FrontmatterParseError(
-        "opening frontmatter fence must be followed by a newline",
-        path
-      )
-    }
-
-    let carry = firstChunk.slice(-8)
-    if (FRONTMATTER_FENCE_ANYWHERE_REGEX.test(firstChunk)) {
-      throw new FrontmatterParseError(
-        "frontmatter fence found after non-frontmatter content (frontmatter must start at byte 0)",
-        path
-      )
-    }
-
-    for (let offset = firstReadSize; offset < size; offset += chunkSize) {
-      const end = Math.min(offset + chunkSize, size)
-      const chunk = await file.slice(offset, end).text()
-      const sample = carry + chunk
-
-      if (FRONTMATTER_FENCE_ANYWHERE_REGEX.test(sample)) {
-        throw new FrontmatterParseError(
-          "frontmatter fence found after non-frontmatter content (frontmatter must start at byte 0)",
-          path
-        )
-      }
-
-      carry = sample.slice(-8)
-    }
-
-    return null
-  } catch (error) {
-    if (error instanceof FrontmatterParseError) {
-      throw error
-    }
-    return null
-  }
+  const content = await readFrontmatterBlock(path, chunkSize)
+  return content === null ? null : parseFrontmatterStrict(content, path, options)
 }
 
 /**
@@ -562,6 +504,9 @@ export async function readFrontmatterStrict(
  *
  * This reads incrementally until the frontmatter block is complete and then
  * parses only the keys you ask for. It preserves strict fence-position checks.
+ *
+ * @throws FrontmatterParseError when the fences are malformed
+ * @throws The underlying error when the file cannot be read
  */
 export async function readFrontmatterPickStrict(
   path: string,
@@ -569,71 +514,62 @@ export async function readFrontmatterPickStrict(
   chunkSize = 8192,
   options?: FrontmatterParseOptions
 ): Promise<Record<string, unknown> | null> {
-  try {
-    const file = Bun.file(path)
-    const size = file.size
-    if (size === 0) return null
+  const content = await readFrontmatterBlock(path, chunkSize)
+  return content === null ? null : parseFrontmatterPickStrict(content, keys, path, options)
+}
 
-    const firstReadSize = Math.min(chunkSize, size)
-    const firstChunk = await file.slice(0, firstReadSize).text()
+/**
+ * Reads the start of a file, up to at least the closing frontmatter fence.
+ *
+ * @returns The text read, or null when the file has no frontmatter
+ */
+async function readFrontmatterBlock(path: string, chunkSize: number): Promise<string | null> {
+  const file = Bun.file(path)
+  const size = file.size
+  if (size === 0) {
+    // Bun reports a missing file as empty, so read it to surface the error
+    await file.text()
+    return null
+  }
 
-    const hasFrontmatterAtStart =
-      firstChunk.startsWith("---\n") || firstChunk.startsWith("---\r\n")
+  // Streaming keeps characters intact when they straddle two chunks
+  const decoder = new TextDecoder()
+  let offset = 0
+  const readChunk = async (): Promise<string> => {
+    const end = Math.min(offset + chunkSize, size)
+    const bytes = await file.slice(offset, end).arrayBuffer()
+    offset = end
+    return decoder.decode(bytes, { stream: offset < size })
+  }
 
-    if (hasFrontmatterAtStart) {
-      let content = firstChunk
-      let offset = firstReadSize
+  let content = await readChunk()
 
-      while (!/\r?\n---/.test(content)) {
-        if (offset >= size) {
-          throw new FrontmatterParseError("opening frontmatter fence is not closed", path)
-        }
-
-        const end = Math.min(offset + chunkSize, size)
-        const nextChunk = await file.slice(offset, end).text()
-        content += nextChunk
-        offset = end
+  if (content.startsWith("---\n") || content.startsWith("---\r\n")) {
+    while (!/\r?\n---/.test(content)) {
+      if (offset >= size) {
+        throw new FrontmatterParseError("opening frontmatter fence is not closed", path)
       }
-
-      return parseFrontmatterPickStrict(content, keys, path, options)
+      content += await readChunk()
     }
+    return content
+  }
 
-    if (firstChunk.startsWith("---")) {
-      throw new FrontmatterParseError(
-        "opening frontmatter fence must be followed by a newline",
-        path
-      )
-    }
+  if (content.startsWith("---")) {
+    throw new FrontmatterParseError(
+      "opening frontmatter fence must be followed by a newline",
+      path
+    )
+  }
 
-    let carry = firstChunk.slice(-8)
-    if (FRONTMATTER_FENCE_ANYWHERE_REGEX.test(firstChunk)) {
+  while (true) {
+    if (FRONTMATTER_FENCE_ANYWHERE_REGEX.test(content)) {
       throw new FrontmatterParseError(
         "frontmatter fence found after non-frontmatter content (frontmatter must start at byte 0)",
         path
       )
     }
-
-    for (let offset = firstReadSize; offset < size; offset += chunkSize) {
-      const end = Math.min(offset + chunkSize, size)
-      const chunk = await file.slice(offset, end).text()
-      const sample = carry + chunk
-
-      if (FRONTMATTER_FENCE_ANYWHERE_REGEX.test(sample)) {
-        throw new FrontmatterParseError(
-          "frontmatter fence found after non-frontmatter content (frontmatter must start at byte 0)",
-          path
-        )
-      }
-
-      carry = sample.slice(-8)
-    }
-
-    return null
-  } catch (error) {
-    if (error instanceof FrontmatterParseError) {
-      throw error
-    }
-    return null
+    if (offset >= size) return null
+    content = content.slice(-8) + (await readChunk())
   }
 }
 

@@ -1,0 +1,347 @@
+[
+  {
+    "name": "extracts params from directories and file names",
+    "files": {
+      "2024/hello.md": "",
+      "2025/world.md": "",
+      "top.md": "",
+      "2024/deep/nested.md": "",
+      "2024/note.txt": ""
+    },
+    "pattern": "{year}/{slug}.md",
+    "query": {
+      "select": [
+        "params.year",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.year": "2024",
+        "params.slug": "hello"
+      },
+      {
+        "params.year": "2025",
+        "params.slug": "world"
+      }
+    ]
+  },
+  {
+    "name": "does not open files when only path data is selected",
+    "files": {
+      "broken.md": "no frontmatter here"
+    },
+    "pattern": "{slug}.md",
+    "query": {
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "broken"
+      }
+    ]
+  },
+  {
+    "name": "prefers the optional segment when both readings match",
+    "files": {
+      "2024-01-05 09-30 - kickoff.md": "",
+      "2024-01-06 - retro.md": ""
+    },
+    "pattern": "{date}< {time}> - {slug}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.date",
+        "params.time",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.date": "2024-01-05",
+        "params.time": "09-30",
+        "params.slug": "kickoff"
+      },
+      {
+        "params.date": "2024-01-06",
+        "params.slug": "retro"
+      }
+    ]
+  },
+  {
+    "name": "supports optional directories",
+    "files": {
+      "a.md": "",
+      "drafts/b.md": ""
+    },
+    "pattern": "<{folder}/>{slug}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.folder",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      },
+      {
+        "params.folder": "drafts",
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "splits adjacent params at the earliest literal",
+    "files": {
+      "wp-1-a-b-c.md": ""
+    },
+    "pattern": "wp-{priority}-{name}.md",
+    "query": {
+      "select": [
+        "params.priority",
+        "params.name"
+      ]
+    },
+    "rows": [
+      {
+        "params.priority": "1",
+        "params.name": "a-b-c"
+      }
+    ]
+  },
+  {
+    "name": "applies regex constraints on params",
+    "files": {
+      "12.md": "",
+      "ab.md": ""
+    },
+    "pattern": "{id:\\d+}.md",
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "12"
+      }
+    ]
+  },
+  {
+    "name": "treats glob characters in the pattern literally",
+    "files": {
+      "note [x1].md": "",
+      "note x1.md": "",
+      "note (x1).md": ""
+    },
+    "pattern": "note [{id}].md",
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "x1"
+      }
+    ]
+  },
+  {
+    "name": "skips hidden files and hidden directories",
+    "files": {
+      "a/x.md": "",
+      "a/.hidden.md": "",
+      ".git/y.md": ""
+    },
+    "pattern": "{dir}/{slug}.md",
+    "query": {
+      "select": [
+        "params.dir",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.dir": "a",
+        "params.slug": "x"
+      }
+    ]
+  },
+  {
+    "name": "returns the file path including the base",
+    "files": {
+      "2024/hello.md": ""
+    },
+    "pattern": "{year}/{slug}.md",
+    "query": {
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2024/hello.md"
+      }
+    ]
+  },
+  {
+    "name": "fails when the base does not exist",
+    "files": {},
+    "missingBase": true,
+    "pattern": "{slug}.md",
+    "query": {
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "exact scan narrows to one value",
+    "files": {
+      "2024/a.md": "",
+      "2025/b.md": ""
+    },
+    "pattern": "{year}/{slug}.md",
+    "query": {
+      "scan": {
+        "year": "2024"
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      }
+    ]
+  },
+  {
+    "name": "exact scan compares numbers as strings",
+    "files": {
+      "2024/a.md": "",
+      "2025/b.md": ""
+    },
+    "pattern": "{year}/{slug}.md",
+    "query": {
+      "scan": {
+        "year": 2024
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      }
+    ]
+  },
+  {
+    "name": "exact scan treats glob characters literally",
+    "files": {
+      "a*.md": "",
+      "ab.md": ""
+    },
+    "pattern": "{slug}.md",
+    "query": {
+      "scan": {
+        "slug": "a*"
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a*"
+      }
+    ]
+  },
+  {
+    "name": "scan contains is case-sensitive by default",
+    "files": {
+      "Kickoff.md": "",
+      "my kickoff.md": "",
+      "retro.md": ""
+    },
+    "pattern": "{slug}.md",
+    "query": {
+      "scan": {
+        "slug": {
+          "contains": "kickoff"
+        }
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "my kickoff"
+      }
+    ]
+  },
+  {
+    "name": "scan operators can ignore case beyond ASCII",
+    "files": {
+      "ÉCOLE.md": "",
+      "ecole.md": ""
+    },
+    "pattern": "{slug}.md",
+    "query": {
+      "scan": {
+        "slug": {
+          "equals": "école",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "ÉCOLE"
+      }
+    ]
+  },
+  {
+    "name": "a scan on an optional param excludes files without it",
+    "files": {
+      "a 1.md": "",
+      "b.md": ""
+    },
+    "pattern": "{slug}< {n}>.md",
+    "query": {
+      "scan": {
+        "n": {
+          "contains": ""
+        }
+      },
+      "select": [
+        "params.slug",
+        "params.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a",
+        "params.n": "1"
+      }
+    ]
+  }
+]

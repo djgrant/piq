@@ -347,7 +347,9 @@ export function fileMarkdown<
           fileSet.add(file)
         }
       }
-      const files = [...fileSet]
+      // Directory order varies between filesystems. Sorting here makes rows
+      // that tie on every sort key come back in path order.
+      const files = [...fileSet].sort()
 
       // 3. Determine what we need to read
       const wantParams = needsParams(spec.select)
@@ -380,25 +382,15 @@ export function fileMarkdown<
 
         // If filtering or selecting frontmatter, we need to read it
         if (hasFilter || wantFrontmatter) {
-          try {
-            if (wantBody) {
-              content = await Bun.file(fullPath).text()
-              frontmatter = wantAllFrontmatter || frontmatterKeys.length === 0
-                ? parseFrontmatterStrict(content, fullPath, frontmatterParseOptions)
-                : parseFrontmatterPickStrict(content, frontmatterKeys, fullPath, frontmatterParseOptions)
-            } else {
-              frontmatter = wantAllFrontmatter || frontmatterKeys.length === 0
-                ? await readFrontmatterStrict(fullPath, 8192, frontmatterParseOptions)
-                : await readFrontmatterPickStrict(fullPath, frontmatterKeys, 8192, frontmatterParseOptions)
-            }
-          } catch (error) {
-            if (error instanceof FrontmatterParseError) {
-              throw error
-            }
-            throw new FrontmatterParseError(
-              error instanceof Error ? error.message : String(error),
-              fullPath
-            )
+          if (wantBody) {
+            content = await Bun.file(fullPath).text()
+            frontmatter = wantAllFrontmatter || frontmatterKeys.length === 0
+              ? parseFrontmatterStrict(content, fullPath, frontmatterParseOptions)
+              : parseFrontmatterPickStrict(content, frontmatterKeys, fullPath, frontmatterParseOptions)
+          } else {
+            frontmatter = wantAllFrontmatter || frontmatterKeys.length === 0
+              ? await readFrontmatterStrict(fullPath, 8192, frontmatterParseOptions)
+              : await readFrontmatterPickStrict(fullPath, frontmatterKeys, 8192, frontmatterParseOptions)
           }
 
           if (!frontmatter) {
