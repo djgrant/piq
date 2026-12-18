@@ -27,6 +27,13 @@ pub use manifest::{CollectionEntry, Manifest, MANIFEST_VERSION};
 use generator::ConfigFile;
 use std::path::{Path, PathBuf};
 
+/// The version of piq. Releases take it from the npm packages, which
+/// `scripts/build-native.mjs` passes in.
+pub const VERSION: &str = match option_env!("PIQ_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 /// A project's collections, ready to query.
 #[derive(Debug)]
 pub struct Project {

@@ -15,6 +15,7 @@ pub struct Args {
 #[allow(clippy::large_enum_variant)]
 pub enum Request {
     Help,
+    Version,
     Skill,
     /// Show what can be queried, in one collection or in all of them
     Describe {
@@ -37,7 +38,7 @@ impl Args {
         let mut select: Option<String> = None;
         let mut formats: Vec<(String, Format)> = vec![];
         let (mut config, mut use_cache) = (None, true);
-        let (mut help, mut schema) = (false, false);
+        let (mut help, mut version, mut schema) = (false, false, false);
 
         while let Some(arg) = parser.next()? {
             match arg {
@@ -81,6 +82,7 @@ impl Args {
                 Long("config") => config = Some(PathBuf::from(parser.value()?)),
                 Long("no-cache") => use_cache = false,
                 Long("help") | Short('h') => help = true,
+                Long("version") | Short('V') => version = true,
                 Value(text) if positional.is_none() => positional = Some(text.string()?),
                 _ => return Err(arg.unexpected().into()),
             }
@@ -95,6 +97,9 @@ impl Args {
         };
         if help {
             return with(Request::Help);
+        }
+        if version {
+            return with(Request::Version);
         }
         let collection = match positional {
             Some(name) if name == "skill" => return with(Request::Skill),

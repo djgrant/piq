@@ -50,7 +50,7 @@ async function writeFiles(base: string, testCase: EngineCase): Promise<void> {
   const contents = [
     ...Object.entries(testCase.files),
     ...Object.entries(testCase.filesBase64 ?? {}).map(
-      ([file, data]) => [file, Buffer.from(data, "base64")] as const
+      ([file, data]) => [file, new Uint8Array(Buffer.from(data, "base64"))] as const
     ),
   ]
   for (const [file, data] of contents) {

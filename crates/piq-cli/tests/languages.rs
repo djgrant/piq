@@ -24,6 +24,7 @@ fn typescript_matches_json() {
     assert_eq!(manifest.uncacheable, None);
 }
 
+#[cfg(unix)]
 #[test]
 fn typescript_loads_in_node_without_bun() {
     // Only Node.js is on this PATH

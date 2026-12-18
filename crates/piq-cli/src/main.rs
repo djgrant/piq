@@ -32,6 +32,7 @@ fn run() -> Result<ExitCode> {
     let args = Args::parse(&raw_args)?;
     match args.request {
         Request::Help => return print(include_str!("usage.txt")),
+        Request::Version => return print(&format!("{}\n", piq_config::VERSION)),
         Request::Skill => return print(include_str!("../../../SKILL.md")),
         _ => {}
     }

@@ -6,7 +6,13 @@
     [
       "piqit",
       "@piqit/cli",
-      "@piqit/resolvers"
+      "@piqit/resolvers",
+      "@piqit/native",
+      "@piqit/native-darwin-arm64",
+      "@piqit/native-darwin-x64",
+      "@piqit/native-linux-arm64",
+      "@piqit/native-linux-x64",
+      "@piqit/native-win32-x64"
     ]
   ],
   "linked": [],

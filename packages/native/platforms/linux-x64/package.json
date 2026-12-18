@@ -25,5 +25,8 @@
     "executableFiles": [
       "./piq"
     ]
+  },
+  "scripts": {
+    "prepack": "node ../../../../scripts/check-native.mjs"
   }
 }

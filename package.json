@@ -19,7 +19,8 @@
     "test": "bun test"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "packages/native/platforms/*"
   ],
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
