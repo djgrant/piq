@@ -12,6 +12,8 @@ const root = path.resolve(import.meta.dir, "..")
 const zodProject = path.join(root, "fixtures/zod")
 const plainProject = path.join(root, "fixtures/plain")
 const cli = path.resolve(root, "../cli/dist/cli.js")
+const native = path.resolve(root, "../../target/release/piq")
+const query = ["notes", "--select", "frontmatter.title"]
 const runs = Number(process.argv[2] ?? 30)
 
 const load = (specifier: string) => ["bun", "-e", `await import(${JSON.stringify(specifier)})`]
@@ -26,10 +28,12 @@ const cases: Array<{ name: string; cwd: string; cmd: string[] }> = [
   { name: "bun + zod", cwd: root, cmd: load("zod") },
   { name: "bun + config without zod", cwd: root, cmd: load(path.join(plainProject, "piq.config.ts")) },
   { name: "bun + config with zod", cwd: root, cmd: load(path.join(zodProject, "piq.config.ts")) },
-  { name: "piq --help (no config)", cwd: root, cmd: ["bun", cli, "--help"] },
-  { name: "piq --schema, no zod", cwd: plainProject, cmd: ["bun", cli, "notes", "--schema"] },
-  { name: "piq --schema, zod", cwd: zodProject, cmd: ["bun", cli, "notes", "--schema"] },
-  { name: "piq query, 1 file, zod", cwd: zodProject, cmd: ["bun", cli, "notes", "--select", "frontmatter.title"] },
+  { name: "Bun CLI --help (no config)", cwd: root, cmd: ["bun", cli, "--help"] },
+  { name: "Bun CLI query, no zod", cwd: plainProject, cmd: ["bun", cli, ...query] },
+  { name: "Bun CLI query, zod", cwd: zodProject, cmd: ["bun", cli, ...query] },
+  { name: "native CLI --help (no config)", cwd: root, cmd: [native, "--help"] },
+  { name: "native CLI query, zod, saved", cwd: zodProject, cmd: [native, ...query] },
+  { name: "native CLI query, zod, not saved", cwd: zodProject, cmd: [native, ...query, "--no-cache"] },
 ]
 
 const samples = cases.map((): number[] => [])

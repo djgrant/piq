@@ -10,7 +10,7 @@ cargo build --release
 Then run either suite:
 
 ```bash
-# What a command costs before it reads documents
+# What each CLI costs on a project with one document
 bun packages/bench/src/startup.ts [runs]
 
 # Query engines, with the cost of each stage
