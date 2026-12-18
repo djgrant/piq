@@ -45,6 +45,8 @@ Some rules apply to every case:
 - A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
 - `$BASE` in an expected value stands for the collection's base.
 - `file.path` uses `/` on every platform, including Windows.
+- A file that is deleted while a query runs is left out, as if it was never there.
+- Symbolic links to files and directories are followed. Broken links are left out.
 - A query with a `limit` may stop before it reads a malformed file, so cases must not depend on whether that file causes an error.
 
 ### Random cases
@@ -54,6 +56,7 @@ Cases only cover what someone thought of, so tests also run random queries on ra
 | Test | Checks |
 | --- | --- |
 | `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. A limit returns the first rows of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
 | `sdks/typescript/tests/yaml.test.ts` | Frontmatter has the same values as in the `yaml` package |
 | `sdks/typescript/tests/random.test.ts` | `staticContent`, which matches in TypeScript, returns the same rows as the Rust engine |

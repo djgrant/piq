@@ -1,6 +1,7 @@
 //! Reads the parts of a document that a query needs.
 
 use super::candidate::Candidate;
+use super::list::is_gone;
 use crate::document::frontmatter::{
     self, find_fence, AllKeys, Fence, Visitor, MALFORMED, NOT_CLOSED,
 };
@@ -70,13 +71,16 @@ pub fn body_value(part: BodyPart, contents: &Contents) -> Value {
 }
 
 impl Plan {
-    /// Reads one document. Returns `None` when the filter rejects it.
+    /// Reads one document. Returns `None` when the filter rejects it, or when it
+    /// was deleted after it was listed.
     pub(super) fn read(
         &self,
         candidate: &Candidate,
         buffer: &mut Vec<u8>,
     ) -> Result<Option<Contents>, Error> {
-        let mut file = self.open(candidate)?;
+        let Some(mut file) = self.open(candidate)? else {
+            return Ok(None);
+        };
         let mut contents = Contents::default();
         buffer.clear();
         if self.reads_frontmatter() {
@@ -99,12 +103,14 @@ impl Plan {
         &self,
         candidate: &Candidate,
         buffer: &mut Vec<u8>,
-    ) -> Result<String, Error> {
+    ) -> Result<Option<String>, Error> {
         buffer.clear();
-        self.open(candidate)?
-            .read_to_end(buffer)
+        let Some(mut file) = self.open(candidate)? else {
+            return Ok(None);
+        };
+        file.read_to_end(buffer)
             .map_err(|e| self.error(candidate, e))?;
-        Ok(body_text(buffer))
+        Ok(Some(body_text(buffer)))
     }
 
     /// Returns the values of the plan's keys, and all fields if the query
@@ -162,8 +168,13 @@ impl Plan {
         }
     }
 
-    fn open(&self, candidate: &Candidate) -> Result<File, Error> {
-        File::open(self.dir.join(&candidate.path)).map_err(|e| self.error(candidate, e))
+    /// Returns `None` when the file no longer exists.
+    fn open(&self, candidate: &Candidate) -> Result<Option<File>, Error> {
+        match File::open(self.dir.join(&candidate.path)) {
+            Ok(file) => Ok(Some(file)),
+            Err(e) if is_gone(&e) => Ok(None),
+            Err(e) => Err(self.error(candidate, e)),
+        }
     }
 
     fn error(&self, candidate: &Candidate, message: impl std::fmt::Display) -> Error {

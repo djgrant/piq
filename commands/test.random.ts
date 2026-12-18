@@ -20,7 +20,7 @@ export const command = defineCommand({
         r.exec("bun test sdks/typescript/tests/random.test.ts sdks/typescript/tests/yaml.test.ts", { env })
       )
       await g.activity("Rust", () =>
-        r.exec("cargo test --locked --no-fail-fast --release --test random", { env })
+        r.exec("cargo test --locked --no-fail-fast --release --test random --test live", { env })
       )
     })
   },
