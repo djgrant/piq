@@ -93,6 +93,10 @@ jobs:
           path: sdks/typescript/platforms/${{ matrix.platform }}/piq.node
           if-no-files-found: error
 
+      - name: Show symbols
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: nm -m target/swift/piq.o | grep -E 'eh_personality$|piq_(query|free)'; otool -l target/swift/piq.o | grep sectname | sort | uniq -c; strings - target/swift/piq.o | grep eh_personality
+
       - name: Upload the Swift library
         if: runner.os != 'Windows'
         uses: actions/upload-artifact@v7
