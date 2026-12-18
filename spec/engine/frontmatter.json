@@ -299,7 +299,9 @@
     },
     "query": {
       "select": [
-        "frontmatter.*"
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.d"
       ]
     },
     "rows": [
