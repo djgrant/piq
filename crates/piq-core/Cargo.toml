@@ -1,0 +1,14 @@
+[package]
+name = "piq-core"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+memchr = "2"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }

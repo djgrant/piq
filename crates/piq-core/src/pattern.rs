@@ -1,0 +1,287 @@
+//! Path patterns such as `{year}/{date}< {time}> - {slug}.md`.
+
+use memchr::memmem;
+use regex::Regex;
+
+#[derive(Debug, Clone)]
+enum Part {
+    Literal(String),
+    Param { index: usize, constraint: Option<String> },
+}
+
+#[derive(Debug, Clone)]
+struct Chunk {
+    optional: bool,
+    parts: Vec<Part>,
+}
+
+/// The byte range of each param in a path. `None` for params in an optional
+/// segment that the path does not have.
+pub type Captures = Vec<Option<(u32, u32)>>;
+
+/// One path segment of a pattern, used to test a single directory entry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Segment(Vec<Token>);
+
+#[derive(Debug, Clone, PartialEq)]
+enum Token {
+    Literal(String),
+    Any,
+}
+
+pub struct Pattern {
+    chunks: Vec<Chunk>,
+    pub params: Vec<String>,
+    /// Set when a param has its own regex, which the direct matcher cannot run
+    regex: Option<Regex>,
+}
+
+impl Pattern {
+    pub fn parse(pattern: &str) -> Result<Self, String> {
+        let mut params = vec![];
+        let mut chunks = vec![];
+        let mut rest = pattern;
+        while !rest.is_empty() {
+            let open = rest.find('<').unwrap_or(rest.len());
+            if open > 0 {
+                chunks.push(Chunk { optional: false, parts: parse_parts(&rest[..open], &mut params) });
+            }
+            if open == rest.len() {
+                break;
+            }
+            let close = rest[open..]
+                .find('>')
+                .ok_or_else(|| format!("Unclosed optional segment in pattern: {pattern}"))?
+                + open;
+            let inner = &rest[open + 1..close];
+            if inner.contains('<') {
+                return Err(format!("Nested optional segments are not supported: {pattern}"));
+            }
+            chunks.push(Chunk { optional: true, parts: parse_parts(inner, &mut params) });
+            rest = &rest[close + 1..];
+        }
+        let constrained = chunks
+            .iter()
+            .flat_map(|c| &c.parts)
+            .any(|p| matches!(p, Part::Param { constraint: Some(_), .. }));
+        let regex = constrained
+            .then(|| Regex::new(&to_regex(&chunks)).map_err(|e| e.to_string()))
+            .transpose()?;
+        Ok(Self { chunks, params, regex })
+    }
+
+    /// Matches a path relative to the base, returning the span of each param.
+    pub fn captures(&self, path: &str) -> Option<Captures> {
+        if let Some(regex) = &self.regex {
+            let found = regex.captures(path)?;
+            return Some(
+                (1..=self.params.len())
+                    .map(|i| found.get(i).map(|m| (m.start() as u32, m.end() as u32)))
+                    .collect(),
+            );
+        }
+        let mut captures = vec![None; self.params.len()];
+        self.match_chunk(0, path, 0, &mut captures).then_some(captures)
+    }
+
+    fn match_chunk(&self, chunk: usize, path: &str, at: usize, captures: &mut Captures) -> bool {
+        let Some(c) = self.chunks.get(chunk) else {
+            return at == path.len();
+        };
+        if self.match_parts(chunk, 0, path, at, captures) {
+            return true;
+        }
+        if !c.optional {
+            return false;
+        }
+        for part in &c.parts {
+            if let Part::Param { index, .. } = part {
+                captures[*index] = None;
+            }
+        }
+        self.match_chunk(chunk + 1, path, at, captures)
+    }
+
+    /// Params take the shortest text that lets the rest of the pattern match,
+    /// like the non-greedy groups in the equivalent regex.
+    fn match_parts(
+        &self,
+        chunk: usize,
+        part: usize,
+        path: &str,
+        at: usize,
+        captures: &mut Captures,
+    ) -> bool {
+        let parts = &self.chunks[chunk].parts;
+        match parts.get(part) {
+            None => self.match_chunk(chunk + 1, path, at, captures),
+            Some(Part::Literal(s)) => {
+                path.as_bytes()[at..].starts_with(s.as_bytes())
+                    && self.match_parts(chunk, part + 1, path, at + s.len(), captures)
+            }
+            Some(Part::Param { index, .. }) => {
+                let segment = &path[at..];
+                let limit = segment.find('/').unwrap_or(segment.len());
+                let mut try_end = |len: usize| {
+                    captures[*index] = Some((at as u32, (at + len) as u32));
+                    self.match_parts(chunk, part + 1, path, at + len, captures)
+                };
+                if let Some(Part::Literal(next)) = parts.get(part + 1) {
+                    // Only positions where the next literal occurs can match
+                    for len in memmem::find_iter(segment.as_bytes(), next.as_bytes()) {
+                        if len > limit {
+                            return false;
+                        }
+                        if len > 0 && try_end(len) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                segment[..limit]
+                    .char_indices()
+                    .map(|(i, c)| i + c.len_utf8())
+                    .any(try_end)
+            }
+        }
+    }
+
+    /// Returns the path segments of every way to include or omit the optional
+    /// segments. `exact` gives params whose value is already known, and
+    /// `required` marks params the path must have.
+    pub fn variants(&self, exact: &[Option<String>], required: &[bool]) -> Vec<Vec<Segment>> {
+        let mut variants: Vec<Vec<Token>> = vec![vec![]];
+        for chunk in &self.chunks {
+            let tokens: Vec<Token> = chunk
+                .parts
+                .iter()
+                .map(|p| match p {
+                    Part::Literal(s) => Token::Literal(s.clone()),
+                    Part::Param { index, .. } => {
+                        exact[*index].clone().map_or(Token::Any, Token::Literal)
+                    }
+                })
+                .collect();
+            let omittable = chunk.optional
+                && !chunk
+                    .parts
+                    .iter()
+                    .any(|p| matches!(p, Part::Param { index, .. } if required[*index]));
+            let omitted = if omittable { variants.clone() } else { vec![] };
+            for variant in &mut variants {
+                variant.extend(tokens.iter().cloned());
+            }
+            variants.extend(omitted);
+        }
+        let mut result: Vec<Vec<Segment>> = vec![];
+        for variant in variants {
+            let segments = split_segments(variant);
+            if !result.contains(&segments) {
+                result.push(segments);
+            }
+        }
+        result
+    }
+}
+
+fn parse_parts(text: &str, params: &mut Vec<String>) -> Vec<Part> {
+    let placeholder =
+        Regex::new(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(?::([^{}]+))?\}").expect("the regex is valid");
+    let mut parts = vec![];
+    let mut cursor = 0;
+    for found in placeholder.captures_iter(text) {
+        let whole = found.get(0).expect("group 0 always matches");
+        if whole.start() > cursor {
+            parts.push(Part::Literal(text[cursor..whole.start()].to_owned()));
+        }
+        parts.push(Part::Param {
+            index: params.len(),
+            constraint: found.get(2).map(|m| m.as_str().trim().to_owned()),
+        });
+        params.push(found[1].to_owned());
+        cursor = whole.end();
+    }
+    if cursor < text.len() {
+        parts.push(Part::Literal(text[cursor..].to_owned()));
+    }
+    parts
+}
+
+fn to_regex(chunks: &[Chunk]) -> String {
+    let mut out = String::from("^");
+    for chunk in chunks {
+        if chunk.optional {
+            out.push_str("(?:");
+        }
+        for part in &chunk.parts {
+            match part {
+                Part::Literal(s) => out.push_str(&regex::escape(s)),
+                Part::Param { constraint, .. } => {
+                    out.push('(');
+                    out.push_str(constraint.as_deref().unwrap_or("[^/]+?"));
+                    out.push(')');
+                }
+            }
+        }
+        if chunk.optional {
+            out.push_str(")?");
+        }
+    }
+    out.push('$');
+    out
+}
+
+fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
+    let mut segments = vec![Segment(vec![])];
+    let push = |segments: &mut Vec<Segment>, token: Token| {
+        let tokens = &mut segments.last_mut().expect("never empty").0;
+        match (tokens.last_mut(), token) {
+            (Some(Token::Literal(a)), Token::Literal(b)) => a.push_str(&b),
+            (_, token) => tokens.push(token),
+        }
+    };
+    for token in tokens {
+        match token {
+            Token::Any => push(&mut segments, Token::Any),
+            Token::Literal(s) => {
+                for (i, piece) in s.split('/').enumerate() {
+                    if i > 0 {
+                        segments.push(Segment(vec![]));
+                    }
+                    if !piece.is_empty() {
+                        push(&mut segments, Token::Literal(piece.to_owned()));
+                    }
+                }
+            }
+        }
+    }
+    segments
+}
+
+impl Segment {
+    /// Returns the name when only one name can match.
+    pub fn literal(&self) -> Option<&str> {
+        match self.0.as_slice() {
+            [Token::Literal(s)] => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Tests a directory entry. This can accept names the full pattern
+    /// rejects, so matching paths still need [`Pattern::captures`].
+    pub fn may_match(&self, name: &str) -> bool {
+        let first = self.0.first();
+        if name.starts_with('.') && !matches!(first, Some(Token::Literal(_))) {
+            return false;
+        }
+        if let Some(Token::Literal(s)) = first {
+            if !name.starts_with(s.as_str()) {
+                return false;
+            }
+        }
+        match self.0.last() {
+            Some(Token::Literal(s)) => name.ends_with(s.as_str()),
+            _ => true,
+        }
+    }
+}
