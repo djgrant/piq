@@ -257,7 +257,8 @@ fn a_generator_can_answer_queries_itself() {
              echo '{"rows":[{"params":{"id":"x"},"frontmatter":{"n":1,"m":null}}]}' > "$PIQ_OUTPUT"
            else
              echo '{"version":1,"collections":{"docs":{"host":"it is in a database",
-               "scan":["id"],"select":["params.id","frontmatter.*"]}}}' > "$PIQ_OUTPUT"
+               "scan":["id"],"filter":["n",{"name":"m","type":"string","optional":true}],
+               "select":["params.id","frontmatter.*"]}}}' > "$PIQ_OUTPUT"
            fi"#,
     );
     let run = |args: &[&str]| {
@@ -290,7 +291,8 @@ fn a_generator_can_answer_queries_itself() {
 
     assert_eq!(
         run(&["docs", "--schema"]).0,
-        "docs\n  scan:   id\n  select: params.id, frontmatter.*\n"
+        "docs\n  scan:   id\n  filter: n, m\n  select: params.id, frontmatter.*\n\n\
+         fields:\n  n\n  m  string, optional\n"
     );
     assert!(run(&["docs", "--select", "params.ix"])
         .1

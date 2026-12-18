@@ -1,6 +1,6 @@
 use crate::Input;
 use indexmap::IndexMap;
-use piq_core::Collection;
+use piq_core::{Collection, Field};
 use serde::{de, Deserialize, Deserializer, Serialize};
 use serde_json::Value as Json;
 
@@ -43,7 +43,7 @@ pub struct HostCollection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub filter: Option<Vec<String>>,
+    pub filter: Option<Vec<Field>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub select: Option<Vec<String>>,
 }

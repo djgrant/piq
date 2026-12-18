@@ -10,6 +10,7 @@ import type { CollectionDescription, Infer, Resolver, StandardSchema } from "../
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
 import { rejectUndefined } from "./filter.js"
+import { describeFields } from "./fields.js"
 
 // =============================================================================
 // Types
@@ -213,7 +214,10 @@ export function fileMarkdown<
       selectPaths,
     },
 
-    describe: () => collection,
+    describe: () => ({
+      ...collection,
+      ...(filterKeys && { fields: describeFields(options.frontmatter, filterKeys) }),
+    }),
 
     schema: {
       scanParams: scanSchema,

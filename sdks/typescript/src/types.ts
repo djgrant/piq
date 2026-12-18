@@ -185,6 +185,21 @@ export interface ResolverMeta {
 }
 
 /**
+ * A frontmatter field, or only its name when nothing else is known. The
+ * details are for people and agents. They do not affect queries.
+ */
+export type FieldDescription =
+  | string
+  | {
+      name: string
+      /** Omitted when it is not known, or is not a plain JSON type */
+      type?: "string" | "number" | "boolean" | "array" | "object"
+      /** Whether documents may leave the field out */
+      optional?: boolean
+      description?: string
+    }
+
+/**
  * A collection of files described as plain data, so that an engine written in
  * another language can query it. Has the same form as a collection in
  * `piq.json`.
@@ -195,7 +210,7 @@ export interface CollectionDescription {
   /** The pattern of file paths under `base` */
   path: string
   /** Known frontmatter fields. Omitted when any field may exist */
-  fields?: string[]
+  fields?: FieldDescription[]
   /** The body parts that queries may select */
   body?: Array<"raw" | "html" | "headings">
 }

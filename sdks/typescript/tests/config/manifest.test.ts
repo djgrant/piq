@@ -34,7 +34,7 @@ describe("createManifest", () => {
       version: 1,
       uncacheable: undefined,
       collections: {
-        posts: { base: "posts", path: "{slug}.md", fields: ["title"], body: ["raw"] },
+        posts: { base: "posts", path: "{slug}.md", fields: [{ name: "title", type: "string" }], body: ["raw"] },
         links: { host: "Its resolver runs in JavaScript", ...staticLists },
       },
     })

@@ -17,7 +17,8 @@ Piq.configure { _ in
         "notes": try .markdown(
             base: "content",
             path: "{year}/{slug}.md",
-            frontmatter: Note.self
+            frontmatter: Note.self,
+            descriptions: ["priority": "1 is the most urgent"]
         )
     ]
 }

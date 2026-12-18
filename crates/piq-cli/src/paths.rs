@@ -2,12 +2,12 @@
 
 use crate::Result;
 use piq_config::CollectionEntry;
-use piq_core::Query;
+use piq_core::{Field, Query};
 
 /// Names by the flag that takes them. `None` when they are not known.
 pub struct Paths {
     pub scan: Option<Vec<String>>,
-    pub filter: Option<Vec<String>>,
+    pub filter: Option<Vec<Field>>,
     pub select: Option<Vec<String>>,
 }
 
