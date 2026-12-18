@@ -76,3 +76,18 @@ describe("staticContent filter", () => {
     )
   })
 })
+
+describe("staticContent missing values", () => {
+  test("rejects an undefined filter value, as fileMarkdown does", async () => {
+    await expect(subjects({ filter: { subject: undefined }, select: [] })).rejects.toThrow(
+      "The filter for 'subject' is undefined"
+    )
+    await expect(
+      subjects({ filter: { subject: { equals: undefined } }, select: [] })
+    ).rejects.toThrow("Invalid constraint")
+  })
+
+  test("a scan equal to null places no constraint", async () => {
+    expect(await subjects({ scan: { subject: { equals: null } }, select: [] })).toHaveLength(3)
+  })
+})

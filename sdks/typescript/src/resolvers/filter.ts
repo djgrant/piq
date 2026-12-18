@@ -32,7 +32,8 @@ export function parseOperator(constraint: unknown): ConstraintOperator | undefin
     `Invalid constraint ${JSON.stringify(constraint)}. ` +
     `Use { equals: value } or { contains: 'text' }, optionally with ignoreCase: true.`
 
-  const keys = Object.keys(constraint)
+  // An undefined value counts as absent, as it would in JSON
+  const keys = Object.keys(constraint).filter((key) => constraint[key] !== undefined)
   const hasEquals = keys.includes("equals")
   const hasContains = keys.includes("contains")
   if (hasEquals === hasContains || keys.some((key) => !OPERATOR_KEYS.has(key))) {
@@ -41,7 +42,7 @@ export function parseOperator(constraint: unknown): ConstraintOperator | undefin
   if (hasContains && typeof constraint.contains !== "string") {
     throw new Error(describe())
   }
-  if ("ignoreCase" in constraint && typeof constraint.ignoreCase !== "boolean") {
+  if (keys.includes("ignoreCase") && typeof constraint.ignoreCase !== "boolean") {
     throw new Error(describe())
   }
   return constraint as ConstraintOperator
@@ -77,12 +78,24 @@ export function compileConstraint(constraint: unknown): Matcher {
 }
 
 /**
+ * Throws when a filter value is undefined, which is most likely a mistake.
+ * Ignoring it would return documents that the filter was meant to exclude.
+ */
+export function rejectUndefined(filter: Record<string, unknown>): void {
+  const missing = Object.keys(filter).find((key) => filter[key] === undefined)
+  if (missing !== undefined) throw new Error(`The filter for '${missing}' is undefined`)
+}
+
+/**
  * Compiles filter constraints into a record predicate. Every constraint must
  * match.
+ *
+ * @throws Error when a constraint is undefined
  */
 export function compileFilter(
   filter: Record<string, unknown> | undefined
 ): (record: Record<string, unknown>) => boolean {
+  rejectUndefined(filter ?? {})
   const matchers = Object.entries(filter ?? {}).map(
     ([key, constraint]) => [key, compileConstraint(constraint)] as const
   )
@@ -94,7 +107,7 @@ export function compileFilter(
  *
  * Path params are always strings, so exact values are compared as strings
  * (`scan({ year: 2024 })` matches `year: '2024'`). `undefined` and `null`
- * constraints are ignored.
+ * constraints are ignored, and so is `{ equals: null }`.
  */
 export function compileScan(
   scan: Record<string, unknown> | undefined
@@ -103,6 +116,7 @@ export function compileScan(
   for (const [key, constraint] of Object.entries(scan ?? {})) {
     if (constraint === undefined || constraint === null) continue
     const operator = parseOperator(constraint)
+    if (operator && operator.contains === undefined && operator.equals === null) continue
     const normalized = !operator
       ? String(constraint)
       : operator.contains !== undefined
@@ -123,6 +137,6 @@ export function exactScanValue(constraint: unknown): string | undefined {
   if (constraint === undefined || constraint === null) return undefined
   const operator = parseOperator(constraint)
   if (!operator) return String(constraint)
-  if (operator.contains === undefined && !operator.ignoreCase) return String(operator.equals)
-  return undefined
+  if (operator.contains !== undefined || operator.ignoreCase) return undefined
+  return operator.equals === null ? undefined : String(operator.equals)
 }

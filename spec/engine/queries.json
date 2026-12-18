@@ -648,11 +648,13 @@
     ]
   },
   {
-    "name": "compares mixed numbers and strings as text",
+    "name": "sorts numbers before strings",
     "files": {
-      "a.md": "---\nv: x\n---\n",
+      "a.md": "---\nv: 5a\n---\n",
       "b.md": "---\nv: 10\n---\n",
-      "c.md": "---\nv: 5a\n---\n"
+      "c.md": "---\nv: 9\n---\n",
+      "d.md": "---\nv: \"10\"\n---\n",
+      "e.md": "---\nv: true\n---\n"
     },
     "collection": {
       "path": "{id}.md"
@@ -669,13 +671,339 @@
     },
     "rows": [
       {
-        "params.id": "b"
-      },
-      {
         "params.id": "c"
       },
       {
+        "params.id": "b"
+      },
+      {
+        "params.id": "d"
+      },
+      {
         "params.id": "a"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "sorts many mixed numbers and strings",
+    "files": {
+      "00.md": "---\nv: 9\n---\n",
+      "01.md": "---\nv: 10\n---\n",
+      "02.md": "---\nv: 5a\n---\n",
+      "03.md": "---\nv: 9\n---\n",
+      "04.md": "---\nv: 10\n---\n",
+      "05.md": "---\nv: 5a\n---\n",
+      "06.md": "---\nv: 9\n---\n",
+      "07.md": "---\nv: 10\n---\n",
+      "08.md": "---\nv: 5a\n---\n",
+      "09.md": "---\nv: 9\n---\n",
+      "10.md": "---\nv: 10\n---\n",
+      "11.md": "---\nv: 5a\n---\n",
+      "12.md": "---\nv: 9\n---\n",
+      "13.md": "---\nv: 10\n---\n",
+      "14.md": "---\nv: 5a\n---\n",
+      "15.md": "---\nv: 9\n---\n",
+      "16.md": "---\nv: 10\n---\n",
+      "17.md": "---\nv: 5a\n---\n",
+      "18.md": "---\nv: 9\n---\n",
+      "19.md": "---\nv: 10\n---\n",
+      "20.md": "---\nv: 5a\n---\n",
+      "21.md": "---\nv: 9\n---\n",
+      "22.md": "---\nv: 10\n---\n",
+      "23.md": "---\nv: 5a\n---\n",
+      "24.md": "---\nv: 9\n---\n",
+      "25.md": "---\nv: 10\n---\n",
+      "26.md": "---\nv: 5a\n---\n",
+      "27.md": "---\nv: 9\n---\n",
+      "28.md": "---\nv: 10\n---\n",
+      "29.md": "---\nv: 5a\n---\n",
+      "30.md": "---\nv: 9\n---\n",
+      "31.md": "---\nv: 10\n---\n",
+      "32.md": "---\nv: 5a\n---\n",
+      "33.md": "---\nv: 9\n---\n",
+      "34.md": "---\nv: 10\n---\n",
+      "35.md": "---\nv: 5a\n---\n",
+      "36.md": "---\nv: 9\n---\n",
+      "37.md": "---\nv: 10\n---\n",
+      "38.md": "---\nv: 5a\n---\n",
+      "39.md": "---\nv: 9\n---\n",
+      "40.md": "---\nv: 10\n---\n",
+      "41.md": "---\nv: 5a\n---\n",
+      "42.md": "---\nv: 9\n---\n",
+      "43.md": "---\nv: 10\n---\n",
+      "44.md": "---\nv: 5a\n---\n",
+      "45.md": "---\nv: 9\n---\n",
+      "46.md": "---\nv: 10\n---\n",
+      "47.md": "---\nv: 5a\n---\n",
+      "48.md": "---\nv: 9\n---\n",
+      "49.md": "---\nv: 10\n---\n",
+      "50.md": "---\nv: 5a\n---\n",
+      "51.md": "---\nv: 9\n---\n",
+      "52.md": "---\nv: 10\n---\n",
+      "53.md": "---\nv: 5a\n---\n",
+      "54.md": "---\nv: 9\n---\n",
+      "55.md": "---\nv: 10\n---\n",
+      "56.md": "---\nv: 5a\n---\n",
+      "57.md": "---\nv: 9\n---\n",
+      "58.md": "---\nv: 10\n---\n",
+      "59.md": "---\nv: 5a\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.v"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "00"
+      },
+      {
+        "params.id": "03"
+      },
+      {
+        "params.id": "06"
+      },
+      {
+        "params.id": "09"
+      },
+      {
+        "params.id": "12"
+      },
+      {
+        "params.id": "15"
+      },
+      {
+        "params.id": "18"
+      },
+      {
+        "params.id": "21"
+      },
+      {
+        "params.id": "24"
+      },
+      {
+        "params.id": "27"
+      },
+      {
+        "params.id": "30"
+      },
+      {
+        "params.id": "33"
+      },
+      {
+        "params.id": "36"
+      },
+      {
+        "params.id": "39"
+      },
+      {
+        "params.id": "42"
+      },
+      {
+        "params.id": "45"
+      },
+      {
+        "params.id": "48"
+      },
+      {
+        "params.id": "51"
+      },
+      {
+        "params.id": "54"
+      },
+      {
+        "params.id": "57"
+      },
+      {
+        "params.id": "01"
+      },
+      {
+        "params.id": "04"
+      },
+      {
+        "params.id": "07"
+      },
+      {
+        "params.id": "10"
+      },
+      {
+        "params.id": "13"
+      },
+      {
+        "params.id": "16"
+      },
+      {
+        "params.id": "19"
+      },
+      {
+        "params.id": "22"
+      },
+      {
+        "params.id": "25"
+      },
+      {
+        "params.id": "28"
+      },
+      {
+        "params.id": "31"
+      },
+      {
+        "params.id": "34"
+      },
+      {
+        "params.id": "37"
+      },
+      {
+        "params.id": "40"
+      },
+      {
+        "params.id": "43"
+      },
+      {
+        "params.id": "46"
+      },
+      {
+        "params.id": "49"
+      },
+      {
+        "params.id": "52"
+      },
+      {
+        "params.id": "55"
+      },
+      {
+        "params.id": "58"
+      },
+      {
+        "params.id": "02"
+      },
+      {
+        "params.id": "05"
+      },
+      {
+        "params.id": "08"
+      },
+      {
+        "params.id": "11"
+      },
+      {
+        "params.id": "14"
+      },
+      {
+        "params.id": "17"
+      },
+      {
+        "params.id": "20"
+      },
+      {
+        "params.id": "23"
+      },
+      {
+        "params.id": "26"
+      },
+      {
+        "params.id": "29"
+      },
+      {
+        "params.id": "32"
+      },
+      {
+        "params.id": "35"
+      },
+      {
+        "params.id": "38"
+      },
+      {
+        "params.id": "41"
+      },
+      {
+        "params.id": "44"
+      },
+      {
+        "params.id": "47"
+      },
+      {
+        "params.id": "50"
+      },
+      {
+        "params.id": "53"
+      },
+      {
+        "params.id": "56"
+      },
+      {
+        "params.id": "59"
+      }
+    ]
+  },
+  {
+    "name": "accepts a very large limit",
+    "files": {
+      "a/1.md": "---\nv: 1\n---\n",
+      "b/2.md": "---\nv: 2\n---\n"
+    },
+    "collection": {
+      "path": "{dir}/{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.dir"
+        }
+      ],
+      "select": [
+        "params.id",
+        "frontmatter.v"
+      ],
+      "limit": 18000000000000000000
+    },
+    "rows": [
+      {
+        "params.id": "1",
+        "frontmatter.v": 1
+      },
+      {
+        "params.id": "2",
+        "frontmatter.v": 2
+      }
+    ]
+  },
+  {
+    "name": "a scan equal to null places no constraint",
+    "files": {
+      "a.md": "",
+      "b.md": ""
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "id": {
+          "equals": null
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
       }
     ]
   },

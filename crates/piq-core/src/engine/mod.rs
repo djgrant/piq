@@ -242,7 +242,7 @@ impl Plan {
         };
 
         while start < candidates.len() {
-            let end = (start + size).min(candidates.len());
+            let end = start.saturating_add(size).min(candidates.len());
             if self.limit.is_some() && can_stop_early {
                 // Only the next batch has to be in order, so the rest is not
                 // sorted
@@ -294,7 +294,7 @@ impl Plan {
                 }
             }
             start = end;
-            size *= 4;
+            size = size.saturating_mul(4);
         }
         Ok(())
     }
