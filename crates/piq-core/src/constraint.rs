@@ -1,94 +1,103 @@
-//! Scan and filter constraints.
-
 use crate::value::{js_number_to_string, Value};
+use serde::{de, Deserialize, Deserializer};
 use serde_json::Value as Json;
 
-#[derive(Debug, Clone)]
+/// A test for one param or field.
+///
+/// In JSON, a plain value matches exactly. An object is an operator:
+/// `{ "equals": value }` or `{ "contains": "text" }`, either with
+/// `"ignoreCase": true`.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Constraint {
-    Equals(Value),
-    EqualsFolded(String),
-    Contains { needle: String, ignore_case: bool },
-    /// A constraint on a list, which compares by identity in JavaScript and so
-    /// never matches
-    Never,
-}
-
-fn scalar(json: &Json) -> Option<Value> {
-    Some(match json {
-        Json::Null => Value::Null,
-        Json::Bool(b) => Value::Bool(*b),
-        Json::Number(n) => Value::Number(n.as_f64()?),
-        Json::String(s) => Value::String(s.clone()),
-        Json::Array(_) | Json::Object(_) => return None,
-    })
+    Equals { value: Value, ignore_case: bool },
+    Contains { text: String, ignore_case: bool },
 }
 
 impl Constraint {
-    pub fn parse(json: &Json) -> Result<Self, String> {
-        let Json::Object(op) = json else {
-            return Ok(scalar(json).map_or(Self::Never, Self::Equals));
-        };
-        let invalid = || {
-            format!(
-                "Invalid constraint {json}. Use {{ equals: value }} or {{ contains: 'text' }}, \
-                 optionally with ignoreCase: true."
-            )
-        };
-        if op.keys().any(|k| !matches!(k.as_str(), "equals" | "contains" | "ignoreCase")) {
-            return Err(invalid());
-        }
-        let ignore_case = match op.get("ignoreCase") {
-            None => false,
-            Some(Json::Bool(b)) => *b,
-            Some(_) => return Err(invalid()),
-        };
-        match (op.get("equals"), op.get("contains")) {
-            (Some(value), None) => Ok(match scalar(value) {
-                Some(Value::String(s)) if ignore_case => Self::EqualsFolded(s.to_lowercase()),
-                Some(value) => Self::Equals(value),
-                None => Self::Never,
-            }),
-            (None, Some(Json::String(s))) => Ok(Self::Contains {
-                needle: if ignore_case { s.to_lowercase() } else { s.clone() },
-                ignore_case,
-            }),
-            _ => Err(invalid()),
-        }
+    pub fn equals(value: Value) -> Self {
+        Self::Equals { value, ignore_case: false }
     }
 
-    /// Parses a constraint on a path param. Params are always strings, so
-    /// exact values are converted to strings first.
-    pub fn parse_scan(json: &Json) -> Result<Self, String> {
-        Ok(match Self::parse(json)? {
-            Self::Equals(Value::Number(n)) => Self::Equals(Value::String(js_number_to_string(n))),
-            Self::Equals(Value::Bool(b)) => Self::Equals(Value::String(b.to_string())),
-            Self::Equals(Value::Null) => Self::Equals(Value::String("null".into())),
-            other => other,
-        })
+    /// Adapts a constraint to path params, which are always strings. Returns
+    /// `None` for null, which places no constraint on a param.
+    pub(crate) fn for_param(&self) -> Option<Self> {
+        let Self::Equals { value, ignore_case } = self else {
+            return Some(self.clone());
+        };
+        let text = match value {
+            Value::Null => return None,
+            Value::Bool(b) => b.to_string(),
+            Value::Number(n) => js_number_to_string(*n),
+            other => return Some(Self::Equals { value: other.clone(), ignore_case: *ignore_case }),
+        };
+        Some(Self::Equals { value: Value::String(text), ignore_case: *ignore_case })
     }
 
-    pub fn matches_str(&self, actual: &str) -> bool {
+    /// Returns the only string that can match, if there is just one.
+    pub(crate) fn exact_str(&self) -> Option<&str> {
         match self {
-            Self::Equals(Value::String(s)) => s == actual,
-            Self::Equals(_) | Self::Never => false,
-            Self::EqualsFolded(s) => actual.to_lowercase() == *s,
-            Self::Contains { needle, ignore_case: false } => actual.contains(needle.as_str()),
-            Self::Contains { needle, ignore_case: true } => {
-                actual.to_lowercase().contains(needle.as_str())
+            Self::Equals { value: Value::String(s), ignore_case: false } => Some(s),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn matches_str(&self, actual: &str) -> bool {
+        match self {
+            Self::Equals { value: Value::String(s), ignore_case: false } => actual == s,
+            Self::Equals { value: Value::String(s), ignore_case: true } => {
+                actual.to_lowercase() == s.to_lowercase()
+            }
+            Self::Equals { .. } => false,
+            Self::Contains { text, ignore_case: false } => actual.contains(text.as_str()),
+            Self::Contains { text, ignore_case: true } => {
+                actual.to_lowercase().contains(&text.to_lowercase())
             }
         }
     }
 
-    pub fn matches(&self, actual: Option<&Value>) -> bool {
+    pub(crate) fn matches(&self, actual: &Value) -> bool {
         match (self, actual) {
-            (_, None) => false,
-            (_, Some(Value::String(s))) => self.matches_str(s),
-            (Self::Contains { .. }, Some(Value::Array(items))) => items
+            (_, Value::String(s)) => self.matches_str(s),
+            (Self::Contains { .. }, Value::Array(items)) => items
                 .iter()
-                .any(|v| matches!(v, Value::String(s) if self.matches_str(s))),
-            (Self::Equals(Value::Array(_)), _) => false,
-            (Self::Equals(expected), Some(actual)) => expected == actual,
+                .any(|item| matches!(item, Value::String(s) if self.matches_str(s))),
+            // Lists compare by identity in JavaScript, so they are never equal
+            (Self::Equals { .. }, Value::Array(_) | Value::Object(_)) => false,
+            (Self::Equals { value, .. }, actual) => value == actual,
             _ => false,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Constraint {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let json = Json::deserialize(deserializer)?;
+        let Json::Object(operator) = &json else {
+            return Ok(Self::equals(Value::from(json)));
+        };
+        let invalid = || {
+            de::Error::custom(format!(
+                "Invalid constraint {json}. Use {{ equals: value }} or {{ contains: 'text' }}, \
+                 optionally with ignoreCase: true."
+            ))
+        };
+        let mut ignore_case = false;
+        let mut test = None;
+        for (key, value) in operator {
+            match (key.as_str(), value) {
+                ("ignoreCase", Json::Bool(b)) => ignore_case = *b,
+                ("equals" | "contains", _) if test.is_none() => test = Some((key, value)),
+                _ => return Err(invalid()),
+            }
+        }
+        match test {
+            Some((key, value)) if key == "equals" => {
+                Ok(Self::Equals { value: Value::from(value.clone()), ignore_case })
+            }
+            Some((_, Json::String(text))) => {
+                Ok(Self::Contains { text: text.clone(), ignore_case })
+            }
+            _ => Err(invalid()),
         }
     }
 }

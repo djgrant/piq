@@ -1,7 +1,7 @@
 //! Directory listing, limited to entries the pattern can match.
 
-use crate::parallel::parallel_map;
-use crate::pattern::Segment;
+use super::parallel::parallel_map;
+use crate::path_pattern::Segment;
 use std::io;
 use std::path::Path;
 
@@ -14,7 +14,7 @@ struct Dir {
 
 /// Lists files under `base` that may match any of the variants. Paths are
 /// relative to the base, in no particular order.
-pub fn walk(base: &Path, variants: &[Vec<Segment>], threads: usize) -> io::Result<Vec<String>> {
+pub fn list_files(base: &Path, variants: &[Vec<Segment>], threads: usize) -> io::Result<Vec<String>> {
     // An absent base is most likely a typo, so it is an error. Absent
     // subdirectories only mean that no file matches
     std::fs::read_dir(base)?;
@@ -24,7 +24,7 @@ pub fn walk(base: &Path, variants: &[Vec<Segment>], threads: usize) -> io::Resul
     let mut depth = 0;
     while !level.is_empty() {
         let listed = parallel_map(&level, threads, 1, || (), |(), dir| {
-            list(base, dir, variants, depth)
+            list_dir(base, dir, variants, depth)
         });
         level = vec![];
         for result in listed {
@@ -37,7 +37,7 @@ pub fn walk(base: &Path, variants: &[Vec<Segment>], threads: usize) -> io::Resul
     Ok(files)
 }
 
-fn list(
+fn list_dir(
     base: &Path,
     dir: &Dir,
     variants: &[Vec<Segment>],

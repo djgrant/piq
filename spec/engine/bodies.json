@@ -1,0 +1,219 @@
+[
+  {
+    "name": "returns the raw body without leading blank lines",
+    "files": {
+      "1.md": "---\nn: 1\n---\n\n\n# One\n\ntext\n",
+      "2.md": "---\r\nn: 2\r\n---\r\n\r\nTwo"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "select": [
+        "params.id",
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1",
+        "body.raw": "# One\n\ntext\n"
+      },
+      {
+        "params.id": "2",
+        "body.raw": "Two"
+      }
+    ]
+  },
+  {
+    "name": "returns bodies for the filtered, limited rows",
+    "files": {
+      "1.md": "---\nn: 1\n---\n\n\n# One\n\ntext\n",
+      "2.md": "---\r\nn: 2\r\n---\r\n\r\nTwo"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "filter": {
+        "n": 2
+      },
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "Two"
+      }
+    ]
+  },
+  {
+    "name": "a body alone does not require frontmatter",
+    "files": {
+      "1.md": "plain text"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "plain text"
+      }
+    ]
+  },
+  {
+    "name": "extracts headings",
+    "files": {
+      "1.md": "---\nn: 1\n---\n# Hello, World!\n\n## A  B\n"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "headings"
+      ]
+    },
+    "query": {
+      "select": [
+        "body.headings"
+      ]
+    },
+    "rows": [
+      {
+        "body.headings": [
+          {
+            "depth": 1,
+            "text": "Hello, World!",
+            "slug": "hello-world"
+          },
+          {
+            "depth": 2,
+            "text": "A  B",
+            "slug": "a-b"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "body.* returns only the parts the collection exposes",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "keys": "name",
+    "query": {
+      "select": [
+        "body.*"
+      ]
+    },
+    "rows": [
+      {
+        "raw": "# Hi\n"
+      }
+    ]
+  },
+  {
+    "name": "converts common markdown to HTML",
+    "files": {
+      "a.md": "# Title & <b>\n\nSome **bold**, *em*, __strong__, _it_ and `code`.\nSecond line.\n\n## List\n\n- one\n- two\n\n1. first\n2. second\n\n```js\nlet a = 1 < 2\n```\n\n[link](https://x.test) ![alt](i.png)\n\n---\n\n> quote\n"
+    },
+    "collection": {
+      "path": "{slug}.md",
+      "body": [
+        "html"
+      ]
+    },
+    "query": {
+      "select": [
+        "body.html"
+      ]
+    },
+    "rows": [
+      {
+        "body.html": "<h1>Title &amp; &lt;b&gt;</h1>\n<p>Some <strong>bold</strong>, <em>em</em>, <strong>strong</strong>, <em>it</em> and <code>code</code>.<br>Second line.</p>\n<h2>List</h2>\n<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<ul>\n<li>first</li>\n<li>second</li>\n</ul>\n<pre><code>let a = 1 &lt; 2</code></pre>\n<p><a href=\"https://x.test\">link</a> <img src=\"i.png\" alt=\"alt\"></p>\n<hr>\n<blockquote>quote</blockquote>"
+      }
+    ]
+  },
+  {
+    "name": "CRLF line endings give the same HTML as LF",
+    "files": {
+      "a.md": "# Title & <b>\r\n\r\nSome **bold**, *em*, __strong__, _it_ and `code`.\r\nSecond line.\r\n\r\n## List\r\n\r\n- one\r\n- two\r\n\r\n1. first\r\n2. second\r\n\r\n```js\r\nlet a = 1 < 2\r\n```\r\n\r\n[link](https://x.test) ![alt](i.png)\r\n\r\n---\r\n\r\n> quote\r\n"
+    },
+    "collection": {
+      "path": "{slug}.md",
+      "body": [
+        "html"
+      ]
+    },
+    "query": {
+      "select": [
+        "body.html"
+      ]
+    },
+    "rows": [
+      {
+        "body.html": "<h1>Title &amp; &lt;b&gt;</h1>\n<p>Some <strong>bold</strong>, <em>em</em>, <strong>strong</strong>, <em>it</em> and <code>code</code>.<br>Second line.</p>\n<h2>List</h2>\n<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<ul>\n<li>first</li>\n<li>second</li>\n</ul>\n<pre><code>let a = 1 &lt; 2</code></pre>\n<p><a href=\"https://x.test\">link</a> <img src=\"i.png\" alt=\"alt\"></p>\n<hr>\n<blockquote>quote</blockquote>"
+      }
+    ]
+  },
+  {
+    "name": "sorts by body text",
+    "files": {
+      "1.md": "b",
+      "2.md": "a"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "body.raw"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "2"
+      }
+    ]
+  }
+]

@@ -1,5 +1,6 @@
 //! Path patterns such as `{year}/{date}< {time}> - {slug}.md`.
 
+use crate::Error;
 use memchr::memmem;
 use regex::Regex;
 
@@ -29,15 +30,15 @@ enum Token {
     Any,
 }
 
-pub struct Pattern {
+pub struct PathPattern {
     chunks: Vec<Chunk>,
     pub params: Vec<String>,
     /// Set when a param has its own regex, which the direct matcher cannot run
     regex: Option<Regex>,
 }
 
-impl Pattern {
-    pub fn parse(pattern: &str) -> Result<Self, String> {
+impl PathPattern {
+    pub fn parse(pattern: &str) -> Result<Self, Error> {
         let mut params = vec![];
         let mut chunks = vec![];
         let mut rest = pattern;
@@ -51,11 +52,13 @@ impl Pattern {
             }
             let close = rest[open..]
                 .find('>')
-                .ok_or_else(|| format!("Unclosed optional segment in pattern: {pattern}"))?
+                .ok_or_else(|| Error::new(format!("Unclosed optional segment in pattern: {pattern}")))?
                 + open;
             let inner = &rest[open + 1..close];
             if inner.contains('<') {
-                return Err(format!("Nested optional segments are not supported: {pattern}"));
+                return Err(Error::new(format!(
+                    "Nested optional segments are not supported: {pattern}"
+                )));
             }
             chunks.push(Chunk { optional: true, parts: parse_parts(inner, &mut params) });
             rest = &rest[close + 1..];
@@ -65,7 +68,7 @@ impl Pattern {
             .flat_map(|c| &c.parts)
             .any(|p| matches!(p, Part::Param { constraint: Some(_), .. }));
         let regex = constrained
-            .then(|| Regex::new(&to_regex(&chunks)).map_err(|e| e.to_string()))
+            .then(|| Regex::new(&to_regex(&chunks)).map_err(|e| Error::new(e.to_string())))
             .transpose()?;
         Ok(Self { chunks, params, regex })
     }
@@ -268,7 +271,7 @@ impl Segment {
     }
 
     /// Tests a directory entry. This can accept names the full pattern
-    /// rejects, so matching paths still need [`Pattern::captures`].
+    /// rejects, so matching paths still need [`PathPattern::captures`].
     pub fn may_match(&self, name: &str) -> bool {
         let first = self.0.first();
         if name.starts_with('.') && !matches!(first, Some(Token::Literal(_))) {

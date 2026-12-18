@@ -1,5 +1,7 @@
 //! Document values, with the conversions and ordering JavaScript gives them.
 
+use crate::Direction;
+use serde_json::Value as Json;
 use std::cmp::Ordering;
 use std::fmt::Write;
 
@@ -10,6 +12,23 @@ pub enum Value {
     Number(f64),
     String(String),
     Array(Vec<Value>),
+    /// Fields in the order they were found
+    Object(Vec<(String, Value)>),
+}
+
+impl From<Json> for Value {
+    fn from(json: Json) -> Self {
+        match json {
+            Json::Null => Self::Null,
+            Json::Bool(b) => Self::Bool(b),
+            Json::Number(n) => Self::Number(n.as_f64().unwrap_or(f64::NAN)),
+            Json::String(s) => Self::String(s),
+            Json::Array(items) => Self::Array(items.into_iter().map(Self::from).collect()),
+            Json::Object(fields) => {
+                Self::Object(fields.into_iter().map(|(k, v)| (k, Self::from(v))).collect())
+            }
+        }
+    }
 }
 
 /// Whitespace as matched by `\s` and `String.prototype.trim` in JavaScript.
@@ -78,7 +97,8 @@ pub fn js_number_to_string(n: f64) -> String {
 }
 
 impl Value {
-    fn to_js_string(&self) -> String {
+    /// Formats the value the way `String(value)` does in JavaScript.
+    pub fn to_js_string(&self) -> String {
         match self {
             Value::Null => "null".into(),
             Value::Bool(b) => b.to_string(),
@@ -89,10 +109,19 @@ impl Value {
                 .map(|v| if *v == Value::Null { String::new() } else { v.to_js_string() })
                 .collect::<Vec<_>>()
                 .join(","),
+            Value::Object(_) => "[object Object]".into(),
         }
     }
 
-    pub fn write_json(&self, out: &mut String) {
+    pub fn to_json(&self) -> String {
+        let mut out = String::new();
+        self.write_json(&mut out, None);
+        out
+    }
+
+    /// Writes JSON. With `indent`, writes one item per line, starting from
+    /// that many levels of indentation, like `JSON.stringify(value, null, 2)`.
+    pub fn write_json(&self, out: &mut String, indent: Option<usize>) {
         match self {
             Value::Null => out.push_str("null"),
             Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -104,20 +133,55 @@ impl Value {
             Value::Number(n) => out.push_str(&js_number_to_string(*n)),
             Value::String(s) => write_json_string(s, out),
             Value::Array(items) => {
-                out.push('[');
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    item.write_json(out);
-                }
-                out.push(']');
+                write_json_list(out, indent, ['[', ']'], items, |item, out, indent| {
+                    item.write_json(out, indent)
+                })
+            }
+            Value::Object(fields) => {
+                write_json_list(out, indent, ['{', '}'], fields, |(key, value), out, indent| {
+                    write_json_field(key, value, out, indent)
+                })
             }
         }
     }
 }
 
-pub fn write_json_string(s: &str, out: &mut String) {
+pub fn write_json_field(key: &str, value: &Value, out: &mut String, indent: Option<usize>) {
+    write_json_string(key, out);
+    out.push_str(if indent.is_some() { ": " } else { ":" });
+    value.write_json(out, indent);
+}
+
+pub fn write_json_list<T>(
+    out: &mut String,
+    indent: Option<usize>,
+    [open, close]: [char; 2],
+    items: impl IntoIterator<Item = T>,
+    mut write: impl FnMut(T, &mut String, Option<usize>),
+) {
+    let new_line = |out: &mut String, level: usize| {
+        out.push('\n');
+        out.extend(std::iter::repeat_n("  ", level));
+    };
+    let inner = indent.map(|level| level + 1);
+    let mut empty = true;
+    out.push(open);
+    for item in items {
+        if !std::mem::take(&mut empty) {
+            out.push(',');
+        }
+        if let Some(level) = inner {
+            new_line(out, level);
+        }
+        write(item, out, inner);
+    }
+    if let (Some(level), false) = (indent, empty) {
+        new_line(out, level);
+    }
+    out.push(close);
+}
+
+fn write_json_string(s: &str, out: &mut String) {
     out.push('"');
     let mut start = 0;
     for (i, b) in s.bytes().enumerate() {
@@ -151,23 +215,31 @@ pub fn compare_str(a: &str, b: &str) -> Ordering {
     }
 }
 
-/// Orders sort keys. Missing and null values come last in both directions.
-pub fn compare(a: Option<&Value>, b: Option<&Value>, descending: bool) -> Ordering {
-    let present = |v: Option<&Value>| !matches!(v, None | Some(Value::Null));
-    match (present(a), present(b)) {
-        (false, false) => return Ordering::Equal,
-        (false, true) => return Ordering::Greater,
-        (true, false) => return Ordering::Less,
-        _ => {}
-    }
-    let order = match (a.unwrap(), b.unwrap()) {
+/// Orders two sort keys. Missing and null values come last in both directions.
+pub fn compare(a: Option<&Value>, b: Option<&Value>, direction: Direction) -> Ordering {
+    let present = |v: &&Value| **v != Value::Null;
+    compare_present(a.filter(present), b.filter(present), direction, |a, b| match (a, b) {
         (Value::Number(a), Value::Number(b)) => a.partial_cmp(b).unwrap_or(Ordering::Equal),
         (Value::String(a), Value::String(b)) => compare_str(a, b),
         (a, b) => compare_str(&a.to_js_string(), &b.to_js_string()),
-    };
-    if descending {
-        order.reverse()
-    } else {
-        order
+    })
+}
+
+/// Orders values that may be missing, with missing values last in both
+/// directions.
+pub fn compare_present<T>(
+    a: Option<T>,
+    b: Option<T>,
+    direction: Direction,
+    compare: impl Fn(T, T) -> Ordering,
+) -> Ordering {
+    match (a, b) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(a), Some(b)) => match direction {
+            Direction::Asc => compare(a, b),
+            Direction::Desc => compare(a, b).reverse(),
+        },
     }
 }

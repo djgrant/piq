@@ -8,7 +8,9 @@
       "2024/deep/nested.md": "",
       "2024/note.txt": ""
     },
-    "pattern": "{year}/{slug}.md",
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
     "query": {
       "select": [
         "params.year",
@@ -31,7 +33,9 @@
     "files": {
       "broken.md": "no frontmatter here"
     },
-    "pattern": "{slug}.md",
+    "collection": {
+      "path": "{slug}.md"
+    },
     "query": {
       "select": [
         "params.slug"
@@ -49,7 +53,9 @@
       "2024-01-05 09-30 - kickoff.md": "",
       "2024-01-06 - retro.md": ""
     },
-    "pattern": "{date}< {time}> - {slug}.md",
+    "collection": {
+      "path": "{date}< {time}> - {slug}.md"
+    },
     "query": {
       "sort": [
         {
@@ -80,7 +86,9 @@
       "a.md": "",
       "drafts/b.md": ""
     },
-    "pattern": "<{folder}/>{slug}.md",
+    "collection": {
+      "path": "<{folder}/>{slug}.md"
+    },
     "query": {
       "sort": [
         {
@@ -107,7 +115,9 @@
     "files": {
       "wp-1-a-b-c.md": ""
     },
-    "pattern": "wp-{priority}-{name}.md",
+    "collection": {
+      "path": "wp-{priority}-{name}.md"
+    },
     "query": {
       "select": [
         "params.priority",
@@ -127,7 +137,9 @@
       "12.md": "",
       "ab.md": ""
     },
-    "pattern": "{id:\\d+}.md",
+    "collection": {
+      "path": "{id:\\d+}.md"
+    },
     "query": {
       "select": [
         "params.id"
@@ -146,7 +158,9 @@
       "note x1.md": "",
       "note (x1).md": ""
     },
-    "pattern": "note [{id}].md",
+    "collection": {
+      "path": "note [{id}].md"
+    },
     "query": {
       "select": [
         "params.id"
@@ -165,7 +179,9 @@
       "a/.hidden.md": "",
       ".git/y.md": ""
     },
-    "pattern": "{dir}/{slug}.md",
+    "collection": {
+      "path": "{dir}/{slug}.md"
+    },
     "query": {
       "select": [
         "params.dir",
@@ -184,7 +200,9 @@
     "files": {
       "2024/hello.md": ""
     },
-    "pattern": "{year}/{slug}.md",
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
     "query": {
       "select": [
         "file.path"
@@ -200,7 +218,9 @@
     "name": "fails when the base does not exist",
     "files": {},
     "missingBase": true,
-    "pattern": "{slug}.md",
+    "collection": {
+      "path": "{slug}.md"
+    },
     "query": {
       "select": [
         "params.slug"
@@ -214,7 +234,9 @@
       "2024/a.md": "",
       "2025/b.md": ""
     },
-    "pattern": "{year}/{slug}.md",
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
     "query": {
       "scan": {
         "year": "2024"
@@ -235,7 +257,9 @@
       "2024/a.md": "",
       "2025/b.md": ""
     },
-    "pattern": "{year}/{slug}.md",
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
     "query": {
       "scan": {
         "year": 2024
@@ -256,7 +280,9 @@
       "a*.md": "",
       "ab.md": ""
     },
-    "pattern": "{slug}.md",
+    "collection": {
+      "path": "{slug}.md"
+    },
     "query": {
       "scan": {
         "slug": "a*"
@@ -278,7 +304,9 @@
       "my kickoff.md": "",
       "retro.md": ""
     },
-    "pattern": "{slug}.md",
+    "collection": {
+      "path": "{slug}.md"
+    },
     "query": {
       "scan": {
         "slug": {
@@ -301,7 +329,9 @@
       "ÉCOLE.md": "",
       "ecole.md": ""
     },
-    "pattern": "{slug}.md",
+    "collection": {
+      "path": "{slug}.md"
+    },
     "query": {
       "scan": {
         "slug": {
@@ -325,7 +355,9 @@
       "a 1.md": "",
       "b.md": ""
     },
-    "pattern": "{slug}< {n}>.md",
+    "collection": {
+      "path": "{slug}< {n}>.md"
+    },
     "query": {
       "scan": {
         "n": {
@@ -341,6 +373,57 @@
       {
         "params.slug": "a",
         "params.n": "1"
+      }
+    ]
+  },
+  {
+    "name": "rejects an unclosed optional segment",
+    "files": {},
+    "collection": {
+      "path": "{date}< {time} - {slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects nested optional segments",
+    "files": {},
+    "collection": {
+      "path": "{a}<b<{c}>>.md"
+    },
+    "query": {
+      "select": [
+        "params.a"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "matches several params in one directory name",
+    "files": {
+      "tech/2024-01/my-post.md": ""
+    },
+    "collection": {
+      "path": "{category}/{year}-{month}/{slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.category",
+        "params.year",
+        "params.month",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.category": "tech",
+        "params.year": "2024",
+        "params.month": "01",
+        "params.slug": "my-post"
       }
     ]
   }

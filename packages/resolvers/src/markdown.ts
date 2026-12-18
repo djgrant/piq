@@ -155,7 +155,8 @@ export function slugify(text: string): string {
  * @returns HTML string
  */
 export function markdownToHtml(markdown: string): string {
-  let html = markdown
+  // The patterns below look for \n only
+  let html = markdown.replaceAll("\r\n", "\n")
 
   // Escape HTML entities first
   html = html
@@ -187,11 +188,11 @@ export function markdownToHtml(markdown: string): string {
   html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>")
   html = html.replace(/_([^_]+)_/g, "<em>$1</em>")
 
+  // Images come before links, whose syntax they contain
+  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1">')
+
   // Links
   html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>')
-
-  // Images
-  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1">')
 
   // Horizontal rules
   html = html.replace(/^---+$/gm, "<hr>")
@@ -206,8 +207,8 @@ export function markdownToHtml(markdown: string): string {
   // Wrap consecutive <li> in <ul> or <ol>
   html = html.replace(/((?:<li>.*<\/li>\n?)+)/g, "<ul>\n$1</ul>\n")
 
-  // Blockquotes
-  html = html.replace(/^>\s+(.+)$/gm, "<blockquote>$1</blockquote>")
+  // Blockquotes. The marker was escaped with the other HTML characters
+  html = html.replace(/^&gt;\s+(.+)$/gm, "<blockquote>$1</blockquote>")
 
   // Paragraphs (wrap remaining text blocks)
   // Split by double newlines and wrap non-block elements

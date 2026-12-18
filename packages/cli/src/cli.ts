@@ -116,7 +116,9 @@ function parseConstraint(input: string, flag: string, coerce: boolean): [string,
 
 /** Coerce CLI strings to JSON primitives where unambiguous */
 function coerceValue(raw: string): unknown {
-  if (/^(true|false|null|-?\d+(\.\d+)?)$/.test(raw)) return JSON.parse(raw)
+  if (/^(true|false|null)$/.test(raw)) return JSON.parse(raw)
+  // Number() accepts leading zeros, which JSON does not
+  if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw)
   return raw
 }
 

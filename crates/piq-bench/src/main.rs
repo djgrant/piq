@@ -2,12 +2,12 @@
 //!
 //! - `floor <dir> <threads> <runs>`: lists, opens and reads every file, which
 //!   is the least any engine without an index can do for a full scan
-//! - `query <plan> <runs>`: times a query inside this process
-//! - `run <plan>`: prints the rows once, like a native CLI would
+//! - `query <base> <path pattern> <query> <threads> <runs>`: times a query
+//!   inside this process. Zero threads means the default
 //!
-//! The first two print JSON with samples in milliseconds.
+//! Both print JSON with samples in milliseconds.
 
-use piq_core::{query_json, Query, Stats};
+use piq_core::{Collection, Plan, Stats};
 use std::fs::{read_dir, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -66,32 +66,35 @@ fn main() {
             });
             println!("{{\"samples\":{samples}}}");
         }
-        ["query", plan, runs] => {
-            let mut query = Query::parse(&serde_json::from_str(plan).unwrap()).unwrap();
-            if let Ok(threads) = std::env::var("PIQ_THREADS") {
-                query.threads = threads.parse().unwrap();
+        ["query", base, path, query, threads, runs] => {
+            let query = serde_json::from_str(query).unwrap();
+            let collection = Collection::new(*base, *path);
+            let mut plan = Plan::new(Path::new("/"), &collection, &query).unwrap();
+            match threads.parse().unwrap() {
+                0 => {}
+                threads => plan = plan.threads(threads),
             }
-            let mut rows = 0;
-            let mut stats = Stats::default();
+            let mut last = (0, Stats::default());
             let samples = samples(runs.parse().unwrap(), || {
-                let output = query.run().unwrap_or_else(|e| panic!("{}", e.message));
-                rows = output.rows;
-                stats = output.stats;
+                let (rows, stats) = plan.run_with_stats().unwrap();
+                last = (rows.len(), stats);
             });
+            let (rows, stats) = last;
+            let ms = |time: std::time::Duration| time.as_secs_f64() * 1e3;
             println!(
                 "{{\"samples\":{samples},\"rows\":{rows},\"listed\":{},\"opened\":{},\
                  \"listMs\":{:.3},\"matchMs\":{:.3},\"readMs\":{:.3},\"finishMs\":{:.3}}}",
                 stats.listed,
                 stats.opened,
-                stats.list_us / 1e3,
-                stats.match_us / 1e3,
-                stats.read_us / 1e3,
-                stats.finish_us / 1e3,
+                ms(stats.list_time),
+                ms(stats.match_time),
+                ms(stats.read_time),
+                ms(stats.finish_time),
             );
         }
-        ["run", plan] => println!("{}", query_json(plan)),
         _ => {
-            eprintln!("usage: piq-bench floor <dir> <threads> <runs> | query <plan> <runs> | run <plan>");
+            eprintln!("usage: piq-bench floor <dir> <threads> <runs>");
+            eprintln!("       piq-bench query <base> <path pattern> <query> <threads> <runs>");
             std::process::exit(2);
         }
     }
