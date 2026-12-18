@@ -61,27 +61,26 @@ jobs:
       # Build first: packages resolve each other through their emitted
       # dist/*.d.ts, so the typecheck pass needs the declarations to exist.
       - name: Build
-        run: pnpm run build
+        run: pnpm exec pok build
 
       - name: Typecheck
-        run: pnpm run typecheck
+        run: pnpm exec pok check
 
       - name: Run TypeScript tests
-        run: pnpm run test
+        run: pnpm exec pok test typescript
 
       # Later checks run even when one fails, to show every problem at once
       - name: Run Rust tests
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast
+        run: pnpm exec pok test rust
 
       - name: Run Swift tests
         if: runner.os == 'macOS'
-        run: swift test
-        working-directory: packages/piq-swift
+        run: pnpm exec pok test swift
 
       - name: Install and run the packages
         if: ${{ !cancelled() }}
-        run: node scripts/smoke-install.mjs
+        run: pnpm exec pok test install
 
       - name: Upload binaries
         uses: actions/upload-artifact@v7

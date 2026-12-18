@@ -19,6 +19,6 @@
     "piq.exe"
   ],
   "scripts": {
-    "prepack": "node ../../../../scripts/check-native.mjs"
+    "prepack": "cd ../../../.. && pnpm exec pok native check win32-x64"
   }
 }

@@ -28,7 +28,7 @@ use generator::ConfigFile;
 use std::path::{Path, PathBuf};
 
 /// The version of piq. Releases take it from the npm packages, which
-/// `scripts/build-native.mjs` passes in.
+/// `pok build` passes in.
 pub const VERSION: &str = match option_env!("PIQ_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),

@@ -3,7 +3,7 @@
 Build everything first:
 
 ```bash
-pnpm run build
+pok build
 cargo build --release
 ```
 

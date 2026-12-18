@@ -31,7 +31,7 @@ Inside `piq-core`, a query passes through these modules:
 To test:
 
 ```bash
-pnpm run build   # the tests load a TypeScript config
+pok build   # the tests load a TypeScript config
 cargo test
 ```
 

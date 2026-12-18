@@ -1,7 +1,7 @@
 //! Checks that a project means the same thing whichever language describes it.
 //!
 //! The projects in `spec/projects` each describe the same collection. Build
-//! the TypeScript packages first, with `pnpm run build`.
+//! the TypeScript packages first, with `pok build`.
 
 use piq_config::{Manifest, Project};
 use std::path::{Path, PathBuf};

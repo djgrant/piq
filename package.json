@@ -12,12 +12,6 @@
     "url": "https://github.com/djgrant/piq/issues"
   },
   "packageManager": "pnpm@11.17.0",
-  "scripts": {
-    "typecheck": "pnpm --filter @piqit/native --filter piqit --filter @piqit/resolvers --filter @piqit/cli --filter @piqit/integration-tests exec tsc --noEmit",
-    "build": "node scripts/build-native.mjs && pnpm --filter @piqit/native --filter piqit --filter @piqit/resolvers --filter @piqit/cli exec tsc && node ./scripts/smoke-node-esm-artifacts.mjs",
-    "build:native": "node scripts/build-native.mjs",
-    "test": "bun test"
-  },
   "workspaces": [
     "packages/*",
     "packages/native/platforms/*"
