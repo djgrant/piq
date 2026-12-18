@@ -28,9 +28,7 @@ pub fn command(config: &Path, cache_dir: Option<&Path>) -> Result<Command, Error
     // that is not needed here
     let mut command = Command::new(toolchain.program("swift"));
     command.args(["-frontend", "-interpret"]).arg(config);
-    if let Some(sdk) = &toolchain.sdk {
-        command.arg("-sdk").arg(sdk);
-    }
+    toolchain.add_sdk(&mut command);
     command
         .args(["-module-name", "main", "-lPiqConfig", "-I"])
         .arg(&library);
@@ -41,19 +39,32 @@ pub fn command(config: &Path, cache_dir: Option<&Path>) -> Result<Command, Error
 struct Toolchain {
     /// The compiler, with links resolved
     swiftc: PathBuf,
-    /// The macOS SDK
-    sdk: Option<PathBuf>,
+    /// The macOS SDK, which other systems do not have
+    sdk: Option<Sdk>,
+}
+
+#[derive(Debug)]
+struct Sdk {
+    path: String,
+    version: String,
 }
 
 impl Toolchain {
     fn find() -> Option<Self> {
         if cfg!(target_os = "macos") {
             // /usr/bin/swiftc is a stub that looks these up on every run
+            // The default SDK can belong to a different Xcode installation, so
+            // ask for the one that comes with this compiler
             let swiftc = xcrun(&["--find", "swiftc"]);
-            let sdk = xcrun(&["--show-sdk-path"]);
+            let path = xcrun(&["--sdk", "macosx", "--show-sdk-path"]);
+            let version = xcrun(&["--sdk", "macosx", "--show-sdk-version"]);
+            let sdk = Sdk {
+                path: path()?,
+                version: version()?,
+            };
             return Some(Self {
-                swiftc: swiftc()?,
-                sdk: Some(sdk()?),
+                swiftc: swiftc()?.into(),
+                sdk: Some(sdk),
             });
         }
         let file = format!("swiftc{}", std::env::consts::EXE_SUFFIX);
@@ -65,6 +76,18 @@ impl Toolchain {
     fn program(&self, name: &str) -> PathBuf {
         self.swiftc
             .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX))
+    }
+
+    /// Adds the SDK to a `-frontend` command. Without the version, Swift does
+    /// not find the modules that Xcode has already compiled, and spends about
+    /// 16 seconds compiling its standard library when its cache is empty.
+    fn add_sdk(&self, command: &mut Command) {
+        if let Some(Sdk { path, version }) = &self.sdk {
+            command.args(["-sdk", path, "-target-sdk-version", version]);
+            command
+                .arg("-target-sdk-name")
+                .arg(format!("macosx{version}"));
+        }
     }
 
     /// Returns the directory of the compiled library, and compiles it if this
@@ -87,18 +110,37 @@ impl Toolchain {
         let partial = dir.with_extension(format!("{}.tmp", std::process::id()));
         fs::create_dir_all(&partial)?;
         fs::write(partial.join("Piq.swift"), LIBRARY)?;
-        let mut command = Command::new(&self.swiftc);
-        command
-            .current_dir(&partial)
-            .args(["-O", "-wmo", "-parse-as-library", "-emit-module"]);
-        command.args(["-emit-library", "-module-name", "PiqConfig", "Piq.swift"]);
+        // Not optimised, as that takes longer than it could ever save
+        let mut compile = Command::new(self.program("swift"));
+        compile.args([
+            "-frontend",
+            "-c",
+            "-Onone",
+            "-parse-as-library",
+            "Piq.swift",
+        ]);
+        compile.args([
+            "-module-name",
+            "PiqConfig",
+            "-emit-module-path",
+            "PiqConfig.swiftmodule",
+        ]);
+        compile.args(["-o", "Piq.o"]);
+        self.add_sdk(&mut compile);
+        let mut link = Command::new(&self.swiftc);
+        link.args(["-emit-library", "Piq.o", "-module-name", "PiqConfig"]);
         if let Some(sdk) = &self.sdk {
-            command.arg("-sdk").arg(sdk);
+            link.args(["-sdk", &sdk.path]);
         }
-        let output = command.stdin(Stdio::null()).output()?;
-        if !output.status.success() {
-            let _ = fs::remove_dir_all(&partial);
-            return Err(String::from_utf8_lossy(&output.stderr).into());
+        for mut command in [compile, link] {
+            let output = command
+                .current_dir(&partial)
+                .stdin(Stdio::null())
+                .output()?;
+            if !output.status.success() {
+                let _ = fs::remove_dir_all(&partial);
+                return Err(String::from_utf8_lossy(&output.stderr).into());
+            }
         }
         if fs::rename(&partial, dir).is_err() {
             let _ = fs::remove_dir_all(&partial);
@@ -110,8 +152,8 @@ impl Toolchain {
     }
 }
 
-/// Starts xcrun, and returns a function that waits for the path it prints.
-fn xcrun(args: &[&str]) -> impl FnOnce() -> Option<PathBuf> {
+/// Starts xcrun, and returns a function that waits for what it prints.
+fn xcrun(args: &[&str]) -> impl FnOnce() -> Option<String> {
     let child = Command::new("/usr/bin/xcrun")
         .args(args)
         .stdout(Stdio::piped())
@@ -119,10 +161,7 @@ fn xcrun(args: &[&str]) -> impl FnOnce() -> Option<PathBuf> {
         .spawn();
     move || {
         let output = child.ok()?.wait_with_output().ok()?;
-        let path = String::from_utf8(output.stdout).ok()?;
-        output
-            .status
-            .success()
-            .then(|| PathBuf::from(path.trim_end()))
+        let text = String::from_utf8(output.stdout).ok()?;
+        output.status.success().then(|| text.trim_end().to_owned())
     }
 }

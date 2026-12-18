@@ -299,8 +299,24 @@ mod tests {
     #[test]
     fn compare_str_matches_utf16_order() {
         let strings = [
-            "", "a", "ab", "b", "é", "è", "日", "\u{d7ff}", "\u{e000}", "\u{ff21}", "\u{ffff}",
-            "\u{10000}", "🎉", "🎊", "\u{10ffff}", "a🎉", "a\u{e000}", "🎉a",
+            "",
+            "a",
+            "ab",
+            "b",
+            "é",
+            "è",
+            "日",
+            "\u{d7ff}",
+            "\u{e000}",
+            "\u{ff21}",
+            "\u{ffff}",
+            "\u{10000}",
+            "🎉",
+            "🎊",
+            "\u{10ffff}",
+            "a🎉",
+            "a\u{e000}",
+            "🎉a",
         ];
         for a in strings {
             for b in strings {
