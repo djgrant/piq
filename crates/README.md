@@ -33,6 +33,7 @@ To test:
 ```bash
 pok build   # the tests load a TypeScript config
 cargo test
+pok test random   # thousands of random queries, in a few minutes
 ```
 
 [`spec/`](../spec/README.md) defines the behaviour that every language shares.

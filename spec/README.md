@@ -40,10 +40,25 @@ Some rules apply to every case:
 - Missing and null values sort last in both directions.
 - A field that a document lacks is absent from the row. A field that is null is `null`.
 - A repeated frontmatter key keeps its first value.
-- Strings sort by UTF-16 code unit, as JavaScript compares them.
+- Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
+- A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
 - `$BASE` in an expected value stands for the collection's base.
 - `file.path` uses `/` on every platform, including Windows.
 - A query with a `limit` may stop before it reads a malformed file, so cases must not depend on whether that file causes an error.
+
+### Random cases
+
+Cases only cover what someone thought of, so tests also run random queries on random documents:
+
+| Test | Checks |
+| --- | --- |
+| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. A limit returns the first rows of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
+| `sdks/typescript/tests/random.test.ts` | `staticContent`, which matches in TypeScript, returns the same rows as the Rust engine |
+
+`pok test` runs a few hundred cases. `pok test random` runs thousands, and so does CI every night. **When a random test finds a bug in a query, add a case to `engine/`.** The Rust tests print failures in that format.
+
+A change to the rules above needs the same change in `reference.rs`. Keep that file simple enough to check by reading, and do not share code with the engine.
 
 ## Config manifests
 
