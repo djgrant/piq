@@ -45,9 +45,13 @@ impl Input {
     /// time.
     pub(crate) fn changed_since(&self, root: &Path, time: SystemTime) -> bool {
         match self {
-            Self::File { path } => {
-                modified(&root.join(path)).is_some_and(|(_, at)| at + CLOCK_LAG >= time)
-            }
+            // When a file is absent, only its directory shows that it was
+            // deleted
+            Self::File { path } => root
+                .join(path)
+                .ancestors()
+                .find_map(last_change)
+                .is_some_and(|at| at + CLOCK_LAG >= time),
             Self::Env { .. } => false,
         }
     }
@@ -56,6 +60,24 @@ impl Input {
 fn modified(path: &Path) -> Option<(u64, SystemTime)> {
     let metadata = std::fs::metadata(path).ok()?;
     Some((metadata.len(), metadata.modified().ok()?))
+}
+
+/// Returns when a path last changed. Moving an older file into place keeps its
+/// modified time, but on Unix it updates the time of the status change.
+fn last_change(path: &Path) -> Option<SystemTime> {
+    let metadata = std::fs::metadata(path).ok()?;
+    let modified = metadata.modified().ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let since = Duration::new(
+            metadata.ctime().try_into().unwrap_or(0),
+            metadata.ctime_nsec().try_into().unwrap_or(0),
+        );
+        Some(modified.max(SystemTime::UNIX_EPOCH + since))
+    }
+    #[cfg(not(unix))]
+    Some(modified)
 }
 
 pub(crate) fn hash(bytes: &[u8]) -> String {
