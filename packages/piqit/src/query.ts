@@ -57,12 +57,18 @@ function getPathValue(record: Record<string, unknown>, path: string): unknown {
 
 /**
  * Compare two values for sorting. Numbers and dates compare numerically,
- * everything else compares as strings. Undefined/null sort last.
+ * everything else compares as strings. Undefined/null sort last in both
+ * directions.
  */
-function compareValues(a: unknown, b: unknown): number {
+function compareValues(a: unknown, b: unknown, direction: SortDirection): number {
   if (a == null && b == null) return 0
   if (a == null) return 1
   if (b == null) return -1
+  const cmp = comparePresent(a, b)
+  return direction === "desc" ? -cmp : cmp
+}
+
+function comparePresent(a: unknown, b: unknown): number {
   if (typeof a === "number" && typeof b === "number") return a - b
   if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime()
   return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0
@@ -272,9 +278,10 @@ export class QueryBuilder<
         for (const { path, direction } of keys) {
           const cmp = compareValues(
             getPathValue(a as Record<string, unknown>, path),
-            getPathValue(b as Record<string, unknown>, path)
+            getPathValue(b as Record<string, unknown>, path),
+            direction
           )
-          if (cmp !== 0) return direction === "desc" ? -cmp : cmp
+          if (cmp !== 0) return cmp
         }
         return 0
       })

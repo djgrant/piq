@@ -1,0 +1,797 @@
+[
+  {
+    "name": "filters by exact value",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "status": "published"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "3"
+      }
+    ]
+  },
+  {
+    "name": "every filter must match",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "status": "published",
+        "n": 10
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      }
+    ]
+  },
+  {
+    "name": "exact filters do not convert types",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "n": "10"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a null filter matches only an explicit null",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "title": null
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "4"
+      }
+    ]
+  },
+  {
+    "name": "equals can ignore case",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "title": {
+          "equals": "ALPHA",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      }
+    ]
+  },
+  {
+    "name": "contains checks strings",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "title": {
+          "contains": "amm"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "3"
+      }
+    ]
+  },
+  {
+    "name": "contains checks array elements",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "tags": {
+          "contains": "red",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      }
+    ]
+  },
+  {
+    "name": "contains treats SQL wildcards as text",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "title": {
+          "contains": "%"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "contains does not match numbers",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "n": {
+          "contains": "1"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "sorts numbers by value, missing last",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "4"
+      },
+      {
+        "params.id": "3"
+      }
+    ]
+  },
+  {
+    "name": "keeps missing values last when descending",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "4"
+      },
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "3"
+      }
+    ]
+  },
+  {
+    "name": "sorts null last when descending",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.title",
+          "direction": "desc"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "3"
+      },
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "4"
+      }
+    ]
+  },
+  {
+    "name": "sorts by several keys",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.status",
+          "direction": "desc"
+        },
+        {
+          "path": "params.id",
+          "direction": "desc"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "3"
+      },
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "4"
+      }
+    ]
+  },
+  {
+    "name": "breaks ties by file path",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.status",
+          "direction": "desc"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "3"
+      },
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "4"
+      }
+    ]
+  },
+  {
+    "name": "limits after sorting",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.id",
+          "direction": "desc"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "4"
+      },
+      {
+        "params.id": "3"
+      }
+    ]
+  },
+  {
+    "name": "limits after filtering",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "status": "published"
+      },
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "3"
+      }
+    ]
+  },
+  {
+    "name": "a limit of zero returns no rows",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "limit": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a limit larger than the result returns every row",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "limit": 99,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1"
+      },
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "3"
+      },
+      {
+        "params.id": "4"
+      }
+    ]
+  },
+  {
+    "name": "finishes a tied path group before limiting on a frontmatter key",
+    "files": {
+      "2024-01-01 - a.md": "---\nn: 1\n---\n",
+      "2024-01-02 - b.md": "---\nn: 1\n---\n",
+      "2024-01-02 - c.md": "---\nn: 3\n---\n",
+      "2024-01-02 - d.md": "---\nn: 2\n---\n"
+    },
+    "pattern": "{date} - {id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.date",
+          "direction": "desc"
+        },
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "sorts missing optional params last when descending",
+    "files": {
+      "a.md": "",
+      "b 09.md": "",
+      "c 08.md": ""
+    },
+    "pattern": "{id}< {time}>.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.time",
+          "direction": "desc"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "sorts strings by UTF-16 code unit",
+    "files": {
+      "a.md": "",
+      "Z.md": "",
+      "é.md": "",
+      "ﬀ.md": "",
+      "🎉.md": ""
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "Z"
+      },
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "é"
+      },
+      {
+        "params.id": "🎉"
+      },
+      {
+        "params.id": "ﬀ"
+      }
+    ]
+  },
+  {
+    "name": "compares mixed numbers and strings as text",
+    "files": {
+      "a.md": "---\nv: x\n---\n",
+      "b.md": "---\nv: 10\n---\n",
+      "c.md": "---\nv: 5a\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.v"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "returns the raw body without leading blank lines",
+    "files": {
+      "1.md": "---\nn: 1\n---\n\n\n# One\n\ntext\n",
+      "2.md": "---\r\nn: 2\r\n---\r\n\r\nTwo"
+    },
+    "pattern": "{id}.md",
+    "body": {
+      "raw": true
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "select": [
+        "params.id",
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "1",
+        "body.raw": "# One\n\ntext\n"
+      },
+      {
+        "params.id": "2",
+        "body.raw": "Two"
+      }
+    ]
+  },
+  {
+    "name": "returns bodies for the filtered, limited rows",
+    "files": {
+      "1.md": "---\nn: 1\n---\n\n\n# One\n\ntext\n",
+      "2.md": "---\r\nn: 2\r\n---\r\n\r\nTwo"
+    },
+    "pattern": "{id}.md",
+    "body": {
+      "raw": true
+    },
+    "query": {
+      "filter": {
+        "n": 2
+      },
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "Two"
+      }
+    ]
+  },
+  {
+    "name": "a body alone does not require frontmatter",
+    "files": {
+      "1.md": "plain text"
+    },
+    "pattern": "{id}.md",
+    "body": {
+      "raw": true
+    },
+    "query": {
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "plain text"
+      }
+    ]
+  },
+  {
+    "name": "extracts headings",
+    "requires": [
+      "headings"
+    ],
+    "files": {
+      "1.md": "---\nn: 1\n---\n# Hello, World!\n\n## A  B\n"
+    },
+    "pattern": "{id}.md",
+    "body": {
+      "headings": true
+    },
+    "query": {
+      "select": [
+        "body.headings"
+      ]
+    },
+    "rows": [
+      {
+        "body.headings": [
+          {
+            "depth": 1,
+            "text": "Hello, World!",
+            "slug": "hello-world"
+          },
+          {
+            "depth": 2,
+            "text": "A  B",
+            "slug": "a-b"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "rejects an unknown operator",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "title": {
+          "contain": "x"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects equals combined with contains",
+    "files": {
+      "1.md": "---\ntitle: Alpha\nstatus: published\nn: 10\ntags: [Red, blue]\n---\n",
+      "2.md": "---\ntitle: beta\nstatus: draft\nn: 9\ntags: [green]\n---\n",
+      "3.md": "---\ntitle: Gamma\nstatus: published\n---\n",
+      "4.md": "---\ntitle: null\nstatus: archived\nn: 100\n---\n"
+    },
+    "pattern": "{id}.md",
+    "query": {
+      "filter": {
+        "title": {
+          "equals": "x",
+          "contains": "x"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  }
+]
