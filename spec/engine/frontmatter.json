@@ -945,5 +945,204 @@
         "frontmatter.tags": "x"
       }
     ]
+  },
+  {
+    "name": "replaces every kind of escape in quoted text",
+    "files": {
+      "a.md": "---\ncontrol: \"\\0\\a\\b\\t\\v\\f\\r\\n\\e\"\nspace: \"\\N\\_\\L\\P\\ \"\ncodes: \"\\x41\\u00e9\\U0001F389\\\"\\\\\\/\"\njoined: \"a\\\n\n  b\"\njoined2: \"a \\\n  b\"\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.control",
+        "frontmatter.space",
+        "frontmatter.codes",
+        "frontmatter.joined",
+        "frontmatter.joined2"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.control": "\u0000\u0007\b\t\u000b\f\r\n\u001b",
+        "frontmatter.space": "    ",
+        "frontmatter.codes": "Aé🎉\"\\/",
+        "frontmatter.joined": "a\nb",
+        "frontmatter.joined2": "a b"
+      }
+    ]
+  },
+  {
+    "name": "parses inline lists with maps, comments and number keys",
+    "files": {
+      "a.md": "---\npairs: [1: a, \"b\": c, d: ]\ncomments: [a, # one\n  b #two\n  , c#d]\nnested: [[1, 2], {a: [b]}, {c: , d}]\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.pairs",
+        "frontmatter.comments",
+        "frontmatter.nested"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.pairs": [
+          {
+            "1": "a"
+          },
+          {
+            "b": "c"
+          },
+          {
+            "d": null
+          }
+        ],
+        "frontmatter.comments": [
+          "a",
+          "b",
+          "c#d"
+        ],
+        "frontmatter.nested": [
+          [
+            1,
+            2
+          ],
+          {
+            "a": [
+              "b"
+            ]
+          },
+          {
+            "c": null,
+            "d": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a comment ends text that continues on the next line",
+    "files": {
+      "a.md": "---\nfirst: one # comment\nsecond: one\n  two # comment\nhash: one\n  two#three\n  four\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.first",
+        "frontmatter.second",
+        "frontmatter.hash"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.first": "one",
+        "frontmatter.second": "one two",
+        "frontmatter.hash": "one two#three four"
+      }
+    ]
+  },
+  {
+    "name": "parses nested block lists and maps",
+    "files": {
+      "a.md": "---\ndeep:\n  - a: 1\n    b:\n    - x\n    - y: 2\n      z: 3\n  -\n    - p\n    -   q: 1\n        r: 2\n  # comment\n\n  - last\nkeys:\n  a#b: 1\n  'c: d': 2\n  e:f: 3\n  g:\n  h: 4\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.deep",
+        "frontmatter.keys"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.deep": [
+          {
+            "a": 1,
+            "b": [
+              "x",
+              {
+                "y": 2,
+                "z": 3
+              }
+            ]
+          },
+          [
+            "p",
+            {
+              "q": 1,
+              "r": 2
+            }
+          ],
+          "last"
+        ],
+        "frontmatter.keys": {
+          "a#b": 1,
+          "c: d": 2,
+          "e:f": 3,
+          "g": null,
+          "h": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "block text keeps or removes its last line breaks",
+    "files": {
+      "a.md": "---\nkeep: |+\n  a\n\n\nstrip: >-\n  a\n  b\n\n  c\n\n\nindent: |2\n    a\n  b\nboth: |1-\n  a\nmore: >\n  a\n    b\n  c\n\ncomment: | # comment\n  a\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.keep",
+        "frontmatter.strip",
+        "frontmatter.indent",
+        "frontmatter.both",
+        "frontmatter.more",
+        "frontmatter.comment"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.keep": "a\n\n\n",
+        "frontmatter.strip": "a b\nc",
+        "frontmatter.indent": "  a\nb\n",
+        "frontmatter.both": " a",
+        "frontmatter.more": "a\n  b\nc\n",
+        "frontmatter.comment": "a\n"
+      }
+    ]
+  },
+  {
+    "name": "keeps block text with an invalid header as text",
+    "files": {
+      "a.md": "---\na: |++\n  x\nb: |12\n  x\nc: |x\n  x\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": "|++ x",
+        "frontmatter.b": "|12 x",
+        "frontmatter.c": "|x x"
+      }
+    ]
   }
 ]

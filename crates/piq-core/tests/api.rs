@@ -1,6 +1,6 @@
 //! The parts of the Rust interface that the shared cases do not reach.
 
-use piq_core::{Collection, Constraint, Direction, Plan, Query, Value};
+use piq_core::{parse_frontmatter, Collection, Constraint, Direction, Plan, Query, Value};
 use std::fs;
 
 #[test]
@@ -45,4 +45,26 @@ fn builds_and_runs_a_query() {
     fs::write(dir.path().join("f.md"), "---\nn: 1").unwrap();
     let error = run(&query).unwrap_err();
     assert!(error.to_string().contains("f.md"), "{error}");
+}
+
+#[test]
+fn deeply_nested_values_do_not_overflow_the_stack() {
+    let many = 20_000;
+    let maps: String = (1..2_000)
+        .map(|i| format!("{}a:\n", " ".repeat(i)))
+        .collect();
+    for value in [
+        "[".repeat(many),
+        "{a: ".repeat(many),
+        "[a: ".repeat(many),
+        format!("\n  {}", "- ".repeat(many)),
+        format!("\n  {}", "- a: ".repeat(many)),
+        format!("\n{maps}"),
+    ] {
+        let text = format!("---\nv: {value}\nw: 1\n---\n");
+        let Some(Value::Object(fields)) = parse_frontmatter(&text).unwrap() else {
+            panic!("frontmatter is an object");
+        };
+        assert!(fields.contains(&("w".into(), Value::Number(1.0))));
+    }
 }
