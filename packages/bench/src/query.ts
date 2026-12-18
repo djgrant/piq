@@ -10,8 +10,8 @@
 import { dlopen, CString, ptr } from "bun:ffi"
 import fastGlob from "fast-glob"
 import matter from "gray-matter"
-import { readFile } from "node:fs/promises"
-import { availableParallelism } from "node:os"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { availableParallelism, tmpdir } from "node:os"
 import path from "node:path"
 import { from, type StandardSchema } from "piqit"
 import { fileMarkdown } from "@piqit/resolvers"
@@ -23,9 +23,10 @@ const [count, bodyBytes, runs] = [10_000, 2_000, 15].map((fallback, i) =>
 )
 const root = path.resolve(import.meta.dir, "../../..")
 const nativeBin = path.join(root, "target/release/piq-bench")
+const nativeCli = path.join(root, "target/release/piq")
 const library = path.join(
   root,
-  `target/release/libpiq_core.${process.platform === "darwin" ? "dylib" : "so"}`
+  `target/release/libpiq.${process.platform === "darwin" ? "dylib" : "so"}`
 )
 const base = await mailCorpus(count, bodyBytes)
 
@@ -97,10 +98,15 @@ const { symbols } = dlopen(library, {
   piq_query: { args: ["ptr", "usize"], returns: "ptr" },
   piq_free: { args: ["ptr"], returns: "void" },
 })
-const plan = (query: Query) => JSON.stringify({ base, pattern: MAIL_PATTERN, query })
+const request = (query: Query) =>
+  JSON.stringify({ root: "/", collection: { base, path: MAIL_PATTERN, body: ["raw"] }, query })
+const timeNative = (query: Query, threads = 0): { samples: number[] } & Record<string, number> =>
+  JSON.parse(
+    spawn([nativeBin, "query", base, MAIL_PATTERN, JSON.stringify(query), String(threads), String(runs + 2)])
+  )
 
 function nativeFromJs(query: Query): unknown[] {
-  const bytes = new TextEncoder().encode(plan(query))
+  const bytes = new TextEncoder().encode(request(query))
   const result = symbols.piq_query(ptr(bytes), bytes.length)!
   const json = new CString(result).toString()
   symbols.piq_free(result)
@@ -174,7 +180,7 @@ for (const [name, query] of Object.entries(queries)) {
 
   const ts = await sample(() => typescript(query))
   const ffi = await sample(() => nativeFromJs(query))
-  const native = JSON.parse(spawn([nativeBin, "query", plan(query), String(runs + 2)]))
+  const native = timeNative(query)
   const tsMedian = summarise(ts).median
   const ffiMedian = summarise(ffi).median
   engineRows.push({
@@ -208,18 +214,23 @@ printTable("Reading the first 8 KB of every file, with no parsing", [
 
 const scaling = []
 for (const n of [1, 2, 4, 6, 8, 12]) {
-  const result = Bun.spawnSync([nativeBin, "query", plan(queries["latest, no match"]), String(runs + 2)], {
-    env: { ...process.env, PIQ_THREADS: String(n) },
-  })
-  scaling.push({ threads: n, ...format(JSON.parse(result.stdout.toString()).samples.slice(2)) })
+  scaling.push({ threads: n, ...format(timeNative(queries["latest, no match"], n).samples.slice(2)) })
 }
 printTable("Rust engine, full scan by thread count", scaling)
 
-const one = plan(queries["latest, only match is oldest"])
-const first = plan(queries["latest invoice (1 in 20)"])
+const project = await mkdtemp(path.join(tmpdir(), "piq-bench-project-"))
+await writeFile(
+  path.join(project, "piq.json"),
+  JSON.stringify({ collections: { mail: { base, path: MAIL_PATTERN } } })
+)
+const cli = (kind: string) => [
+  ...[nativeCli, "mail", "--config", path.join(project, "piq.json"), "--filter", `kind=${kind}`],
+  ...["--sort", "params.date:desc", "--sort", "params.time:desc", "--limit", "1"],
+  ...["--select", "file.path,frontmatter.subject"],
+]
 printTable("Whole commands, from spawn to exit", [
-  { command: "Rust, latest invoice", ...format(await sample(() => spawn([nativeBin, "run", first]))) },
-  { command: "Rust, only match is oldest", ...format(await sample(() => spawn([nativeBin, "run", one]))) },
+  { command: "piq, latest invoice", ...format(await sample(() => spawn(cli("invoice")))) },
+  { command: "piq, only match is oldest", ...format(await sample(() => spawn(cli("only-oldest")))) },
   {
     command: "rg -l, same match (no sort)",
     ...format(await sample(() => spawn(["rg", "-l", "^kind: only-oldest$", base]))),
@@ -233,3 +244,5 @@ printTable("Whole commands, from spawn to exit", [
 printTable("Handwritten script: fast-glob, gray-matter, 32 reads at once", [
   { query: "latest, only match is oldest", ...format(await sample(() => handwritten("only-oldest"))) },
 ])
+
+await rm(project, { recursive: true })
