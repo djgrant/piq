@@ -1,4 +1,4 @@
-import { defineConfig } from "@piqit/cli"
+import { defineConfig } from "piqit/config"
 import { fileMarkdown } from "@piqit/resolvers"
 import { note } from "./note"
 

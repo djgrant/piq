@@ -1,6 +1,7 @@
 packages:
-  - packages/*
-  - packages/native/platforms/*
+  - sdks/typescript/*
+  - sdks/typescript/native/platforms/*
+  - bench
   - docs
 allowBuilds:
   esbuild: true

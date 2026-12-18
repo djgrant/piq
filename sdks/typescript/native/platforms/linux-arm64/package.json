@@ -1,0 +1,26 @@
+{
+  "name": "@piqit/native-linux-arm64",
+  "version": "1.0.0-rc.0",
+  "description": "The piq engine for linux arm64.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/djgrant/piq.git",
+    "directory": "sdks/typescript/native/platforms/linux-arm64"
+  },
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "libc": [
+    "glibc"
+  ],
+  "files": [
+    "piq.node"
+  ],
+  "scripts": {
+    "prepack": "cd ../../../../.. && pnpm exec pok native check linux-arm64"
+  }
+}

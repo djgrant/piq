@@ -5,15 +5,20 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Returns a command that runs the generator in `@piqit/cli`, which the config
+/// Returns a command that runs the generator in `piqit`, which the config
 /// already imports `defineConfig` from.
 pub fn command(config: &Path) -> Result<Command, Error> {
     let script = config
         .ancestors()
         .skip(1)
-        .map(|dir| dir.join("node_modules/@piqit/cli/dist/generate.js"))
+        .map(|dir| dir.join("node_modules/piqit/dist/config/generate.js"))
         .find(|script| script.is_file())
-        .ok_or_else(|| Error::file(config, "cannot find @piqit/cli. Install it in this project"))?;
+        .ok_or_else(|| {
+            Error::file(
+                config,
+                "cannot find piqit 1.0 or later. Install it in this project",
+            )
+        })?;
     // Bun starts faster. Node.js can run TypeScript too, from version 22.18
     let runtime = ["bun", "node"]
         .into_iter()

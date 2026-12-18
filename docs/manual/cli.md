@@ -5,7 +5,7 @@ description: Query collections from the command line
 
 # CLI
 
-`@piqit/cli` ships a `piq` binary for querying collections from the command line. It exists so that agents and scripts can pull specific fields from a document collection on demand, instead of maintaining index files or improvising extraction scripts.
+`piq` is a command for querying collections from the command line. It exists so that agents and scripts can pull specific fields from a document collection on demand, instead of maintaining index files or improvising extraction scripts.
 
 The command is a native program. It needs Node.js or Bun only to load a TypeScript config, and it saves the result, so later commands do not start either.
 
@@ -13,14 +13,32 @@ Run `piq skill` to print the bundled agent skill. This command does not require 
 
 ## Setup
 
+On macOS or Linux:
+
 ```bash
-npm install @piqit/cli
+curl -fsSL https://raw.githubusercontent.com/djgrant/piq/main/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/djgrant/piq/main/install.ps1 | iex
+```
+
+The script checks the download and puts `piq` in `~/.local/bin`, or in `%LOCALAPPDATA%\piq\bin` on Windows. Set `PIQ_INSTALL_DIR` to choose another directory, or `PIQ_VERSION` to choose a version. The downloads are also on [GitHub Releases](https://github.com/djgrant/piq/releases).
+
+`piq` runs on macOS, on Linux with glibc 2.34 or later, and on 64-bit Windows.
+
+Then add the packages that a TypeScript config imports to your project:
+
+```bash
+npm install piqit @piqit/resolvers zod
 ```
 
 Declare collections in a `piq.config.ts` at the root of your project. The CLI finds the nearest config by walking up from the working directory, and resolves relative `base` paths against the config's directory.
 
 ```typescript
-import { defineConfig } from '@piqit/cli'
+import { defineConfig } from 'piqit/config'
 import { fileMarkdown } from '@piqit/resolvers'
 import { z } from 'zod'
 
@@ -45,7 +63,7 @@ export default defineConfig({
 `piq` cannot see other things that the config depends on, such as environment variables. Declare them as `inputs`:
 
 ```typescript
-import { defineConfig, env } from '@piqit/cli'
+import { defineConfig, env } from 'piqit/config'
 
 export default defineConfig({
   inputs: { mailDir: env('MAIL_DIR') },

@@ -78,17 +78,26 @@ jobs:
         if: runner.os == 'macOS'
         run: pnpm exec pok test swift
 
-      - name: Install and run the packages
+      - name: Pack the command
+        if: ${{ !cancelled() }}
+        run: pnpm exec pok cli package
+
+      - name: Install and run the packages and the command
         if: ${{ !cancelled() }}
         run: pnpm exec pok test install
 
-      - name: Upload binaries
+      - name: Upload the npm binary
         uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.platform }}
-          path: |
-            packages/native/platforms/${{ matrix.platform }}/piq.node
-            packages/native/platforms/${{ matrix.platform }}/piq${{ runner.os == 'Windows' && '.exe' || '' }}
+          path: sdks/typescript/native/platforms/${{ matrix.platform }}/piq.node
+          if-no-files-found: error
+
+      - name: Upload the command
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-${{ matrix.platform }}
+          path: dist/cli/piq-${{ matrix.platform }}.tar.gz
           if-no-files-found: error
 
   lint:

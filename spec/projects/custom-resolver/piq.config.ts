@@ -1,4 +1,4 @@
-import { defineConfig } from "@piqit/cli"
+import { defineConfig } from "piqit/config"
 import { staticContent } from "@piqit/resolvers"
 
 // The engine cannot query this, so the native command passes the whole query

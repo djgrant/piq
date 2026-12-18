@@ -1,4 +1,4 @@
-//! Benchmark entry points, driven by `packages/bench`.
+//! Benchmark entry points, driven by `bench`.
 //!
 //! - `floor <dir> <threads> <runs>`: lists, opens and reads every file, which
 //!   is the least any engine without an index can do for a full scan

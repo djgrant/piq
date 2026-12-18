@@ -15,7 +15,7 @@ piq.config.swift ─ Swift ───────┘    (cache)                �
 | `piq-cli` | Parses arguments and formats rows | Where collections come from |
 | `piq-node` | Exposes `piq-core` to JavaScript | Config files |
 | `piq-ffi` | Exposes `piq-core` through C, with JSON in and out | Config files |
-| `piq-bench` | Times the engine for `packages/bench` | |
+| `piq-bench` | Times the engine for `bench` | |
 
 Inside `piq-core`, a query passes through these modules:
 
@@ -26,7 +26,7 @@ Inside `piq-core`, a query passes through these modules:
 5. `engine` sorts and limits, and decides when it can stop listing and reading.
 6. `rows` names the values and writes JSON.
 
-`packages/native` publishes `piq-node` and `piq-cli` to npm, with a package for each platform.
+`sdks/typescript/native` publishes `piq-node` to npm, with a package for each platform. `piq-cli` is published as a download on GitHub Releases.
 
 To test:
 

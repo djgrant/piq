@@ -6,12 +6,12 @@ export const command = defineCommand({
   run: async (r) => {
     await r.group("Clean workspace", { layout: "sequence" }, async (g) => {
       await g.activity("Remove package build outputs", async () => {
-        for (const name of ["piqit", "native", "resolvers", "cli"]) {
-          await rm(`packages/${name}/dist`, { recursive: true, force: true });
+        for (const name of ["piqit", "native", "resolvers"]) {
+          await rm(`sdks/typescript/${name}/dist`, { recursive: true, force: true });
         }
       });
 
-      await g.activity("Remove site output", async () => {
+      await g.activity("Remove packed commands", async () => {
         await rm("dist", { recursive: true, force: true });
       });
     });

@@ -72,15 +72,15 @@ piq posts --sort params.date:desc --limit 5 --select params.slug,frontmatter.tit
 
 ## Configure the CLI
 
-Install the CLI and define collections in `piq.config.ts` at the project root.
+Install the `piq` command with the script in the [CLI manual](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md), then define collections in `piq.config.ts` at the project root.
 
 ```bash
-npm install @piqit/cli @piqit/resolvers zod
+npm install piqit @piqit/resolvers zod
 ```
 
 ```ts
 // piq.config.ts
-import { defineConfig } from '@piqit/cli'
+import { defineConfig } from 'piqit/config'
 import { fileMarkdown } from '@piqit/resolvers'
 import { z } from 'zod'
 
@@ -198,7 +198,7 @@ const post = await piq
 Use `fileMarkdown` for Markdown files in servers, scripts and builds. It exposes:
 
 - `params.*` from `{placeholder}` values in the path, available during scan
-- `frontmatter.*` validated by any Standard Schema-compatible schema
+- `frontmatter.*` typed by any Standard Schema-compatible schema. Documents are not validated when they are read
 - optional `body.raw`, `body.html`, and `body.headings`
 - `file.path` for the source path
 

@@ -1,6 +1,6 @@
 [package]
 name = "piq-bench"
-description = "Benchmark entry points, driven by packages/bench."
+description = "Benchmark entry points, driven by bench."
 version = "0.0.0"
 edition = "2021"
 license = "MIT"

@@ -20,6 +20,8 @@ A document-based, cost-aware query interface for TypeScript.
 npm install piqit @piqit/resolvers
 ```
 
+To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup).
+
 ## Documentation
 
 The docs are organized into two sections that match the docs site structure.
@@ -38,7 +40,6 @@ The docs are organized into two sections that match the docs site structure.
 
 - [`piqit`](docs/packages/piqit.md)
 - [`@piqit/resolvers`](docs/packages/resolvers.md)
-- [`@piqit/cli`](docs/packages/cli.md)
 
 ## Packages
 
@@ -46,9 +47,8 @@ This repo ships two published packages:
 
 | Package | Purpose | Entry points |
 | --- | --- | --- |
-| `piqit` | Core fluent query builder, select typing, and flattening utilities | `piqit` |
+| `piqit` | Core fluent query builder, select typing, and flattening utilities | `piqit`, `piqit/config` |
 | `@piqit/resolvers` | Resolver implementations and content parsing helpers | `@piqit/resolvers`, `@piqit/resolvers/edge`, `@piqit/resolvers/static` |
-| `@piqit/cli` | `piq` command-line interface for querying collections declared in `piq.config.ts` | `@piqit/cli`, `piq` bin |
 
 The `docs` directory holds the documentation source and the site that publishes it. Run `pok docs dev` to preview it.
 
