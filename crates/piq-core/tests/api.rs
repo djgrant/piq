@@ -1,0 +1,48 @@
+//! The parts of the Rust interface that the shared cases do not reach.
+
+use piq_core::{Collection, Constraint, Direction, Plan, Query, Value};
+use std::fs;
+
+#[test]
+fn builds_and_runs_a_query() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, n) in [("a", 1), ("b", 2), ("c", 3), ("d", 4)] {
+        let text = format!("---\nn: {n}\nkind: note\n---\n");
+        fs::write(dir.path().join(format!("{name}.md")), text).unwrap();
+    }
+    let not_a_note = "---\nn: 9\nkind: other\n---\n";
+    fs::write(dir.path().join("e.md"), not_a_note).unwrap();
+
+    let text = |text: &str| Constraint::equals(Value::String(text.into()));
+    let query = Query::select(["params.id", "frontmatter.n"])
+        .filter("kind", text("note"))
+        .sort("frontmatter.n", Direction::Desc)
+        .limit(2);
+    let run = |query: &Query| {
+        let collection = Collection::new(".", "{id}.md");
+        Plan::new(dir.path(), &collection, query).unwrap().run()
+    };
+    let rows = run(&query).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows.to_json_documents(),
+        r#"[{"params":{"id":"d"},"frontmatter":{"n":4}},{"params":{"id":"c"},"frontmatter":{"n":3}}]"#
+    );
+
+    let rows = run(&query.clone().scan("id", text("a"))).unwrap();
+    assert_eq!(rows.len(), 1);
+
+    // A wildcard replaces the fields beside it, in either order
+    let expected = r#"[{"frontmatter":{"n":1,"kind":"note"},"params":{"id":"a"}}]"#;
+    for select in [
+        ["frontmatter.n", "params.id", "frontmatter.*"],
+        ["frontmatter.*", "params.id", "frontmatter.n"],
+    ] {
+        let rows = run(&Query::select(select).scan("id", text("a"))).unwrap();
+        assert_eq!(rows.to_json_documents(), expected);
+    }
+
+    fs::write(dir.path().join("f.md"), "---\nn: 1").unwrap();
+    let error = run(&query).unwrap_err();
+    assert!(error.to_string().contains("f.md"), "{error}");
+}

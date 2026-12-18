@@ -1926,5 +1926,27 @@
         "params.slug": "b"
       }
     ]
+  },
+  {
+    "name": "a list never equals another",
+    "files": {
+      "a.md": "---\ntags: [x]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "tags": {
+          "equals": [
+            "x"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
   }
 ]

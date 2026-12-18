@@ -183,3 +183,42 @@ pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
     }
     store(pending, visitor);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{find_fence, Fence};
+
+    #[test]
+    fn a_block_is_found_wherever_the_reads_split_it() {
+        let cases = [
+            ("---\na: 1\n---\nbody", Some("a: 1")),
+            ("---\r\na: 1\r\n---\r\nbody", Some("a: 1")),
+            ("\u{feff}--- \t\na: 1\n---\n", Some("a: 1")),
+            ("\u{feff}---  \r\na: 1\r\n---", Some("a: 1")),
+            ("---\n---\nbody", Some("")),
+            ("--- \r\n---\r\n", Some("")),
+            ("---\n\n---\n", Some("")),
+            ("---\na: 1\n--\n", None),
+        ];
+        for (text, expected) in cases {
+            let whole = find_fence(text.as_bytes(), 0);
+            let block = match whole {
+                Fence::Closed { start, end, body } => {
+                    assert!(text[..body].ends_with("\n---"), "{text:?}");
+                    Some(&text[start..end])
+                }
+                _ => None,
+            };
+            assert_eq!(block, expected, "{text:?}");
+            for split in 7..text.len() {
+                let first = find_fence(&text.as_bytes()[..split], 0);
+                if first == Fence::Open {
+                    let second = find_fence(text.as_bytes(), split);
+                    assert_eq!(second, whole, "{text:?} read in two parts at {split}");
+                } else {
+                    assert_eq!(first, whole, "{text:?} cut at {split}");
+                }
+            }
+        }
+    }
+}

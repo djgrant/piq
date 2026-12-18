@@ -215,5 +215,27 @@
         "params.id": "2"
       }
     ]
+  },
+  {
+    "name": "a byte order mark is not part of the body",
+    "files": {
+      "a.md": "﻿# Title\n"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "# Title\n"
+      }
+    ]
   }
 ]
