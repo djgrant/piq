@@ -13,6 +13,9 @@
  *     "query": { "select": ["params.slug", "frontmatter.title"], "limit": 10 }
  *   }
  *
+ * Add "keys": "name" to name the values in a row by the last part of their
+ * path, such as "slug". It is an error to select two paths with the same name.
+ *
  * The response is NUL-terminated UTF-8 JSON, with rows keyed by select path:
  *
  *   { "rows": [{ "params.slug": "hello", "frontmatter.title": "Hello" }] }

@@ -45,6 +45,7 @@ The docs are organized into two sections that match the docs site structure.
 ### Packages
 
 - [`piqit`](docs/packages/piqit.md)
+- [Swift](docs/packages/swift.md)
 
 ### Contributing
 

@@ -12,14 +12,57 @@ struct Request {
     root: PathBuf,
     collection: Collection,
     query: Query,
+    #[serde(default)]
+    keys: RowKeys,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum RowKeys {
+    #[default]
+    Path,
+    Name,
+}
+
+fn run(request: &Request) -> Result<String, Error> {
+    let Request {
+        root,
+        collection,
+        query,
+        keys,
+    } = request;
+    let keys = match keys {
+        RowKeys::Path => Keys::Path,
+        RowKeys::Name => {
+            check_names(&query.select)?;
+            Keys::Name
+        }
+    };
+    Ok(Plan::new(root, collection, query)?.run()?.to_json(keys))
+}
+
+/// Rejects paths that would replace each other's value in a row.
+fn check_names(select: &[String]) -> Result<(), Error> {
+    let name = |path: &str| path.rsplit('.').next().map(str::to_owned);
+    for (i, path) in select.iter().enumerate() {
+        let same = |other: &&String| name(other) == name(path) && *other != path;
+        if let Some(other) = select[..i].iter().find(same) {
+            if !path.ends_with(".*") {
+                return Err(Error::new(format!(
+                    "'{other}' and '{path}' have the same name in a row. Name rows by path instead"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn respond(request: &[u8]) -> String {
     let result = serde_json::from_slice::<Request>(request)
         .map_err(|e| Error::new(e.to_string()))
-        .and_then(|r| Plan::new(&r.root, &r.collection, &r.query)?.run());
+        .and_then(|request| run(&request));
     match result {
-        Ok(rows) => format!("{{\"rows\":{}}}", rows.to_json(Keys::Path)),
+        Ok(rows) => format!("{{\"rows\":{rows}}}"),
         Err(error) => {
             let mut fields = vec![("message".to_owned(), Value::String(error.message))];
             fields.extend(
@@ -81,6 +124,23 @@ mod tests {
             call(&request),
             r#"{"rows":[{"params.slug":"third-note","frontmatter.priority":3}]}"#
         );
+    }
+
+    #[test]
+    fn names_rows_by_the_last_part_of_the_path() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/projects").replace('\\', "/");
+        let query = |select: &str| {
+            call(&format!(
+                r#"{{"root":"{root}","collection":{{"base":"content","path":"{{year}}/{{slug}}.md"}},
+                    "query":{{"scan":{{"year":"2025"}},"select":{select}}},"keys":"name"}}"#
+            ))
+        };
+        assert_eq!(
+            query(r#"["params.slug","frontmatter.priority"]"#),
+            r#"{"rows":[{"slug":"third-note","priority":3}]}"#
+        );
+        assert!(query(r#"["params.slug","frontmatter.slug"]"#).contains("have the same name"));
+        assert!(query(r#"["params.*","frontmatter.*"]"#).starts_with(r#"{"rows":"#));
     }
 
     #[test]

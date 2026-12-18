@@ -4,7 +4,7 @@ piq's engine and command are written in Rust. Other languages describe collectio
 
 | Path | Defines | Run by |
 | --- | --- | --- |
-| `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript API |
+| `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript and Swift APIs |
 | `cli/cases.json` | What the `piq` command prints | The native command |
 | `projects/` | One project, described in each supported language | The native command |
 

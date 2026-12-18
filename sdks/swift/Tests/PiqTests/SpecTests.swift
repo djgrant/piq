@@ -1,0 +1,129 @@
+import Foundation
+import Piq
+import XCTest
+
+/// Runs the shared cases in `spec/engine` through the Swift API.
+final class SpecTests: XCTestCase {
+    func testEngineSpec() throws {
+        let repository = URL(fileURLWithPath: #filePath)
+            .appendingPathComponent("../../../../..").standardizedFileURL
+        let directory = repository.appendingPathComponent("spec/engine")
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("piq-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+
+        var count = 0
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).sorted()
+        for file in files where file.hasSuffix(".json") {
+            let data = try Data(contentsOf: directory.appendingPathComponent(file))
+            for spec in try JSONDecoder().decode([Case].self, from: data) {
+                // Swift collections always expose every part of the body
+                if spec.collection.body != nil, spec.query.select.contains("body.*") { continue }
+                let base = temporary.appendingPathComponent(String(count))
+                try spec.write(to: base)
+                spec.check(base: base.path, file: file)
+                count += 1
+            }
+        }
+        XCTAssertGreaterThan(count, 100)
+    }
+}
+
+private struct Case: Decodable {
+    struct Collection: Decodable {
+        let path: String
+        let body: [String]?
+    }
+    struct Failure: Decodable { let file: String? }
+
+    struct SortKey: Decodable {
+        let path: String
+        let direction: String?
+    }
+
+    struct Query: Decodable {
+        let scan: [String: DocumentValue]?
+        let filter: [String: DocumentValue]?
+        let sort: [SortKey]?
+        let limit: Double?
+        let select: [String]
+    }
+
+    let name: String
+    let files: [String: String]
+    let filesBase64: [String: String]?
+    let missingBase: Bool?
+    let collection: Collection
+    let query: Query
+    let keys: String?
+    let rows: [[String: DocumentValue]]?
+    let error: Failure?
+
+    func write(to base: URL) throws {
+        if missingBase == true { return }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let contents = files.mapValues { Data($0.utf8) }
+            .merging((filesBase64 ?? [:]).mapValues { Data(base64Encoded: $0)! }) { $1 }
+        for (name, data) in contents {
+            let file = base.appendingPathComponent(name)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // Foundation would decompose accented letters in the name
+            let handle = try XCTUnwrap(fopen("\(base.path)/\(name)", "wb"))
+            data.withUnsafeBytes { _ = fwrite($0.baseAddress, 1, $0.count, handle) }
+            fclose(handle)
+        }
+    }
+
+    func check(base: String, file: String) {
+        var query = DocumentCollection(base: base, path: collection.path).query()
+            .select(self.query.select)
+        for (name, value) in self.query.scan ?? [:] {
+            guard let constraint = constraint(value) else { return }
+            query = query.scan(name, constraint)
+        }
+        for (name, value) in self.query.filter ?? [:] {
+            guard let constraint = constraint(value) else { return }
+            query = query.filter(name, constraint)
+        }
+        for key in self.query.sort ?? [] {
+            query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
+        }
+        if let limit = self.query.limit { query = query.limit(Int(exactly: limit) ?? .max) }
+
+        let keys: DocumentQuery.Keys = self.keys == "name" ? .name : .path
+        let result = Result { try query.rows(as: [String: DocumentValue].self, keys: keys) }
+        let label = "\(file): \(name)"
+        switch (result, error) {
+        case (.success(let actual), nil):
+            let expected = (rows ?? []).map { row in
+                row.mapValues { value -> DocumentValue in
+                    guard case .string(let text) = value else { return value }
+                    return .string(text.replacingOccurrences(of: "$BASE", with: base))
+                }
+            }
+            XCTAssertEqual(actual, expected, label)
+        case (.failure(let failure), let expected?):
+            let error = failure as? PiqError
+            XCTAssertNotNil(error, "\(label): \(failure)")
+            if let file = expected.file {
+                XCTAssertTrue(error?.file?.hasSuffix(file) ?? false, "\(label): \(failure)")
+            }
+        case (.success, _?): XCTFail("\(label): expected an error")
+        case (.failure(let failure), nil): XCTFail("\(label): \(failure)")
+        }
+    }
+
+    /// Returns nil for an invalid constraint, which Swift code cannot write.
+    private func constraint(_ value: DocumentValue) -> Constraint? {
+        guard case .object(var operation) = value else { return .equals(value) }
+        let ignoreCase = operation.removeValue(forKey: "ignoreCase") ?? false
+        guard case .bool(let ignoringCase) = ignoreCase, operation.count == 1 else { return nil }
+        switch operation.first! {
+        case ("contains", .string(let text)): return .contains(text, ignoringCase: ignoringCase)
+        case ("equals", .string(let text)): return .equals(text, ignoringCase: ignoringCase)
+        case ("equals", let value): return .equals(value)
+        default: return nil
+        }
+    }
+}
