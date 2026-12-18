@@ -98,8 +98,12 @@ impl PathPattern {
         if let Some(regex) = &self.regex {
             let found = regex.captures(path)?;
             return Some(
-                (1..=self.params.len())
-                    .map(|i| found.get(i).map(|m| (m.start() as u32, m.end() as u32)))
+                (0..self.params.len())
+                    .map(|i| {
+                        found
+                            .name(&group_name(i))
+                            .map(|m| (m.start() as u32, m.end() as u32))
+                    })
                     .collect(),
             );
         }
@@ -250,6 +254,12 @@ fn parse_placeholder(text: &str) -> Option<(&str, Option<&str>, usize)> {
     valid.then_some((name, constraint, close + 1))
 }
 
+/// Names a param's group. Groups inside a param's own regex would shift
+/// numbers, and param names can repeat.
+fn group_name(param: usize) -> String {
+    format!("__param{param}")
+}
+
 fn to_regex(chunks: &[Chunk]) -> String {
     let mut out = String::from("^");
     for chunk in chunks {
@@ -259,8 +269,8 @@ fn to_regex(chunks: &[Chunk]) -> String {
         for part in &chunk.parts {
             match part {
                 Part::Literal(s) => out.push_str(&regex::escape(s)),
-                Part::Param { constraint, .. } => {
-                    out.push('(');
+                Part::Param { index, constraint } => {
+                    out.push_str(&format!("(?<{}>", group_name(*index)));
                     out.push_str(constraint.as_deref().unwrap_or("[^/]+?"));
                     out.push(')');
                 }
@@ -326,12 +336,14 @@ impl Segment {
     /// Tests a directory entry. This can accept names the full pattern
     /// rejects, so matching paths still need [`PathPattern::captures`].
     pub fn may_match(&self, name: &str) -> bool {
+        let first = self.0.first();
+        // Hidden entries only match when the pattern itself starts with the
+        // dot. A scan for a hidden name must not add rows
+        if name.starts_with('.') && !matches!(first, Some(Token::Literal(_))) {
+            return false;
+        }
         if let Some(known) = self.known() {
             return name == known;
-        }
-        let first = self.0.first();
-        if name.starts_with('.') && matches!(first, Some(Token::Any)) {
-            return false;
         }
         if let Some(Token::Literal(s) | Token::Exact(s)) = first {
             if !name.starts_with(s.as_str()) {

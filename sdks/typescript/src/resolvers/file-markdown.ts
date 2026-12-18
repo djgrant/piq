@@ -9,6 +9,7 @@ import * as engine from "../engine.js"
 import type { CollectionDescription, Infer, Resolver, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
+import { rejectUndefined } from "./filter.js"
 
 // =============================================================================
 // Types
@@ -222,9 +223,8 @@ export function fileMarkdown<
 
     async resolve(spec) {
       const filter = (spec.filter ?? {}) as Record<string, unknown>
-      // JSON drops undefined values, which would silently remove the filter
-      const missing = Object.keys(filter).find((key) => filter[key] === undefined)
-      if (missing !== undefined) throw new Error(`The filter for '${missing}' is undefined`)
+      // JSON drops undefined values
+      rejectUndefined(filter)
 
       const rows = await engine.query(root, collection, {
         scan: spec.scan as Record<string, unknown> | undefined,

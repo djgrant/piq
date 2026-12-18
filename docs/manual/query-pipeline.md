@@ -121,7 +121,7 @@ An object with an unknown key, such as `{ contain: 'x' }`, or with both `equals`
 - Chain `sort()` calls for multi-key sorts; earlier keys take precedence.
 - A sort key does not need to appear in the select. The resolver materialises it for ordering, then the row is flattened from the select paths alone.
 - Wildcard paths such as `frontmatter.*` are not valid sort keys.
-- Numbers and dates compare numerically; everything else compares as strings. Missing and null values sort last in both directions.
+- Numbers come first and compare numerically. Everything else compares as strings. Missing and null values sort last in both directions.
 - With `fileMarkdown`, rows that tie on every sort key come back in file path order.
 
 ### Stopping early

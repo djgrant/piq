@@ -196,6 +196,75 @@
     ]
   },
   {
+    "name": "a scan does not find hidden files or hidden directories",
+    "files": {
+      ".git/.x.md": "",
+      ".git/x.md": "",
+      "a/.x.md": ""
+    },
+    "collection": {
+      "path": "{dir}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "dir": ".git"
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "finds hidden names that the pattern spells out",
+    "files": {
+      ".notes/.draft-x.md": "",
+      ".notes/y.md": ""
+    },
+    "collection": {
+      "path": ".notes/.draft-{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "slug": "x"
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "x"
+      }
+    ]
+  },
+  {
+    "name": "a param's regex can contain groups",
+    "files": {
+      "a/one.md": "",
+      "b-b/two.md": ""
+    },
+    "collection": {
+      "path": "{kind:(a|b)(-b)?}/{slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.kind",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.kind": "a",
+        "params.slug": "one"
+      },
+      {
+        "params.kind": "b-b",
+        "params.slug": "two"
+      }
+    ]
+  },
+  {
     "name": "returns the file path including the base",
     "files": {
       "2024/hello.md": ""

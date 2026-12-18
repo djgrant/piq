@@ -259,6 +259,10 @@ pub fn compare_str(a: &str, b: &str) -> Ordering {
 }
 
 /// Orders two sort keys. Missing and null values come last in both directions.
+///
+/// Numbers come before all other values, which compare as text. Comparing a
+/// number with a string as text would allow cycles, such as 9 < 10 < "5a" < 9,
+/// and Rust's sort panics on those.
 pub fn compare(a: Option<&Value>, b: Option<&Value>, direction: Direction) -> Ordering {
     let present = |v: &&Value| **v != Value::Null;
     compare_present(
@@ -267,6 +271,8 @@ pub fn compare(a: Option<&Value>, b: Option<&Value>, direction: Direction) -> Or
         direction,
         |a, b| match (a, b) {
             (Value::Number(a), Value::Number(b)) => a.partial_cmp(b).unwrap_or(Ordering::Equal),
+            (Value::Number(_), _) => Ordering::Less,
+            (_, Value::Number(_)) => Ordering::Greater,
             (Value::String(a), Value::String(b)) => compare_str(a, b),
             (a, b) => compare_str(&a.to_js_string(), &b.to_js_string()),
         },
