@@ -27,15 +27,16 @@ The API is intentionally layered as `scan()`, `filter()`, `select()`, and `exec(
 - Result rows are flat and typed, with compile-time collision detection for conflicting keys.
 - Resolvers own the I/O strategy. `piq` types and executes the query spec, but it does not plan joins or hide waterfall costs.
 
-## Packages
+## Package
 
-| Package | Role |
+| Import | Role |
 | --- | --- |
-| `piqit` | Core query builder and type system |
-| `@piqit/resolvers` | Resolver implementations (`fileMarkdown`, `staticContent`) |
+| `piqit` | Query builder, type system and `staticContent` |
+| `piqit/resolvers` | `fileMarkdown` and the Markdown parsers |
+| `piqit/config` | Helpers for `piq.config.ts` |
 
 ## Runtime
 
 - `piqit` is runtime-agnostic.
-- `fileMarkdown` in `@piqit/resolvers` runs a native engine, written in Rust. It works in Node.js and Bun on macOS, Linux (glibc) and 64-bit Windows.
+- `fileMarkdown` in `piqit/resolvers` runs a native engine, written in Rust. It works in Node.js and Bun on macOS, Linux (glibc) and 64-bit Windows.
 - `staticContent` works in edge runtimes and browserless worker environments.

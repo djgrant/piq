@@ -2,7 +2,7 @@
 //!
 //! Queries and results cross as JSON text. Building JavaScript objects from
 //! Rust takes a call into the runtime for each value, so `JSON.parse` is
-//! faster. `sdks/typescript/native` gives these functions their TypeScript types.
+//! faster. `sdks/typescript/src/engine.ts` gives these functions their TypeScript types.
 
 use napi::bindgen_prelude::AsyncTask;
 use napi::{Env, Error, Result, Task};

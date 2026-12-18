@@ -10,7 +10,6 @@
     "query": "bun src/query.ts"
   },
   "devDependencies": {
-    "@piqit/resolvers": "workspace:*",
     "@types/bun": "latest",
     "fast-glob": "^3.3.3",
     "gray-matter": "^4.0.3",

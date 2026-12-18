@@ -94,8 +94,7 @@ await Bun.write('src/generated/posts.ts', `export const posts = ${JSON.stringify
 
 ```typescript
 // worker.ts
-import { piq } from 'piqit'
-import { staticContent } from '@piqit/resolvers/edge'
+import { piq, staticContent } from 'piqit'
 import { posts } from './generated/posts'
 
 const postsResolver = staticContent([...posts])

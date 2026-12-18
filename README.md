@@ -17,7 +17,7 @@ A document-based, cost-aware query interface for TypeScript.
 ## Installation
 
 ```bash
-npm install piqit @piqit/resolvers
+npm install piqit
 ```
 
 To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup).
@@ -39,16 +39,16 @@ The docs are organized into two sections that match the docs site structure.
 ### Packages
 
 - [`piqit`](docs/packages/piqit.md)
-- [`@piqit/resolvers`](docs/packages/resolvers.md)
 
-## Packages
+## Package
 
-This repo ships two published packages:
+Everything for TypeScript is in the `piqit` package:
 
-| Package | Purpose | Entry points |
+| Import | Contains | Runs in |
 | --- | --- | --- |
-| `piqit` | Core fluent query builder, select typing, and flattening utilities | `piqit`, `piqit/config` |
-| `@piqit/resolvers` | Resolver implementations and content parsing helpers | `@piqit/resolvers`, `@piqit/resolvers/edge`, `@piqit/resolvers/static` |
+| `piqit` | The query builder, its types, and `staticContent` | Any JavaScript runtime |
+| `piqit/resolvers` | `fileMarkdown` and the Markdown parsers | Node.js and Bun |
+| `piqit/config` | `defineConfig` and other helpers for `piq.config.ts` | Node.js and Bun |
 
 The `docs` directory holds the documentation source and the site that publishes it. Run `pok docs dev` to preview it.
 
@@ -56,7 +56,7 @@ The `docs` directory holds the documentation source and the site that publishes 
 
 ```typescript
 import { piq } from 'piqit'
-import { fileMarkdown } from '@piqit/resolvers'
+import { fileMarkdown } from 'piqit/resolvers'
 import { z } from 'zod'
 
 // Create a resolver for markdown posts
@@ -275,7 +275,7 @@ This prevents runtime surprises where one field overwrites another.
 The primary resolver for markdown content with YAML frontmatter.
 
 ```typescript
-import { fileMarkdown } from '@piqit/resolvers'
+import { fileMarkdown } from 'piqit/resolvers'
 import { z } from 'zod'
 
 const posts = fileMarkdown({
@@ -351,15 +351,15 @@ For environments without filesystem access (Cloudflare Workers, etc.), use the `
 
 ### Entry Points
 
-- `@piqit/resolvers` — Full package (includes `fileMarkdown` and `staticContent`)
-- `@piqit/resolvers/edge` — Edge-only (only `staticContent`, no Node.js dependencies)
+- `piqit` — `staticContent` and the query builder, with no Node.js dependencies
+- `piqit/resolvers` — `fileMarkdown`, for the build step
 
 ### Build Step
 
 Compile content at build time:
 
 ```typescript
-import { fileMarkdown } from '@piqit/resolvers'
+import { fileMarkdown } from 'piqit/resolvers'
 import { piq } from 'piqit'
 
 const posts = fileMarkdown({ base: 'content/posts', path: '{year}/{slug}.md', ... })
@@ -379,8 +379,7 @@ await Bun.write(
 
 ```typescript
 import { posts } from './generated/content'
-import { staticContent } from '@piqit/resolvers/edge'
-import { piq } from 'piqit'
+import { piq, staticContent } from 'piqit'
 
 const postsResolver = staticContent(posts)
 

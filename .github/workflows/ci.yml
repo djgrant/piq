@@ -90,7 +90,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: native-${{ matrix.platform }}
-          path: sdks/typescript/native/platforms/${{ matrix.platform }}/piq.node
+          path: sdks/typescript/platforms/${{ matrix.platform }}/piq.node
           if-no-files-found: error
 
       - name: Upload the command

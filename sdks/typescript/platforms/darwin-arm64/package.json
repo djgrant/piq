@@ -1,0 +1,23 @@
+{
+  "name": "@piqit/native-darwin-arm64",
+  "version": "1.0.0-rc.0",
+  "description": "The piq engine for darwin arm64.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/djgrant/piq.git",
+    "directory": "sdks/typescript/platforms/darwin-arm64"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "piq.node"
+  ],
+  "scripts": {
+    "prepack": "cd ../../../.. && pnpm exec pok native check darwin-arm64"
+  }
+}

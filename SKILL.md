@@ -75,13 +75,13 @@ piq posts --sort params.date:desc --limit 5 --select params.slug,frontmatter.tit
 Install the `piq` command with the script in the [CLI manual](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md), then define collections in `piq.config.ts` at the project root.
 
 ```bash
-npm install piqit @piqit/resolvers zod
+npm install piqit zod
 ```
 
 ```ts
 // piq.config.ts
 import { defineConfig } from 'piqit/config'
-import { fileMarkdown } from '@piqit/resolvers'
+import { fileMarkdown } from 'piqit/resolvers'
 import { z } from 'zod'
 
 export default defineConfig({
@@ -105,12 +105,12 @@ The CLI finds the nearest config by walking up from the current directory. Relat
 Install the core query builder and resolver package:
 
 ```bash
-npm install piqit @piqit/resolvers zod
+npm install piqit zod
 ```
 
 ```ts
 import { piq } from 'piqit'
-import { fileMarkdown } from '@piqit/resolvers'
+import { fileMarkdown } from 'piqit/resolvers'
 import { z } from 'zod'
 
 const posts = fileMarkdown({
@@ -216,14 +216,14 @@ Path patterns support named placeholders (`{slug}`), regex constraints (`{year:\
 Use `staticContent` for precompiled records in edge runtimes, Cloudflare Workers, or other environments without filesystem access:
 
 ```ts
-import { staticContent } from '@piqit/resolvers/edge'
+import { staticContent } from 'piqit'
 
 const posts = staticContent(precompiledPosts)
 ```
 
 Compile complete content at build time with `fileMarkdown`, then import it and query through `staticContent` at runtime.
 
-**Full docs:** [Resolvers](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/resolvers.md) · [Resolver package](https://raw.githubusercontent.com/djgrant/piq/main/docs/packages/resolvers.md)
+**Full docs:** [Resolvers](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/resolvers.md) · [Package reference](https://raw.githubusercontent.com/djgrant/piq/main/docs/packages/piqit.md)
 
 ## Model access patterns deliberately
 

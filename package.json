@@ -13,13 +13,12 @@
   },
   "packageManager": "pnpm@11.17.0",
   "workspaces": [
-    "sdks/typescript/*",
-    "sdks/typescript/native/platforms/*",
+    "sdks/typescript",
+    "sdks/typescript/platforms/*",
     "bench"
   ],
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
-    "@piqit/resolvers": "workspace:*",
     "@pokit/core": "^1.0.2",
     "@pokit/terminal": "^1.0.2",
     "@types/bun": "latest",

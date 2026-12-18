@@ -1,11 +1,11 @@
 ---
 title: piqit
-description: Core query builder package
+description: The TypeScript package
 ---
 
 # `piqit`
 
-`piqit` exports the query builder, result-shaping utilities, and the type machinery behind select-path inference.
+`piqit` exports the query builder, result-shaping utilities, `staticContent`, and the types behind select-path inference. [`piqit/resolvers`](#piqitresolvers) and [`piqit/config`](#piqitconfig) need Node.js or Bun.
 
 ## Install
 
@@ -55,6 +55,49 @@ const rows = await piq
 - `sort(path, direction?)` orders rows and `limit(n)` caps them; both run after resolution, before flattening.
 - `single()` wraps a query for first-row access (`exec`, `execOrThrow`).
 - `stream()` currently emits from an already-resolved result array.
+
+## `staticContent`
+
+```typescript
+import { piq, staticContent } from 'piqit'
+
+const postsResolver = staticContent(precompiledPosts)
+```
+
+- Queries data in memory, so it works in edge runtimes such as Cloudflare Workers.
+- `staticResolver` is an alias.
+
+## `piqit/resolvers`
+
+```typescript
+import { fileMarkdown, parseFrontmatter, parseMarkdownBody, DocumentError } from 'piqit/resolvers'
+```
+
+### `fileMarkdown`
+
+```typescript
+const posts = fileMarkdown({
+  base: 'content/posts',
+  path: '{year}/{slug}.md',
+  frontmatter: z.object({
+    title: z.string(),
+    status: z.enum(['draft', 'published']),
+  }),
+  body: { html: true, headings: true },
+})
+```
+
+- Runs in Node.js and Bun, on macOS, Linux (glibc) and 64-bit Windows.
+- Scan values come from path placeholders.
+- Filter checks frontmatter equality.
+
+### Parsers
+
+For resolvers that get Markdown from somewhere other than files:
+
+- `parseFrontmatter(text)` returns the fields, or `null` when there is no frontmatter.
+- `parseMarkdownBody(text, { raw, html, headings })` returns the requested parts.
+- `DocumentError` is thrown when a document is malformed. `filePath` names the file, if there is one.
 
 ## `piqit/config`
 
