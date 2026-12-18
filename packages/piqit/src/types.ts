@@ -100,6 +100,15 @@ export type Constraints<T> = {
 // QuerySpec
 // =============================================================================
 
+/** Sort direction */
+export type SortDirection = "asc" | "desc"
+
+export interface SortKey {
+  /** Concrete dot-path, such as `params.date` */
+  path: string
+  direction: SortDirection
+}
+
 /**
  * Specification for a query against a resolver.
  *
@@ -127,6 +136,22 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
    * e.g., ["frontmatter.title", "params.slug", "body.content"]
    */
   select: TSelect[]
+
+  /**
+   * The order the caller wants. The query builder always sorts the returned
+   * rows, so a resolver can ignore this.
+   */
+  sort?: SortKey[]
+
+  /**
+   * The number of rows the caller wants, after sorting. The query builder
+   * always applies it, so a resolver can ignore it.
+   *
+   * A resolver may leave out rows only when it has applied the whole filter
+   * and can tell that the missing rows come after the first `limit` rows in
+   * `sort` order, as defined by `createRowComparator`.
+   */
+  limit?: number
 }
 
 // =============================================================================

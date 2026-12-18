@@ -183,7 +183,7 @@ for (const [name, query] of Object.entries(queries)) {
     "TypeScript ms": tsMedian.toFixed(2),
     "Rust ms": summarise(native.samples.slice(2)).median.toFixed(2),
     "Rust from JS ms": ffiMedian.toFixed(2),
-    "JS speedup": `${(tsMedian / ffiMedian).toFixed(0)}x`,
+    "JS speedup": `${(tsMedian / ffiMedian).toFixed(1)}x`,
   })
   stageRows.push({
     query: name,

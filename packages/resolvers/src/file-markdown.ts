@@ -5,7 +5,8 @@
  * Optimized for reading only what's needed based on the query.
  */
 
-import type { Resolver, StandardSchema, Infer } from "piqit"
+import { createRowComparator, type Resolver, type StandardSchema, type Infer } from "piqit"
+import { mapConcurrent } from "./concurrent.js"
 import { compilePattern, createParamsSchema, type PathParams } from "./path-pattern.js"
 import {
   FrontmatterParseError,
@@ -230,6 +231,9 @@ function getFrontmatterKeys(selectPaths: string[], filter?: Record<string, unkno
   return { wantAll, keys: [...keys] }
 }
 
+/** Files read at once by one query. More than this gave no speedup on macOS. */
+const READ_CONCURRENCY = 32
+
 // =============================================================================
 // Resolver Factory
 // =============================================================================
@@ -315,15 +319,13 @@ export function fileMarkdown<
     },
 
     async resolve(spec) {
-      const results: Array<
-        Partial<
-          FileMarkdownResult<
-            PathParams<TPath>,
-            Infer<TFrontmatter>,
-            CleanBodyShape<ComputedBodyShape<TBody>>
-          >
+      type Row = Partial<
+        FileMarkdownResult<
+          PathParams<TPath>,
+          Infer<TFrontmatter>,
+          CleanBodyShape<ComputedBodyShape<TBody>>
         >
-      > = []
+      >
 
       // 1. Generate glob variants from scan constraints (optional path
       //    segments produce multiple globs). Exact, case-sensitive values
@@ -363,16 +365,18 @@ export function fileMarkdown<
         (spec.filter as Record<string, unknown> | undefined) ?? undefined
       )
 
-      // 4. Process each file
+      // 4. Match paths against the pattern. Globs can over-match (variants,
+      //    and wildcards left for operator constraints), so every scan
+      //    constraint is checked against the params
+      const candidates: Array<{ relativePath: string; params: Record<string, string>; file: { path: string } }> = []
       for (const relativePath of files) {
-        // Extract params from path
         const params = pattern.match(relativePath)
-        if (!params) continue
+        if (!params || !matchesScan(params)) continue
+        candidates.push({ relativePath, params, file: { path: path.join(options.base, relativePath) } })
+      }
 
-        // Globs can over-match (variants, and wildcards left for operator
-        // constraints), so check every scan constraint against the params
-        if (!matchesScan(params)) continue
-
+      /** Returns undefined when the filter rejects the file. */
+      const readRow = async ({ relativePath, params, file }: (typeof candidates)[number]): Promise<Row | undefined> => {
         const fullPath = path.join(basePath, relativePath)
 
         // Read file content only if needed
@@ -402,7 +406,7 @@ export function fileMarkdown<
 
           // Check filter constraints
           if (hasFilter && !matchesFilter(frontmatter)) {
-            continue
+            return undefined
           }
         }
 
@@ -417,20 +421,14 @@ export function fileMarkdown<
         }
 
         // Build result with only requested fields
-        const result: Partial<
-          FileMarkdownResult<
-            PathParams<TPath>,
-            Infer<TFrontmatter>,
-            CleanBodyShape<ComputedBodyShape<TBody>>
-          >
-        > = {}
+        const result: Row = {}
 
         if (wantParams) {
           result.params = params as PathParams<TPath>
         }
 
         if (wantFile) {
-          result.file = { path: path.join(options.base, relativePath) }
+          result.file = file
         }
 
         if (wantFrontmatter) {
@@ -441,7 +439,39 @@ export function fileMarkdown<
           result.body = body as CleanBodyShape<ComputedBodyShape<TBody>>
         }
 
-        results.push(result)
+        return result
+      }
+
+      // 5. Read files. With a limit, and when the leading sort keys come from
+      //    the path, files are read in that order and reading stops once no
+      //    later file can be in the result
+      const sort = spec.sort ?? []
+      const firstLoadedKey = sort.findIndex(({ path }) => !/^(params|file)\./.test(path))
+      const pathKeys = firstLoadedKey === -1 ? sort : sort.slice(0, firstLoadedKey)
+      const canStopEarly = spec.limit !== undefined && (pathKeys.length > 0 || sort.length === 0)
+      const comparePaths = createRowComparator(pathKeys)
+      if (canStopEarly) candidates.sort(comparePaths)
+
+      const results: Row[] = []
+      const matched: typeof candidates = []
+      let size = canStopEarly ? Math.max(spec.limit!, READ_CONCURRENCY) : candidates.length
+      for (let start = 0; start < candidates.length; start += size, size *= 4) {
+        if (canStopEarly && results.length >= spec.limit!) {
+          // Later sort keys can still reorder files that tie on the path keys,
+          // so the whole tied group must be read
+          const groupDone =
+            pathKeys.length === sort.length ||
+            spec.limit === 0 ||
+            comparePaths(matched[spec.limit! - 1], candidates[start]) !== 0
+          if (groupDone) break
+        }
+        const chunk = candidates.slice(start, start + size)
+        const rows = await mapConcurrent(chunk, READ_CONCURRENCY, readRow)
+        rows.forEach((row, i) => {
+          if (!row) return
+          results.push(row)
+          matched.push(chunk[i])
+        })
       }
 
       return results
