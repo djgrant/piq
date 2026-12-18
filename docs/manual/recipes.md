@@ -83,11 +83,10 @@ Generally explicit fields are recommend but you can use wildcards when you want 
 
 ```typescript
 // build-content.ts (Bun)
-const allPosts = await piq
-  .from(postsResolver)
-  .scan({})
-  .select('params.*', 'frontmatter.*', 'body.*')
-  .exec()
+// Unlike exec(), resolve() keeps the namespaces that staticContent needs
+const allPosts = await postsResolver.resolve({
+  select: ['params.*', 'frontmatter.*', 'body.*'],
+})
 
 await Bun.write('src/generated/posts.ts', `export const posts = ${JSON.stringify(allPosts)} as const`)
 ```

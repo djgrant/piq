@@ -2,7 +2,7 @@
 
 [![Experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/djgrant/piq)
 
-A document-based, cost-aware query interface for TypeScript.
+A document-based, cost-aware query interface, with a Rust core and a TypeScript SDK.
 
 ## What is piq?
 
@@ -14,13 +14,19 @@ A document-based, cost-aware query interface for TypeScript.
 
 **Query interface:** Read-only. No storage engine, no writes, no indexes. Queries run against a source of truth that something else manages.
 
+**One engine:** A Rust core lists, reads, filters and sorts your files. You can use it from TypeScript with the `piqit` SDK, or from a terminal with the `piq` command.
+
 ## Installation
+
+For TypeScript, install the SDK. It includes the engine, so you don't need Rust:
 
 ```bash
 npm install piqit
 ```
 
-To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup).
+To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup). It's a native program, and it reads collections from a `piq.config.ts`, `piq.config.swift` or `piq.json`.
+
+Both run on macOS, Linux (glibc) and 64-bit Windows.
 
 ## Documentation
 
@@ -40,9 +46,14 @@ The docs are organized into two sections that match the docs site structure.
 
 - [`piqit`](docs/packages/piqit.md)
 
-## Package
+### Contributing
 
-Everything for TypeScript is in the `piqit` package:
+- [The Rust crates](crates/README.md)
+- [The spec that every language shares](spec/README.md)
+
+## TypeScript SDK
+
+The rest of this page covers the TypeScript SDK. Everything is in the `piqit` package:
 
 | Import | Contains | Runs in |
 | --- | --- | --- |
@@ -360,14 +371,13 @@ Compile content at build time:
 
 ```typescript
 import { fileMarkdown } from 'piqit/resolvers'
-import { piq } from 'piqit'
 
 const posts = fileMarkdown({ base: 'content/posts', path: '{year}/{slug}.md', ... })
 
-const allPosts = await piq.from(posts)
-  .scan({})
-  .select('params.*', 'frontmatter.*', 'body.*')
-  .exec()
+// Unlike exec(), resolve() keeps the namespaces that staticContent needs
+const allPosts = await posts.resolve({
+  select: ['params.*', 'frontmatter.*', 'body.*'],
+})
 
 await Bun.write(
   'src/generated/content.ts',
