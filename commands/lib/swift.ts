@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import type { Runner } from "@pokit/core"
 import { root, version } from "./native"
@@ -11,6 +11,12 @@ const functions = ["piq_query", "piq_free"]
 
 /** Matches the oldest macOS in Package.swift. */
 const MACOS = "11.0"
+
+/**
+ * The function that Rust uses to unwind. The linker in Xcode 26 cannot find it
+ * unless it is public, but every Rust library has one with this name.
+ */
+const PERSONALITY = "rust_eh_personality"
 
 /**
  * Compiles the engine for this machine as a static library. Only the functions
@@ -33,11 +39,11 @@ export async function buildLibrary(r: Runner): Promise<string> {
       env: { MACOSX_DEPLOYMENT_TARGET: MACOS },
     })
     const arch = process.arch === "x64" ? "x86_64" : "arm64"
-    const exports = functions.flatMap((name) => ["-exported_symbol", `_${name}`])
+    const exports = [...functions, PERSONALITY].flatMap((name) => ["-exported_symbol", `_${name}`])
     const target = ["-arch", arch, "-platform_version", "macos", MACOS, MACOS]
     await r.exec(["xcrun", "ld", "-r", "-w", ...target, ...exports, "-force_load", compiled, "-o", object])
-    // Only debug symbols, because the linker in Xcode 26 needs the private ones
-    await r.exec(["xcrun", "strip", "-S", object])
+    renameSymbol(object, `_${PERSONALITY}`, "_piq__eh_personality")
+    await r.exec(["xcrun", "strip", "-x", object])
     await r.exec(["xcrun", "libtool", "-static", "-o", library, object])
   } else {
     await r.exec(compile)
@@ -52,6 +58,18 @@ export async function buildLibrary(r: Runner): Promise<string> {
     await r.exec(["ar", "rcs", library, object])
   }
   return library
+}
+
+/** Renames a symbol in an object file. Xcode has no tool for this. */
+function renameSymbol(file: string, from: string, to: string) {
+  const object = readFileSync(file)
+  const name = Buffer.from(`\0${from}\0`)
+  const at = object.indexOf(name)
+  if (from.length !== to.length || at < 0 || object.indexOf(name, at + 1) >= 0) {
+    throw new Error(`Cannot rename ${from} in ${file}`)
+  }
+  object.write(to, at + 1)
+  writeFileSync(file, object)
 }
 
 /**
