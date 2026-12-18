@@ -1,7 +1,9 @@
 //! Reads the parts of a document that a query needs.
 
 use super::candidate::Candidate;
-use crate::document::frontmatter::{self, find_fence, AllKeys, Fence, Visitor};
+use crate::document::frontmatter::{
+    self, find_fence, AllKeys, Fence, Visitor, MALFORMED, NOT_CLOSED,
+};
 use crate::document::markdown::{body_part, body_text};
 use crate::plan::{Field, Plan};
 use crate::{BodyPart, Constraint, Error, Value};
@@ -32,12 +34,21 @@ struct PlanKeys<'a> {
 
 impl Visitor for PlanKeys<'_> {
     fn slot(&mut self, key: &str) -> Option<usize> {
-        let slot = self.keys.iter().position(|(k, _)| k == key).filter(|i| !self.seen[*i])?;
+        let slot = self
+            .keys
+            .iter()
+            .position(|(k, _)| k == key)
+            .filter(|i| !self.seen[*i])?;
         self.seen[slot] = true;
         Some(slot)
     }
 
     fn store(&mut self, slot: usize, value: Option<Value>) {
+        if value.is_none() {
+            // As if the key was not there, so a later one can still count
+            self.seen[slot] = false;
+            return;
+        }
         self.remaining -= 1;
         self.rejected |= !accepts(&self.keys[slot].1, value.as_ref());
         self.values[slot] = value;
@@ -49,7 +60,9 @@ impl Visitor for PlanKeys<'_> {
 }
 
 fn accepts(constraint: &Option<Constraint>, value: Option<&Value>) -> bool {
-    constraint.as_ref().is_none_or(|c| value.is_some_and(|v| c.matches(v)))
+    constraint
+        .as_ref()
+        .is_none_or(|c| value.is_some_and(|v| c.matches(v)))
 }
 
 pub fn body_value(part: BodyPart, contents: &Contents) -> Value {
@@ -75,7 +88,8 @@ impl Plan {
             }
         }
         if self.selects_body() && !self.defers_bodies() {
-            file.read_to_end(buffer).map_err(|e| self.error(candidate, e))?;
+            file.read_to_end(buffer)
+                .map_err(|e| self.error(candidate, e))?;
             contents.body = body_text(buffer);
         }
         Ok(Some(contents))
@@ -96,10 +110,7 @@ impl Plan {
     /// Returns the values of the plan's keys, and all fields if the query
     /// selects them. Returns `None` when the filter rejects the document.
     #[allow(clippy::type_complexity)]
-    fn parse_frontmatter(
-        &self,
-        yaml: &str,
-    ) -> Option<(Vec<Option<Value>>, Vec<(String, Value)>)> {
+    fn parse_frontmatter(&self, yaml: &str) -> Option<(Vec<Option<Value>>, Vec<(String, Value)>)> {
         let mut all = AllKeys::default();
         let values = if self.select.contains(&Field::AllFrontmatter) {
             frontmatter::parse(yaml, &mut all);
@@ -119,7 +130,11 @@ impl Plan {
             }
             keys.values
         };
-        let accepted = self.keys.iter().zip(&values).all(|((_, c), v)| accepts(c, v.as_ref()));
+        let accepted = self
+            .keys
+            .iter()
+            .zip(&values)
+            .all(|((_, c), v)| accepts(c, v.as_ref()));
         accepted.then_some((values, all.0))
     }
 
@@ -140,13 +155,9 @@ impl Plan {
             match find_fence(buffer, searched) {
                 Fence::Closed { start, end, .. } => return Ok((start, end)),
                 Fence::Open if read > 0 => {}
-                Fence::Open if !buffer.is_empty() => {
-                    return fail("opening frontmatter fence is not closed")
-                }
+                Fence::Open if !buffer.is_empty() => return fail(NOT_CLOSED),
                 Fence::Open | Fence::Missing => return fail("missing YAML frontmatter block"),
-                Fence::Malformed => {
-                    return fail("opening frontmatter fence must be followed by a newline")
-                }
+                Fence::Malformed => return fail(MALFORMED),
             }
         }
     }

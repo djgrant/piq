@@ -48,32 +48,38 @@ impl Plan {
     /// Prepares a query. A relative `base` starts at `root`.
     pub fn new(root: &Path, collection: &Collection, query: &Query) -> Result<Self, Error> {
         let pattern = PathPattern::parse(&collection.path)?;
-        let mut keys: Vec<(String, Option<Constraint>)> =
-            query.filter.iter().map(|(k, c)| (k.clone(), Some(c.clone()))).collect();
+        let mut keys: Vec<(String, Option<Constraint>)> = query
+            .filter
+            .iter()
+            .map(|(k, c)| (k.clone(), Some(c.clone())))
+            .collect();
 
         let mut scan = vec![];
         let mut matches_nothing = false;
         for (name, constraint) in &query.scan {
-            let Some(constraint) = constraint.for_param() else { continue };
+            let Some(constraint) = constraint.for_param() else {
+                continue;
+            };
             match pattern.params.iter().position(|p| p == name) {
                 Some(index) => scan.push((index, constraint)),
                 None => matches_nothing = true,
             }
         }
 
-        let select = query.select.iter().map(|path| resolve(path, &pattern, &mut keys)).collect();
-        let columns = query
+        let select = query
             .select
             .iter()
-            .map(|path| Column { path: path.clone(), spread: path.ends_with(".*") })
+            .map(|path| resolve(path, &pattern, &mut keys))
             .collect();
+        let columns = query.select.iter().map(|path| Column::new(path)).collect();
         let sort = query
             .sort
             .iter()
             .map(|key| match resolve(&key.path, &pattern, &mut keys) {
-                _ if key.path.ends_with(".*") => {
-                    Err(Error::new(format!("Cannot sort by a wildcard: {}", key.path)))
-                }
+                _ if key.path.ends_with(".*") => Err(Error::new(format!(
+                    "Cannot sort by a wildcard: {}",
+                    key.path
+                ))),
                 field => Ok((field, key.direction)),
             })
             .collect::<Result<_, _>>()?;

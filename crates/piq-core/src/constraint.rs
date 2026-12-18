@@ -1,5 +1,6 @@
 use crate::value::{js_number_to_string, Value};
-use serde::{de, Deserialize, Deserializer};
+use serde::ser::SerializeMap;
+use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
 
 /// A test for one param or field.
@@ -15,7 +16,10 @@ pub enum Constraint {
 
 impl Constraint {
     pub fn equals(value: Value) -> Self {
-        Self::Equals { value, ignore_case: false }
+        Self::Equals {
+            value,
+            ignore_case: false,
+        }
     }
 
     /// Adapts a constraint to path params, which are always strings. Returns
@@ -28,30 +32,49 @@ impl Constraint {
             Value::Null => return None,
             Value::Bool(b) => b.to_string(),
             Value::Number(n) => js_number_to_string(*n),
-            other => return Some(Self::Equals { value: other.clone(), ignore_case: *ignore_case }),
+            other => {
+                return Some(Self::Equals {
+                    value: other.clone(),
+                    ignore_case: *ignore_case,
+                })
+            }
         };
-        Some(Self::Equals { value: Value::String(text), ignore_case: *ignore_case })
+        Some(Self::Equals {
+            value: Value::String(text),
+            ignore_case: *ignore_case,
+        })
     }
 
     /// Returns the only string that can match, if there is just one.
     pub(crate) fn exact_str(&self) -> Option<&str> {
         match self {
-            Self::Equals { value: Value::String(s), ignore_case: false } => Some(s),
+            Self::Equals {
+                value: Value::String(s),
+                ignore_case: false,
+            } => Some(s),
             _ => None,
         }
     }
 
     pub(crate) fn matches_str(&self, actual: &str) -> bool {
         match self {
-            Self::Equals { value: Value::String(s), ignore_case: false } => actual == s,
-            Self::Equals { value: Value::String(s), ignore_case: true } => {
-                actual.to_lowercase() == s.to_lowercase()
-            }
+            Self::Equals {
+                value: Value::String(s),
+                ignore_case: false,
+            } => actual == s,
+            Self::Equals {
+                value: Value::String(s),
+                ignore_case: true,
+            } => actual.to_lowercase() == s.to_lowercase(),
             Self::Equals { .. } => false,
-            Self::Contains { text, ignore_case: false } => actual.contains(text.as_str()),
-            Self::Contains { text, ignore_case: true } => {
-                actual.to_lowercase().contains(&text.to_lowercase())
-            }
+            Self::Contains {
+                text,
+                ignore_case: false,
+            } => actual.contains(text.as_str()),
+            Self::Contains {
+                text,
+                ignore_case: true,
+            } => actual.to_lowercase().contains(&text.to_lowercase()),
         }
     }
 
@@ -66,6 +89,26 @@ impl Constraint {
             (Self::Equals { value, .. }, actual) => value == actual,
             _ => false,
         }
+    }
+}
+
+impl Serialize for Constraint {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut operator = serializer.serialize_map(None)?;
+        let ignore_case = match self {
+            Self::Equals { value, ignore_case } => {
+                operator.serialize_entry("equals", value)?;
+                ignore_case
+            }
+            Self::Contains { text, ignore_case } => {
+                operator.serialize_entry("contains", text)?;
+                ignore_case
+            }
+        };
+        if *ignore_case {
+            operator.serialize_entry("ignoreCase", ignore_case)?;
+        }
+        operator.end()
     }
 }
 
@@ -91,12 +134,14 @@ impl<'de> Deserialize<'de> for Constraint {
             }
         }
         match test {
-            Some((key, value)) if key == "equals" => {
-                Ok(Self::Equals { value: Value::from(value.clone()), ignore_case })
-            }
-            Some((_, Json::String(text))) => {
-                Ok(Self::Contains { text: text.clone(), ignore_case })
-            }
+            Some((key, value)) if key == "equals" => Ok(Self::Equals {
+                value: Value::from(value.clone()),
+                ignore_case,
+            }),
+            Some((_, Json::String(text))) => Ok(Self::Contains {
+                text: text.clone(),
+                ignore_case,
+            }),
             _ => Err(invalid()),
         }
     }

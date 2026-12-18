@@ -22,7 +22,11 @@ fn respond(request: &[u8]) -> String {
         Ok(rows) => format!("{{\"rows\":{}}}", rows.to_json(Keys::Path)),
         Err(error) => {
             let mut fields = vec![("message".to_owned(), Value::String(error.message))];
-            fields.extend(error.file.map(|file| ("file".to_owned(), Value::String(file))));
+            fields.extend(
+                error
+                    .file
+                    .map(|file| ("file".to_owned(), Value::String(file))),
+            );
             format!("{{\"error\":{}}}", Value::Object(fields).to_json())
         }
     }

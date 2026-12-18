@@ -10,7 +10,10 @@ fn decode_base64(text: &str) -> Vec<u8> {
     let mut out = vec![];
     let (mut bits, mut count) = (0u32, 0);
     for byte in text.bytes().filter(|b| *b != b'=') {
-        let digit = ALPHABET.iter().position(|a| *a == byte).expect("valid base64");
+        let digit = ALPHABET
+            .iter()
+            .position(|a| *a == byte)
+            .expect("valid base64");
         bits = bits << 6 | digit as u32;
         count += 6;
         if count >= 8 {
@@ -60,10 +63,16 @@ fn check(base: &Path, case: &Value) -> Result<(), String> {
         };
     }
     let rows = result.map_err(|e| e.message)?;
-    let keys = if case["keys"] == "name" { Keys::Name } else { Keys::Path };
+    let keys = if case["keys"] == "name" {
+        Keys::Name
+    } else {
+        Keys::Path
+    };
     let mut actual: Vec<Value> =
         serde_json::from_str(&rows.to_json(keys)).map_err(|e| format!("invalid JSON: {e}"))?;
-    let expected = case["rows"].to_string().replace("$BASE", base.to_str().unwrap());
+    let expected = case["rows"]
+        .to_string()
+        .replace("$BASE", base.to_str().unwrap());
     let mut expected: Vec<Value> = serde_json::from_str(&expected).unwrap();
     for row in expected.iter_mut().chain(&mut actual) {
         normalise(row);
@@ -112,5 +121,10 @@ fn engine_spec() {
     fs::remove_dir_all(&root).unwrap();
     println!("{passed} passed");
     assert!(passed > 0, "no cases were found");
-    assert!(failures.is_empty(), "{} failed:\n{}", failures.len(), failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "{} failed:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

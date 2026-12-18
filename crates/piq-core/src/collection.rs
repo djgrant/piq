@@ -40,7 +40,12 @@ impl BodyPart {
 
 impl Collection {
     pub fn new(base: impl Into<String>, path: impl Into<String>) -> Self {
-        Self { base: base.into(), path: path.into(), fields: None, body: vec![] }
+        Self {
+            base: base.into(),
+            path: path.into(),
+            fields: None,
+            body: vec![],
+        }
     }
 
     /// Returns the names that `scan` accepts.
@@ -51,8 +56,11 @@ impl Collection {
     /// Returns every path that can be selected. Includes `frontmatter.*` when
     /// the fields are not known.
     pub fn select_paths(&self) -> Result<Vec<String>, Error> {
-        let mut paths: Vec<String> =
-            self.params()?.iter().map(|name| format!("params.{name}")).collect();
+        let mut paths: Vec<String> = self
+            .params()?
+            .iter()
+            .map(|name| format!("params.{name}"))
+            .collect();
         match &self.fields {
             Some(fields) => paths.extend(fields.iter().map(|f| format!("frontmatter.{f}"))),
             None => paths.push("frontmatter.*".into()),

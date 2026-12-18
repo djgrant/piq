@@ -1,12 +1,12 @@
 # The piq spec
 
-piq has parts written in Rust, TypeScript and Swift. This directory holds what they must agree on, in forms that any language can read.
+piq's engine and command are written in Rust. Other languages describe collections to it, and run queries through it. This directory defines what all of these must agree on, in forms that any language can read.
 
 | Path | Defines | Run by |
 | --- | --- | --- |
-| `engine/*.json` | How queries behave | The Rust engine and the TypeScript `fileMarkdown` resolver |
-| `cli/cases.json` | What the `piq` command prints | The native CLI and the Bun CLI |
-| `projects/` | One project, described in each supported language | The native CLI |
+| `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript API |
+| `cli/cases.json` | What the `piq` command prints | The native command |
+| `projects/` | One project, described in each supported language | The native command |
 
 Add a case here when you change how a query or command behaves. Tests that live with one implementation should only cover what is specific to it.
 
@@ -36,8 +36,7 @@ Each case creates some files, runs a query, and lists the rows it must return:
 
 Some rules apply to every case:
 
-- Rows are compared in order when the query has a `sort`. Otherwise their order is not specified.
-- Rows that tie on every sort key are ordered by file path.
+- Rows that tie on every sort key are ordered by file path. Without a `sort`, all rows are.
 - Missing and null values sort last in both directions.
 - A field that a document lacks is absent from the row. A field that is null is `null`.
 - A repeated frontmatter key keeps its first value.
@@ -68,7 +67,7 @@ piq runs the generator in the config's directory with two environment variables:
       "fields": ["subject", "kind"],
       "body": ["raw"]
     },
-    "links": { "host": "Its resolver runs in JavaScript" }
+    "links": { "host": "Its resolver runs in JavaScript", "select": ["params.id"] }
   }
 }
 ```
@@ -80,20 +79,47 @@ piq runs the generator in the config's directory with two environment variables:
 - With no `inputs`, piq runs the generator every time.
 - `"uncacheable": "reason"` has the same effect, for a generator that knows it depends on something that inputs cannot describe.
 
-In a collection, `fields` and `body` are optional. A relative `base` starts at the config's directory. A collection with `host` can only be queried by the generator's own language, and its value explains why.
+In a collection, `fields` and `body` are optional. A relative `base` starts at the config's directory.
+
+### Collections that only the generator can query
+
+A collection with `host` has its own code for running queries, such as a custom TypeScript resolver. The value of `host` explains why the engine cannot query it. Optional `scan`, `filter` and `select` lists say which names its queries may use.
+
+To query such a collection, piq runs the generator again with `PIQ_QUERY` set:
+
+```json
+{
+  "collection": "links",
+  "query": {
+    "scan": {},
+    "filter": { "url": { "contains": "docs" } },
+    "select": ["params.id"],
+    "sort": [{ "path": "params.id", "direction": "asc" }],
+    "limit": null
+  }
+}
+```
+
+The generator must filter, sort and limit, and then write documents to `PIQ_OUTPUT` with their values grouped by namespace:
+
+```json
+{ "rows": [{ "params": { "id": "docs" } }] }
+```
 
 ### Choosing a generator
 
-piq uses the nearest `piq.config.ts`, `piq.config.js` or `piq.json`. For the first two, it runs the generator in `@piqit/cli` with Bun.
+| Config | Generator |
+| --- | --- |
+| `piq.config.ts`, `piq.config.js` | `generate.js` in `@piqit/cli`, run with Bun, or with Node.js when Bun is not installed |
+| `piq.config.swift` | The config itself, run by Swift's interpreter with the library in `packages/piq-swift` |
+| `piq.json` with `collections` | None |
+| `piq.json` with `generator` | Any command, such as `{ "generator": { "command": ["python3", "collections.py"] } }` |
 
-`piq.json` holds either the collections themselves or a command to run:
-
-```json
-{ "generator": { "command": ["swift", "run", "--quiet", "piq-config"] } }
-```
+piq uses the nearest config. In the same directory, the order above decides.
 
 ### Adding a language
 
 1. Write a library that turns the language's own types into `fields`, and writes the manifest.
 2. Record inputs for the config's source files. Give authors a way to read environment variables and files that records those too.
-3. Add a project to `projects/` that describes the same `notes` collection, and compare it in `crates/piq-cli/tests/languages.rs`.
+3. To run it without a `generator` command, add a module to `crates/piq-config/src/generator`.
+4. Add a project to `projects/` that describes the same `notes` collection, and compare it in `crates/piq-cli/tests/languages.rs`.

@@ -30,8 +30,11 @@
       "default": "./dist/static.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "dependencies": {
+    "@piqit/native": "workspace:*",
     "piqit": "workspace:*"
   },
   "devDependencies": {

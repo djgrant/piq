@@ -1,69 +1,18 @@
 /**
- * @piqit/resolvers - Resolver implementations for piq v2
+ * @piqit/resolvers - Resolver implementations for piq
  *
- * Provides resolvers for querying structured content:
- * - fileMarkdown: Query markdown files from filesystem (Node.js/Bun)
- * - staticContent: Query pre-compiled content (Edge/Workers)
+ * - fileMarkdown: queries markdown files with the Rust engine
+ * - staticContent: queries data that is already in memory, in any runtime
  *
  * @packageDocumentation
  */
 
-// =============================================================================
-// Filesystem Resolver (Node.js/Bun only)
-// =============================================================================
-
 export { fileMarkdown } from "./file-markdown.js"
 export type { FileMarkdownOptions, FileMarkdownResult } from "./file-markdown.js"
 
-// =============================================================================
-// Static Content Resolver (Edge/Workers compatible)
-// =============================================================================
-
 export { staticContent, staticResolver } from "./static.js"
 
-// =============================================================================
-// Path Pattern Utilities
-// =============================================================================
+export type { ExtractParams, PathParams } from "./path-params.js"
 
-export { compilePattern, createParamsSchema } from "./path-pattern.js"
-export type {
-  CompiledPattern,
-  ExtractParams,
-  PathParams,
-} from "./path-pattern.js"
-
-// =============================================================================
-// Frontmatter Utilities
-// =============================================================================
-
-export {
-  FrontmatterParseError,
-  parseFrontmatter,
-  parseFrontmatterStrict,
-  parseFrontmatterPickStrict,
-  extractFrontmatterString,
-  getFrontmatterEndOffset,
-  readFrontmatter,
-  readFrontmatterPickStrict,
-  readFrontmatterWithOffset,
-} from "./frontmatter.js"
-
-// =============================================================================
-// Markdown Utilities
-// =============================================================================
-
-export {
-  parseMarkdownBody,
-  extractHeadings,
-  slugify,
-  markdownToHtml,
-  readMarkdownBody,
-  readParsedBody,
-} from "./markdown.js"
-
-export type {
-  BodyOptions,
-  BodyResult,
-  BodyShape,
-  Heading,
-} from "./markdown.js"
+export { DocumentError, parseFrontmatter, parseMarkdownBody } from "./markdown.js"
+export type { BodyOptions, BodyResult, BodyShape, Heading } from "./markdown.js"

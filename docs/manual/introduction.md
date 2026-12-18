@@ -37,5 +37,5 @@ The API is intentionally layered as `scan()`, `filter()`, `select()`, and `exec(
 ## Runtime
 
 - `piqit` is runtime-agnostic.
-- `fileMarkdown` in `@piqit/resolvers` depends on Bun APIs (`Bun.Glob`, `Bun.file`).
+- `fileMarkdown` in `@piqit/resolvers` runs a native engine, written in Rust. It works in Node.js and Bun on macOS, Linux (glibc) and 64-bit Windows.
 - `staticContent` works in edge runtimes and browserless worker environments.

@@ -1,5 +1,5 @@
 /**
- * Compares piq engines with other ways to answer the same query.
+ * Times queries, and compares them with other ways to get the same answer.
  *
  * Usage: bun src/query.ts [messages=10000] [bodyBytes=2000] [runs=15]
  *
@@ -7,7 +7,6 @@
  * call cost rather than disk speed.
  */
 
-import { dlopen, CString, ptr } from "bun:ffi"
 import fastGlob from "fast-glob"
 import matter from "gray-matter"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
@@ -24,10 +23,6 @@ const [count, bodyBytes, runs] = [10_000, 2_000, 15].map((fallback, i) =>
 const root = path.resolve(import.meta.dir, "../../..")
 const nativeBin = path.join(root, "target/release/piq-bench")
 const nativeCli = path.join(root, "target/release/piq")
-const library = path.join(
-  root,
-  `target/release/libpiq.${process.platform === "darwin" ? "dylib" : "so"}`
-)
 const base = await mailCorpus(count, bodyBytes)
 
 interface Query {
@@ -50,6 +45,11 @@ const latest = (kind: string): Query => ({
 })
 const queries: Record<string, Query> = {
   "latest invoice (1 in 20)": latest("invoice"),
+  // Years are directories, so older ones are never listed
+  "latest invoice, sorted by year": {
+    ...latest("invoice"),
+    sort: [{ path: "params.year", direction: "desc" }, ...newest],
+  },
   "latest, only match is oldest": latest("only-oldest"),
   "latest, no match": latest("absent"),
   "paths only, one year": { scan: { year: "2024" }, select: ["params.id"] },
@@ -66,10 +66,6 @@ const queries: Record<string, Query> = {
   },
 }
 
-// ---------------------------------------------------------------------------
-// Engines. Each returns the number of rows, so that answers can be compared.
-// ---------------------------------------------------------------------------
-
 const schema: StandardSchema<Record<string, unknown>> = {
   "~standard": {
     version: 1,
@@ -84,7 +80,7 @@ const resolver = fileMarkdown({
   body: { raw: true },
 })
 
-async function typescript(query: Query): Promise<unknown[]> {
+async function fromJavaScript(query: Query): Promise<unknown[]> {
   // The queries are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
@@ -94,25 +90,14 @@ async function typescript(query: Query): Promise<unknown[]> {
   return builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
 }
 
-const { symbols } = dlopen(library, {
-  piq_query: { args: ["ptr", "usize"], returns: "ptr" },
-  piq_free: { args: ["ptr"], returns: "void" },
-})
-const request = (query: Query) =>
-  JSON.stringify({ root: "/", collection: { base, path: MAIL_PATTERN, body: ["raw"] }, query })
-const timeNative = (query: Query, threads = 0): { samples: number[] } & Record<string, number> =>
-  JSON.parse(
-    spawn([nativeBin, "query", base, MAIL_PATTERN, JSON.stringify(query), String(threads), String(runs + 2)])
+function inProcess(
+  query: Query,
+  { threads = 0, pattern = MAIL_PATTERN } = {}
+): { samples: number[] } & Record<string, number> {
+  const result = JSON.parse(
+    spawn([nativeBin, "query", base, pattern, JSON.stringify(query), `${threads}`, `${runs + 2}`])
   )
-
-function nativeFromJs(query: Query): unknown[] {
-  const bytes = new TextEncoder().encode(request(query))
-  const result = symbols.piq_query(ptr(bytes), bytes.length)!
-  const json = new CString(result).toString()
-  symbols.piq_free(result)
-  const { rows, error } = JSON.parse(json)
-  if (error) throw new Error(error.message)
-  return rows
+  return { ...result, samples: result.samples.slice(2) }
 }
 
 /** What a script would typically do for the latest-message queries */
@@ -165,33 +150,20 @@ const format = (samples: number[]) => {
 console.log(`${count} messages, ${bodyBytes} byte bodies, ${runs} runs, files cached`)
 const threads = availableParallelism()
 
-const engineRows = []
-const stageRows = []
+const times = []
+const stages = []
 for (const [name, query] of Object.entries(queries)) {
-  const expected = await typescript(query)
-  const sameRows = (rows: unknown[]) => {
-    const key = (list: unknown[]) => {
-      const texts = list.map((row) => JSON.stringify(row))
-      return (query.sort ? texts : texts.sort()).join("\n")
-    }
-    return key(rows) === key(expected)
-  }
-  if (!sameRows(nativeFromJs(query))) throw new Error(`Engines disagree on: ${name}`)
-
-  const ts = await sample(() => typescript(query))
-  const ffi = await sample(() => nativeFromJs(query))
-  const native = timeNative(query)
-  const tsMedian = summarise(ts).median
-  const ffiMedian = summarise(ffi).median
-  engineRows.push({
+  const rows = await fromJavaScript(query)
+  const javascript = summarise(await sample(() => fromJavaScript(query)))
+  const native = inProcess(query)
+  times.push({
     query: name,
-    rows: expected.length,
-    "TypeScript ms": tsMedian.toFixed(2),
-    "Rust ms": summarise(native.samples.slice(2)).median.toFixed(2),
-    "Rust from JS ms": ffiMedian.toFixed(2),
-    "JS speedup": `${(tsMedian / ffiMedian).toFixed(1)}x`,
+    rows: rows.length,
+    "Rust ms": summarise(native.samples).median.toFixed(2),
+    "from JavaScript ms": javascript.median.toFixed(2),
+    "p95 ms": javascript.p95.toFixed(2),
   })
-  stageRows.push({
+  stages.push({
     query: name,
     listed: native.listed,
     opened: native.opened,
@@ -201,8 +173,17 @@ for (const [name, query] of Object.entries(queries)) {
     "finish ms": native.finishMs.toFixed(2),
   })
 }
-printTable("Engines, in process", engineRows)
-printTable("Rust engine, where the time goes (last run)", stageRows)
+printTable("Queries", times)
+printTable("Where the time goes in Rust (last run)", stages)
+
+const regexPattern = MAIL_PATTERN.replace("{id}", "{id:[a-z0-9]+}")
+printTable("Matching paths, with no files opened", [
+  { pattern: "plain params", ...format(inProcess({ select: ["params.id"] }).samples) },
+  {
+    pattern: "one param with a regex",
+    ...format(inProcess({ select: ["params.id"] }, { pattern: regexPattern }).samples),
+  },
+])
 
 const floor = (n: number) =>
   JSON.parse(spawn([nativeBin, "floor", base, String(n), String(runs + 2)])).samples.slice(2)
@@ -214,22 +195,27 @@ printTable("Reading the first 8 KB of every file, with no parsing", [
 
 const scaling = []
 for (const n of [1, 2, 4, 6, 8, 12]) {
-  scaling.push({ threads: n, ...format(timeNative(queries["latest, no match"], n).samples.slice(2)) })
+  scaling.push({ threads: n, ...format(inProcess(queries["latest, no match"], { threads: n }).samples) })
 }
-printTable("Rust engine, full scan by thread count", scaling)
+printTable("Full scan by thread count", scaling)
 
 const project = await mkdtemp(path.join(tmpdir(), "piq-bench-project-"))
 await writeFile(
   path.join(project, "piq.json"),
   JSON.stringify({ collections: { mail: { base, path: MAIL_PATTERN } } })
 )
-const cli = (kind: string) => [
+const cli = (kind: string, ...sort: string[]) => [
   ...[nativeCli, "mail", "--config", path.join(project, "piq.json"), "--filter", `kind=${kind}`],
-  ...["--sort", "params.date:desc", "--sort", "params.time:desc", "--limit", "1"],
+  ...[...sort, "params.date:desc", "params.time:desc"].flatMap((key) => ["--sort", key]),
+  ...["--limit", "1"],
   ...["--select", "file.path,frontmatter.subject"],
 ]
 printTable("Whole commands, from spawn to exit", [
   { command: "piq, latest invoice", ...format(await sample(() => spawn(cli("invoice")))) },
+  {
+    command: "piq, latest invoice, sorted by year",
+    ...format(await sample(() => spawn(cli("invoice", "params.year:desc")))),
+  },
   { command: "piq, only match is oldest", ...format(await sample(() => spawn(cli("only-oldest")))) },
   {
     command: "rg -l, same match (no sort)",

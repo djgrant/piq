@@ -2,7 +2,7 @@
  * piq CLI Configuration
  *
  * Collections are declared in a piq.config.ts (or .js) at or above the
- * directory where `piq` runs. Bun imports TypeScript configs natively.
+ * directory where `piq` runs.
  */
 
 import type { Resolver, StandardSchema } from "piqit"

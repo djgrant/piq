@@ -5,7 +5,6 @@ use std::path::Path;
 pub struct Error(String);
 
 impl Error {
-
     pub(crate) fn file(path: &Path, problem: impl fmt::Display) -> Self {
         Self(format!("{}: {problem}", path.display()))
     }

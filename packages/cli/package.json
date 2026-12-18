@@ -14,7 +14,7 @@
   },
   "types": "./dist/index.d.ts",
   "bin": {
-    "piq": "./dist/cli.js"
+    "piq": "./bin/piq"
   },
   "exports": {
     ".": {
@@ -22,15 +22,20 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "SKILL.md"],
+  "files": [
+    "dist",
+    "bin",
+    "install.js"
+  ],
   "scripts": {
-    "prepack": "bun scripts/package-skill.ts",
-    "postpack": "bun scripts/package-skill.ts clean"
+    "postinstall": "node install.js"
   },
   "engines": {
-    "bun": ">=1.0.0"
+    "node": ">=22.18",
+    "bun": ">=1.2"
   },
   "dependencies": {
+    "@piqit/native": "workspace:*",
     "piqit": "workspace:*"
   },
   "devDependencies": {

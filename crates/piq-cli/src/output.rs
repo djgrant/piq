@@ -7,7 +7,10 @@ pub enum Format {
     Json,
     Table,
     /// Bare values, each followed by a separator
-    Raw { flag: &'static str, separator: char },
+    Raw {
+        flag: &'static str,
+        separator: char,
+    },
 }
 
 pub fn render(rows: &Rows, format: Format) -> Result<String> {
@@ -39,18 +42,33 @@ fn table(rows: &Rows) -> String {
     lines.extend(rows.iter().map(|row| {
         columns
             .iter()
-            .map(|column| cell(row.iter().find(|(name, _)| name == column).and_then(|(_, v)| *v)))
+            .map(|column| {
+                cell(
+                    row.iter()
+                        .find(|(name, _)| name == column)
+                        .and_then(|(_, v)| *v),
+                )
+            })
             .collect()
     }));
     let widths: Vec<usize> = (0..columns.len())
-        .map(|i| lines.iter().map(|line| line[i].chars().count()).max().unwrap_or(0))
+        .map(|i| {
+            lines
+                .iter()
+                .map(|line| line[i].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
         .collect();
     lines.insert(1, widths.iter().map(|width| "-".repeat(*width)).collect());
 
     let mut out = String::new();
     for line in lines {
-        let cells: Vec<String> =
-            line.iter().zip(&widths).map(|(cell, width)| format!("{cell:<width$}")).collect();
+        let cells: Vec<String> = line
+            .iter()
+            .zip(&widths)
+            .map(|(cell, width)| format!("{cell:<width$}"))
+            .collect();
         out += cells.join("  ").trim_end();
         out.push('\n');
     }
@@ -71,7 +89,11 @@ fn raw(rows: &Rows, flag: &str, separator: char) -> Result<String> {
         match value {
             None | Some(Value::Null) => {}
             Some(value @ (Value::Array(_) | Value::Object(_))) => {
-                let kind = if matches!(value, Value::Array(_)) { "an array" } else { "an object" };
+                let kind = if matches!(value, Value::Array(_)) {
+                    "an array"
+                } else {
+                    "an object"
+                };
                 return Err(format!(
                     "{flag} expects a string, number, or boolean, got {kind}. Use --json for \
                      structured values."

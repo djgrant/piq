@@ -1,9 +1,9 @@
 use crate::Constraint;
 use indexmap::IndexMap;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Which documents and values to return. The JSON form has the same fields.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Query {
     /// Constraints on path params, which are checked without opening files
@@ -18,7 +18,7 @@ pub struct Query {
     pub limit: Option<usize>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SortKey {
     pub path: String,
@@ -26,7 +26,7 @@ pub struct SortKey {
     pub direction: Direction,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
     #[default]
@@ -36,7 +36,10 @@ pub enum Direction {
 
 impl Query {
     pub fn select(paths: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        Self { select: paths.into_iter().map(Into::into).collect(), ..Self::default() }
+        Self {
+            select: paths.into_iter().map(Into::into).collect(),
+            ..Self::default()
+        }
     }
 
     pub fn scan(mut self, param: impl Into<String>, constraint: Constraint) -> Self {
@@ -50,7 +53,10 @@ impl Query {
     }
 
     pub fn sort(mut self, path: impl Into<String>, direction: Direction) -> Self {
-        self.sort.push(SortKey { path: path.into(), direction });
+        self.sort.push(SortKey {
+            path: path.into(),
+            direction,
+        });
         self
     }
 

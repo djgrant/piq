@@ -30,9 +30,11 @@ import { staticContent as edgeStaticContent } from '@piqit/resolvers/edge'
 
 ### Utility APIs
 
-- Path patterns: `compilePattern`, `createParamsSchema`
-- Frontmatter: `parseFrontmatter`, `readFrontmatter`, `readFrontmatterWithOffset`
-- Markdown: `parseMarkdownBody`, `extractHeadings`, `slugify`, `markdownToHtml`
+For resolvers that get Markdown from somewhere other than files:
+
+- `parseFrontmatter(text)` returns the fields, or `null` when there is no frontmatter.
+- `parseMarkdownBody(text, { raw, html, headings })` returns the requested parts.
+- `DocumentError` is thrown when a document is malformed. `filePath` names the file, if there is one.
 
 ## `fileMarkdown`
 
@@ -48,7 +50,7 @@ const posts = fileMarkdown({
 })
 ```
 
-- Bun runtime required.
+- Runs in Node.js and Bun, on macOS, Linux (glibc) and 64-bit Windows.
 - Scan values come from path placeholders.
 - Filter checks frontmatter equality.
 

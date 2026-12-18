@@ -28,22 +28,35 @@ pub struct Manifest {
 pub enum CollectionEntry {
     /// Files that the engine can query
     Files(Collection),
-    /// A collection that only the generator's own language can query, such as
-    /// one with a custom resolver
-    Host {
-        /// Why the engine cannot query it
-        host: String,
-    },
+    /// A collection that only the generator can query
+    Host(HostCollection),
+}
+
+/// A collection with its own code for running queries, such as a custom
+/// resolver. The lists say what queries may name. A list that is absent means
+/// that the names are not known.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostCollection {
+    /// Why the engine cannot query it
+    pub host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub select: Option<Vec<String>>,
 }
 
 // Written by hand because serde's untagged enums lose the reason for a failure
 impl<'de> Deserialize<'de> for CollectionEntry {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let json = Json::deserialize(deserializer)?;
-        match json.get("host") {
-            Some(Json::String(reason)) => Ok(Self::Host { host: reason.clone() }),
-            Some(_) => Err(de::Error::custom("`host` must be text")),
-            None => Collection::deserialize(json).map(Self::Files).map_err(de::Error::custom),
+        if json.get("host").is_some() {
+            HostCollection::deserialize(json).map(Self::Host)
+        } else {
+            Collection::deserialize(json).map(Self::Files)
         }
+        .map_err(de::Error::custom)
     }
 }

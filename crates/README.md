@@ -1,18 +1,19 @@
 # Rust crates
 
 ```text
-piq.json ───────────────┐
-piq.config.ts ─ Bun ────┼─▶ piq-config ─▶ collections ─┐
-Swift package ─ swift ──┘    (cache)                   ▼
-                                           piq-cli ─▶ piq-core ─▶ rows
-                         other languages ─▶ piq-ffi ─────┘
+piq.json ───────────────────────┐
+piq.config.ts ──── Bun or Node ─┼─▶ piq-config ─▶ piq-cli ──┐
+piq.config.swift ─ Swift ───────┘    (cache)                ▼
+                                  JavaScript ─▶ piq-node ─▶ piq-core ─▶ rows
+                             other languages ─▶ piq-ffi ────┘
 ```
 
 | Crate | Responsibility | Does not know about |
 | --- | --- | --- |
 | `piq-core` | Runs a query against a collection | Config files, commands, other languages |
-| `piq-config` | Finds a config, runs its generator, caches the manifest | How a generator works, or its schema library |
+| `piq-config` | Finds a config, runs its generator, caches the manifest | Command-line arguments |
 | `piq-cli` | Parses arguments and formats rows | Where collections come from |
+| `piq-node` | Exposes `piq-core` to JavaScript | Config files |
 | `piq-ffi` | Exposes `piq-core` through C, with JSON in and out | Config files |
 | `piq-bench` | Times the engine for `packages/bench` | |
 
@@ -22,8 +23,10 @@ Inside `piq-core`, a query passes through these modules:
 2. `engine/list` lists files, and skips directories that the path pattern cannot match.
 3. `path_pattern` extracts params from each path.
 4. `engine/read` opens files and uses `document` to parse only the fields the plan needs.
-5. `engine` sorts and limits, and decides when it can stop reading.
+5. `engine` sorts and limits, and decides when it can stop listing and reading.
 6. `rows` names the values and writes JSON.
+
+`packages/native` publishes `piq-node` and `piq-cli` to npm, with a package for each platform.
 
 To test:
 
@@ -32,4 +35,4 @@ pnpm run build   # the tests load a TypeScript config
 cargo test
 ```
 
-[`spec/`](../spec/README.md) defines the behaviour that other implementations share.
+[`spec/`](../spec/README.md) defines the behaviour that every language shares.

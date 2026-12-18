@@ -1,5 +1,6 @@
 /**
- * Runs the shared cases in `spec/engine` against the TypeScript engine.
+ * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
+ * Rust engine.
  * See spec/README.md for the case format.
  */
 
@@ -8,7 +9,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { from, type StandardSchema } from "piqit"
-import { fileMarkdown, FrontmatterParseError, type BodyOptions } from "@piqit/resolvers"
+import { fileMarkdown, DocumentError, type BodyOptions } from "@piqit/resolvers"
 
 interface EngineCase {
   name: string
@@ -99,8 +100,8 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
           )
           expect(error).toBeInstanceOf(Error)
           if (testCase.error.file) {
-            expect(error).toBeInstanceOf(FrontmatterParseError)
-            expect((error as FrontmatterParseError).filePath).toEndWith(testCase.error.file)
+            expect(error).toBeInstanceOf(DocumentError)
+            expect((error as DocumentError).filePath).toEndWith(testCase.error.file)
           }
           return
         }

@@ -5,27 +5,42 @@ use crate::path_pattern::Segment;
 use std::io;
 use std::path::Path;
 
-struct Dir {
+pub struct Dir {
     /// Path relative to the base, empty or ending in `/`
     path: String,
     /// Indexes of the pattern variants that match every segment so far
     variants: Vec<usize>,
 }
 
-/// Lists files under `base` that may match any of the variants. Paths are
-/// relative to the base, in no particular order.
-pub fn list_files(base: &Path, variants: &[Vec<Segment>], threads: usize) -> io::Result<Vec<String>> {
-    // An absent base is most likely a typo, so it is an error. Absent
-    // subdirectories only mean that no file matches
-    std::fs::read_dir(base)?;
+impl Dir {
+    /// Returns a directory whose path can match any of the variants.
+    pub fn new(path: String, variants: &[Vec<Segment>]) -> Self {
+        Self {
+            path,
+            variants: (0..variants.len()).collect(),
+        }
+    }
+}
 
+/// Lists files that may match any of the variants, below directories that are
+/// each `depth` segments down from `base`. Paths are relative to the base, in
+/// no particular order.
+pub fn list_files(
+    base: &Path,
+    mut level: Vec<Dir>,
+    mut depth: usize,
+    variants: &[Vec<Segment>],
+    threads: usize,
+) -> io::Result<Vec<String>> {
     let mut files = vec![];
-    let mut level = vec![Dir { path: String::new(), variants: (0..variants.len()).collect() }];
-    let mut depth = 0;
     while !level.is_empty() {
-        let listed = parallel_map(&level, threads, 1, || (), |(), dir| {
-            list_dir(base, dir, variants, depth)
-        });
+        let listed = parallel_map(
+            &level,
+            threads,
+            1,
+            || (),
+            |(), dir| list_dir(base, dir, variants, depth),
+        );
         level = vec![];
         for result in listed {
             let (found, dirs) = result?;
@@ -35,6 +50,19 @@ pub fn list_files(base: &Path, variants: &[Vec<Segment>], threads: usize) -> io:
         depth += 1;
     }
     Ok(files)
+}
+
+/// Returns the names of the directories in `dir` that a param may match.
+pub fn list_dir_names(dir: &Path) -> io::Result<Vec<String>> {
+    let mut names = vec![];
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            let name = entry.file_name().into_string();
+            names.extend(name.ok().filter(|name| !name.starts_with('.')));
+        }
+    }
+    Ok(names)
 }
 
 fn list_dir(
@@ -47,7 +75,9 @@ fn list_dir(
     let mut dirs: Vec<Dir> = vec![];
     let is_last = |v: usize| variants[v].len() == depth + 1;
 
-    // Known directory names are entered without listing their parent
+    // Directories that the pattern names are entered without listing their
+    // parent. Names from a scan are looked up, as macOS and Windows would also
+    // open a directory whose name differs in case
     let mut listed = vec![];
     for &v in &dir.variants {
         match variants[v][depth].literal() {
@@ -55,7 +85,10 @@ fn list_dir(
                 let path = format!("{}{name}/", dir.path);
                 match dirs.iter_mut().find(|d| d.path == path) {
                     Some(existing) => existing.variants.push(v),
-                    None => dirs.push(Dir { path, variants: vec![v] }),
+                    None => dirs.push(Dir {
+                        path,
+                        variants: vec![v],
+                    }),
                 }
             }
             _ => listed.push(v),
@@ -67,7 +100,12 @@ fn list_dir(
 
     let entries = match std::fs::read_dir(base.join(&dir.path)) {
         Ok(entries) => entries,
-        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
             return Ok((files, dirs))
         }
         Err(e) => return Err(e),
@@ -96,7 +134,10 @@ fn list_dir(
             let path = format!("{}{name}/", dir.path);
             match dirs.iter_mut().find(|d| d.path == path) {
                 Some(existing) => existing.variants.extend(matched),
-                None => dirs.push(Dir { path, variants: matched }),
+                None => dirs.push(Dir {
+                    path,
+                    variants: matched,
+                }),
             }
         }
     }

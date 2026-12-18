@@ -570,5 +570,28 @@
         "frontmatter.a": 1
       }
     ]
+  },
+  {
+    "name": "a key without a value does not hide a later one",
+    "files": {
+      "a.md": "---\ntags:\ntags: x\nn:\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "filter": {
+        "tags": "x"
+      },
+      "select": [
+        "frontmatter.tags",
+        "frontmatter.n"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.tags": "x"
+      }
+    ]
   }
 ]

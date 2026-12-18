@@ -50,9 +50,11 @@ fn slugify(text: &str) -> String {
             (Regex::new(r"^-|-$").expect("the regex is valid"), ""),
         ]
     });
-    STEPS.iter().fold(text.to_lowercase(), |text, (pattern, with)| {
-        pattern.replace_all(&text, *with).into_owned()
-    })
+    STEPS
+        .iter()
+        .fold(text.to_lowercase(), |text, (pattern, with)| {
+            pattern.replace_all(&text, *with).into_owned()
+        })
 }
 
 /// Compiles a regex where `^`, `$` and `.` treat `\r` as a line ending, as

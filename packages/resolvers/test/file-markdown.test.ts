@@ -56,6 +56,12 @@ describe("resolve", () => {
   })
 })
 
+test("rejects an undefined filter value, which JSON would drop", async () => {
+  const resolver = fileMarkdown({ base: FIXTURES_PATH, path: "{year}/{slug}.md", frontmatter: post })
+  const result = resolver.resolve({ filter: { title: undefined }, select: ["params.slug"] })
+  await expect(result).rejects.toThrow("The filter for 'title' is undefined")
+})
+
 describe("describe", () => {
   const options = { base: "posts", path: "{slug}.md" } as const
 
@@ -72,15 +78,6 @@ describe("describe", () => {
   test("leaves out fields that the schema cannot list", () => {
     const resolver = fileMarkdown({ ...options, frontmatter: createSchema<{ title: string }>() })
     expect(resolver.describe?.()).toEqual({ base: "posts", path: "{slug}.md" })
-  })
-
-  test("is undefined for options that other engines do not support", () => {
-    const resolver = fileMarkdown({
-      ...options,
-      frontmatter: post,
-      frontmatterParse: { coerceDates: true },
-    })
-    expect(resolver.describe?.()).toBeUndefined()
   })
 })
 

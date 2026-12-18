@@ -1,36 +1,14 @@
 # PiqConfig for Swift
 
-Describes a project's piq collections with Swift types, so an app and the `piq` command can share one definition.
+The library that `piq.config.swift` imports. The [CLI manual](../../docs/manual/cli.md#other-config-languages) shows how to write a config.
 
-Add an executable target to your package that depends on `PiqConfig`:
+The `piq` command contains a copy of `Piq.swift`. It compiles the library once for each Swift version and runs configs in Swift's interpreter. Building a package with SwiftPM instead took 7 seconds for a new project and more than 1 second when nothing had changed.
 
-```swift
-import PiqConfig
+To test:
 
-struct Note: Decodable {
-    let title: String
-    let tags: [String]?
-}
-
-try configurePiq { inputs in
-    [
-        "notes": try .markdown(
-            base: inputs.env("NOTES_DIR") ?? "notes",
-            path: "{year}/{slug}.md",
-            frontmatter: Note.self
-        )
-    ]
-}
+```bash
+swift test                    # in this directory
+cargo test -p piq-cli swift   # the command, with a real config
 ```
 
-Then name the executable in `piq.json`:
-
-```json
-{ "generator": { "command": ["swift", "run", "--quiet", "piq-config"] } }
-```
-
-piq builds and runs the package once, then saves the result. It runs the package again when its sources change, or when a value read through `inputs` changes.
-
-- Read environment variables and files through `inputs`. piq does not notice values read in other ways.
-- Enums used as field types must be `CaseIterable`.
-- Only sources in this package are tracked. If the types live in another local package, run `piq` with `--no-cache` after changing them.
+Keep the library to one file without `import Foundation`, so that it compiles quickly.
