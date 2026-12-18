@@ -1,6 +1,9 @@
 #!/usr/bin/env bun
 /**
- * piq CLI
+ * piq CLI, running in Bun
+ *
+ * The native CLI passes a command on to this one when a collection's resolver
+ * is JavaScript. Both must behave the same, which spec/cli checks.
  *
  * Query document collections declared in piq.config.ts from the command
  * line. Output is JSON lines by default so results compose with other
@@ -42,6 +45,7 @@ Output options:
 
 Other:
   --config <path>     Explicit config file (default: nearest piq.config.ts)
+  --no-cache          Accepted for the native CLI, which saves loaded configs
   --help              Show this help
 `
 
@@ -193,6 +197,7 @@ export async function run(argv: string[]): Promise<number> {
       raw0: { type: "boolean" },
       schema: { type: "boolean" },
       config: { type: "string" },
+      "no-cache": { type: "boolean" },
       help: { type: "boolean" },
     },
   })

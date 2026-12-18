@@ -1,0 +1,20 @@
+[package]
+name = "piq-cli"
+description = "The piq command."
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "piq"
+path = "src/main.rs"
+
+[dependencies]
+lexopt = "0.3"
+piq-config = { path = "../piq-config" }
+piq-core = { path = "../piq-core" }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

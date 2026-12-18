@@ -1,332 +1,81 @@
 /**
- * piq v2 End-to-End Integration Tests
+ * Checks the query builder and the file resolver working together.
  *
- * These tests verify the full piq API works correctly with real resolvers.
+ * spec/engine covers how queries behave, so these tests cover only what the
+ * TypeScript API adds.
  */
 
-import { describe, test, expect } from "bun:test"
-import { piq, from } from "piqit"
-import { fileMarkdown } from "@piqit/resolvers"
-import type { StandardSchema } from "piqit"
+import { describe, expect, test } from "bun:test"
 import path from "node:path"
+import { fileMarkdown } from "@piqit/resolvers"
+import { piq } from "piqit"
+import { z } from "zod"
 
-// =============================================================================
-// Test Fixtures Path
-// =============================================================================
-
-const FIXTURES_PATH = path.join(import.meta.dir, "../../resolvers/test/fixtures/posts")
-
-// =============================================================================
-// Frontmatter Schema
-// =============================================================================
-
-interface PostFrontmatter {
-  title: string
-  status: "draft" | "published"
-  tags: string[]
-  date: string
-}
-
-const postFrontmatterSchema: StandardSchema<PostFrontmatter> = {
-  "~standard": {
-    version: 1,
-    vendor: "test",
-    validate(value: unknown) {
-      if (value === null || typeof value !== "object") {
-        return { issues: [{ message: "Expected object" }] }
-      }
-      const obj = value as Record<string, unknown>
-      if (typeof obj.title !== "string") {
-        return { issues: [{ message: "title must be string" }] }
-      }
-      if (obj.status !== "draft" && obj.status !== "published") {
-        return { issues: [{ message: "status must be draft or published" }] }
-      }
-      return { value: obj as unknown as PostFrontmatter }
-    },
-  },
-}
-
-// =============================================================================
-// Create resolver for tests
-// =============================================================================
-
-const postsResolver = fileMarkdown({
-  base: FIXTURES_PATH,
+const posts = fileMarkdown({
+  base: path.join(import.meta.dir, "../../resolvers/test/fixtures/posts"),
   path: "{year}/{slug}.md",
-  frontmatter: postFrontmatterSchema,
+  frontmatter: z.object({
+    title: z.string(),
+    status: z.enum(["draft", "published"]),
+    tags: z.array(z.string()),
+  }),
   body: { html: true, headings: true },
 })
 
-// =============================================================================
-// piq.from e2e Tests
-// =============================================================================
-
-describe("piq.from e2e", () => {
-  test("basic query with select", async () => {
-    const results = await piq
-      .from(postsResolver)
-      .scan({ year: "2024" })
-      .select("params.slug", "frontmatter.title")
-      .exec()
-
-    expect(results).toHaveLength(2)
-    expect(results[0]).toHaveProperty("slug")
-    expect(results[0]).toHaveProperty("title")
-    // Result should be flat, not nested
-    expect(results[0]).not.toHaveProperty("params")
-    expect(results[0]).not.toHaveProperty("frontmatter")
-  })
-
-  test("filter narrows results", async () => {
-    const results = await piq
-      .from(postsResolver)
-      .scan({}) // scan all
-      .filter({ status: "published" })
-      .select("params.slug")
-      .exec()
-
-    // Should only return published posts (hello-world and old-post)
-    expect(results.length).toBe(2)
-    const slugs = results.map((r) => r.slug).sort()
-    expect(slugs).toEqual(["hello-world", "old-post"])
-  })
-
-  test("wildcard selects all from namespace", async () => {
-    const results = await piq
-      .from(postsResolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select("params.*")
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0]).toEqual({ slug: "hello-world", year: "2024" })
-  })
-
-  test("object form aliases fields", async () => {
-    const results = await piq
-      .from(postsResolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select({ postSlug: "params.slug", postTitle: "frontmatter.title" })
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0]).toHaveProperty("postSlug", "hello-world")
-    expect(results[0]).toHaveProperty("postTitle", "Hello World")
-  })
-
-  test("single() returns one result", async () => {
-    const result = await piq
-      .from(postsResolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select("params.slug", "frontmatter.title")
-      .single()
-      .exec()
-
-    expect(result).toHaveProperty("slug", "hello-world")
-    expect(result).toHaveProperty("title", "Hello World")
-  })
-
-  test("single() returns undefined for no results", async () => {
-    const result = await piq
-      .from(postsResolver)
-      .scan({ year: "9999", slug: "nonexistent" })
-      .select("params.slug")
-      .single()
-      .exec()
-
-    expect(result).toBeUndefined()
-  })
-
-  test("stream() yields results one at a time", async () => {
-    const results: unknown[] = []
-
-    for await (const post of piq
-      .from(postsResolver)
-      .scan({ year: "2024" })
-      .select("params.slug")
-      .stream()) {
-      results.push(post)
-    }
-
-    expect(results.length).toBe(2)
-    expect(results[0]).toHaveProperty("slug")
-  })
-
-  test("body selection works", async () => {
-    const results = await piq
-      .from(postsResolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select("body.html", "body.headings")
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0]).toHaveProperty("html")
-    expect(results[0]).toHaveProperty("headings")
-    expect(results[0].html).toContain("<h1>")
-    expect(Array.isArray(results[0].headings)).toBe(true)
-  })
-
-  test("combining scan + filter + select works end-to-end", async () => {
-    const results = await piq
-      .from(postsResolver)
+describe("piq with fileMarkdown", () => {
+  test("returns flat rows named by the last path segment", async () => {
+    const rows = await piq
+      .from(posts)
       .scan({ year: "2024" })
       .filter({ status: "published" })
       .select("params.slug", "frontmatter.title", "frontmatter.tags")
       .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0].slug).toBe("hello-world")
-    expect(results[0].title).toBe("Hello World")
-    expect(results[0].tags).toEqual(["intro", "tutorial"])
+    expect(rows).toEqual([
+      { slug: "hello-world", title: "Hello World", tags: ["intro", "tutorial"] },
+    ])
   })
 
-  test("execOrThrow throws on no results", async () => {
-    await expect(
-      piq
-        .from(postsResolver)
-        .scan({ year: "9999" })
-        .select("params.slug")
-        .single()
-        .execOrThrow()
-    ).rejects.toThrow("Query returned no results")
-  })
-})
-
-// =============================================================================
-// Direct from() Tests
-// =============================================================================
-
-describe("from() e2e", () => {
-  const resolver = fileMarkdown({
-    base: FIXTURES_PATH,
-    path: "{year}/{slug}.md",
-    frontmatter: postFrontmatterSchema,
-    body: { html: true, headings: true, raw: true },
-  })
-
-  test("from() creates working query builder", async () => {
-    const results = await from(resolver)
-      .scan({ year: "2024" })
-      .select("params.slug", "frontmatter.title")
+  test("renames fields with aliases", async () => {
+    const rows = await piq
+      .from(posts)
+      .scan({ year: "2023" })
+      .select({ postSlug: "params.slug", postTitle: "frontmatter.title" })
       .exec()
-
-    expect(results).toHaveLength(2)
-    expect(results[0]).toHaveProperty("slug")
-    expect(results[0]).toHaveProperty("title")
+    expect(rows).toEqual([{ postSlug: "old-post", postTitle: "Old Post" }])
   })
 
-  test("select with multiple field types", async () => {
-    const results = await from(resolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select("params.slug", "frontmatter.title", "body.html")
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0].slug).toBe("hello-world")
-    expect(results[0].title).toBe("Hello World")
-    expect(results[0].html).toContain("<h1>")
-  })
-
-  test("filter by multiple frontmatter fields", async () => {
-    // Filter by both status and year via scan
-    const results = await from(resolver)
-      .scan({ year: "2024" })
-      .filter({ status: "published" })
-      .select("params.slug")
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0].slug).toBe("hello-world")
-  })
-
-  test("wildcard with aliases", async () => {
-    // Using object form with a wildcard-expanded namespace
-    const results = await from(resolver)
-      .scan({ year: "2023", slug: "old-post" })
-      .select({ theSlug: "params.slug", theYear: "params.year" })
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(results[0]).toEqual({ theSlug: "old-post", theYear: "2023" })
-  })
-})
-
-// =============================================================================
-// Edge Cases
-// =============================================================================
-
-describe("piq e2e edge cases", () => {
-  const resolver = fileMarkdown({
-    base: FIXTURES_PATH,
-    path: "{year}/{slug}.md",
-    frontmatter: postFrontmatterSchema,
-    body: { html: true, headings: true },
-  })
-
-  test("empty scan returns all files", async () => {
-    const results = await from(resolver)
-      .scan({})
-      .select("params.slug")
-      .exec()
-
-    // Should return all 3 posts
-    expect(results).toHaveLength(3)
-  })
-
-  test("filter with no matches returns empty array", async () => {
-    const results = await from(resolver)
-      .filter({ status: "published" })
-      .filter({ status: "draft" } as any) // Contradicting filter
-      .select("params.slug")
-      .exec()
-
-    // The filter will use the last value, so draft only
-    const slugs = results.map((r) => r.slug)
-    expect(slugs).toEqual(["draft-post"])
-  })
-
-  test("select works with body.headings array", async () => {
-    const results = await from(resolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select("body.headings")
-      .exec()
-
-    expect(results).toHaveLength(1)
-    expect(Array.isArray(results[0].headings)).toBe(true)
-    expect(results[0].headings[0]).toHaveProperty("text")
-    expect(results[0].headings[0]).toHaveProperty("slug")
-    expect(results[0].headings[0]).toHaveProperty("depth")
-  })
-
-  test("multiple wildcards in same query", async () => {
-    const results = await from(resolver)
-      .scan({ year: "2024", slug: "hello-world" })
-      .select("params.*", "frontmatter.*")
-      .exec()
-
-    expect(results).toHaveLength(1)
-    // params.*
-    expect(results[0]).toHaveProperty("slug", "hello-world")
-    expect(results[0]).toHaveProperty("year", "2024")
-    // frontmatter.*
-    expect(results[0]).toHaveProperty("title", "Hello World")
-    expect(results[0]).toHaveProperty("status", "published")
-    expect(results[0]).toHaveProperty("tags")
-    expect(results[0]).toHaveProperty("date")
-  })
-
-  test("single item with all fields via wildcard", async () => {
-    const result = await from(resolver)
-      .scan({ year: "2024", slug: "hello-world" })
+  test("expands wildcards from several namespaces", async () => {
+    const row = await piq
+      .from(posts)
+      .scan({ slug: "hello-world" })
       .select("params.*", "frontmatter.*", "body.*")
       .single()
-      .exec()
+      .execOrThrow()
+    expect(Object.keys(row).sort()).toEqual([
+      "date", "headings", "html", "slug", "status", "tags", "title", "year",
+    ])
+  })
 
-    expect(result).toBeDefined()
-    expect(result).toHaveProperty("slug")
-    expect(result).toHaveProperty("title")
-    expect(result).toHaveProperty("html")
-    expect(result).toHaveProperty("headings")
+  test("a repeated filter replaces the earlier value", async () => {
+    const rows = await piq
+      .from(posts)
+      .filter({ status: "published" })
+      .filter({ status: "draft" })
+      .select("params.slug")
+      .exec()
+    expect(rows).toEqual([{ slug: "draft-post" }])
+  })
+
+  test("streams rows in order", async () => {
+    const slugs: string[] = []
+    const query = piq.from(posts).sort("params.slug", "desc").select("params.slug")
+    for await (const { slug } of query.stream()) slugs.push(slug)
+    expect(slugs).toEqual(["old-post", "hello-world", "draft-post"])
+  })
+
+  test("single() gives undefined or throws when nothing matches", async () => {
+    const none = piq.from(posts).scan({ year: "9999" }).select("params.slug").single()
+    expect(await none.exec()).toBeUndefined()
+    await expect(none.execOrThrow()).rejects.toThrow("Query returned no results")
   })
 })

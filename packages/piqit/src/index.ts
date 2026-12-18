@@ -34,6 +34,7 @@ export type {
   Constraints,
 
   // Resolver types
+  CollectionDescription,
   Resolver,
   ResolverMeta,
 } from "./types.js"

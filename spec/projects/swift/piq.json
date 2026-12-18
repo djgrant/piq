@@ -1,0 +1,3 @@
+{
+  "generator": { "command": ["swift", "run", "--quiet", "piq-config"] }
+}
