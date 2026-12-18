@@ -33,7 +33,7 @@
   {
     "name": "parses every number form JavaScript's Number() accepts",
     "files": {
-      "a.md": "---\nhex: 0x10\nexp: 1e3\ndot: .5\ntrail: 5.\nplus: +7\nzeros: 007\n---\n"
+      "a.md": "---\nhex: 0x10\nexp: 1e3\ndot: .5\ntrail: 5.\nplus: +7\nzeros: 007\noct: 0o17\nbin: 0B11\n---\n"
     },
     "collection": {
       "path": "{slug}.md"
@@ -45,7 +45,9 @@
         "frontmatter.dot",
         "frontmatter.trail",
         "frontmatter.plus",
-        "frontmatter.zeros"
+        "frontmatter.zeros",
+        "frontmatter.oct",
+        "frontmatter.bin"
       ]
     },
     "rows": [
@@ -55,7 +57,9 @@
         "frontmatter.dot": 0.5,
         "frontmatter.trail": 5,
         "frontmatter.plus": 7,
-        "frontmatter.zeros": 7
+        "frontmatter.zeros": 7,
+        "frontmatter.oct": 15,
+        "frontmatter.bin": 3
       }
     ]
   },

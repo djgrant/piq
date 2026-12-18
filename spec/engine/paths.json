@@ -495,5 +495,25 @@
         "params.slug": "my-post"
       }
     ]
+  },
+  {
+    "name": "braces that do not name a param are text",
+    "files": {
+      "{}-{1a}-{b-c}-x.md": "",
+      "x.md": ""
+    },
+    "collection": {
+      "path": "{}-{1a}-{b-c}-{id}.md"
+    },
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "x"
+      }
+    ]
   }
 ]
