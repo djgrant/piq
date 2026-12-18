@@ -10,7 +10,7 @@ description: The TypeScript package
 ## Install
 
 ```bash
-npm install piqit
+npm install piqit@rc
 ```
 
 ## Exports

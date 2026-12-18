@@ -16,23 +16,24 @@ Run `piq skill` to print the bundled agent skill. This command does not require 
 On macOS or Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/djgrant/piq/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/djgrant/piq/main/install.sh | PIQ_VERSION=1.0.0-rc.1 sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
+$env:PIQ_VERSION = '1.0.0-rc.1'
 irm https://raw.githubusercontent.com/djgrant/piq/main/install.ps1 | iex
 ```
 
-The script checks the download and puts `piq` in `~/.local/bin`, or in `%LOCALAPPDATA%\piq\bin` on Windows. Set `PIQ_INSTALL_DIR` to choose another directory, or `PIQ_VERSION` to choose a version. The downloads are also on [GitHub Releases](https://github.com/djgrant/piq/releases).
+Version 1 is a release candidate, so the script needs its version. The script checks the download and puts `piq` in `~/.local/bin`, or in `%LOCALAPPDATA%\piq\bin` on Windows. Set `PIQ_INSTALL_DIR` to choose another directory. The downloads are also on [GitHub Releases](https://github.com/djgrant/piq/releases).
 
 `piq` runs on macOS, on Linux with glibc 2.34 or later, and on 64-bit Windows.
 
 Then add the packages that a TypeScript config imports to your project:
 
 ```bash
-npm install piqit zod
+npm install piqit@rc zod
 ```
 
 Declare collections in a `piq.config.ts` at the root of your project. The CLI finds the nearest config by walking up from the working directory, and resolves relative `base` paths against the config's directory.
