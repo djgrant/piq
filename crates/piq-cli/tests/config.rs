@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use tempfile::TempDir;
 
 struct Project {
@@ -29,6 +29,8 @@ impl Project {
             dir: tempfile::tempdir().unwrap(),
         };
         fs::create_dir(project.path("docs")).unwrap();
+        // Creating this later would count as a change to the directory
+        fs::write(project.path("runs.log"), "").unwrap();
         project.write("docs/a.md", "---\nn: 1\n---\n");
         project.write(
             "piq.json",
@@ -49,14 +51,11 @@ impl Project {
         self.dir.path().join(name)
     }
 
-    /// Writes a file that looks a second old, as manifests are not saved when
-    /// an input has only just changed.
+    /// Writes a file, and waits. Manifests are not saved when an input has only
+    /// just changed.
     fn write(&self, name: &str, text: &str) {
         fs::write(self.path(name), text).unwrap();
-        let file = fs::File::options().write(true).open(self.path(name));
-        file.unwrap()
-            .set_modified(SystemTime::now() - Duration::from_secs(1))
-            .unwrap();
+        std::thread::sleep(Duration::from_millis(30));
     }
 
     fn piq(&self, args: &[&str]) -> Command {
@@ -324,7 +323,11 @@ fn finds_the_nearest_config_and_resolves_paths_from_it() {
 fn writes_everything_to_a_slow_reader() {
     let project = Project::with_manifest("");
     for i in 0..2000 {
-        project.write(&format!("docs/{i:04}-{}.md", "x".repeat(40)), "");
+        fs::write(
+            project.path(&format!("docs/{i:04}-{}.md", "x".repeat(40))),
+            "",
+        )
+        .unwrap();
     }
     let Output { stdout, .. } = Command::new("sh")
         .args([
@@ -343,7 +346,11 @@ fn writes_everything_to_a_slow_reader() {
 fn a_reader_that_stops_early_is_not_an_error() {
     let project = Project::with_manifest("");
     for i in 0..2000 {
-        project.write(&format!("docs/{i:04}-{}.md", "x".repeat(40)), "");
+        fs::write(
+            project.path(&format!("docs/{i:04}-{}.md", "x".repeat(40))),
+            "",
+        )
+        .unwrap();
     }
     let mut child = project
         .piq(&["docs", "--select", "file.path", "--raw"])
