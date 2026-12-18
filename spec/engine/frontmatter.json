@@ -167,7 +167,7 @@
   {
     "name": "parses block text and removes its indent",
     "files": {
-      "a.md": "---\ntext: |\n  one\n    two\n\n  three\nnext: 1\n---\n"
+      "a.md": "---\ntext: |\n  one\n    two\n\n  three\nstrip: |-\n  one\n  two\nkeep: |+\n  one\n\nnext: 1\n---\n"
     },
     "collection": {
       "path": "{slug}.md"
@@ -175,13 +175,350 @@
     "query": {
       "select": [
         "frontmatter.text",
+        "frontmatter.strip",
+        "frontmatter.keep",
         "frontmatter.next"
       ]
     },
     "rows": [
       {
-        "frontmatter.text": "one\n  two\n\nthree",
+        "frontmatter.text": "one\n  two\n\nthree\n",
+        "frontmatter.strip": "one\ntwo",
+        "frontmatter.keep": "one\n\n",
         "frontmatter.next": 1
+      }
+    ]
+  },
+  {
+    "name": "folds block text",
+    "files": {
+      "a.md": "---\na: >\n  one\n  two\n\n  three\nb: >-\n  one\n  two\n    code\n  three\nc: >-\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": "one two\nthree\n",
+        "frontmatter.b": "one two\n  code\nthree",
+        "frontmatter.c": ""
+      }
+    ]
+  },
+  {
+    "name": "joins text that continues on the next line",
+    "files": {
+      "a.md": "---\na: one\n  two\nb:\n  three\n  four\nc: \"five\n  six\"\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": "one two",
+        "frontmatter.b": "three four",
+        "frontmatter.c": "five six"
+      }
+    ]
+  },
+  {
+    "name": "parses lists without indent",
+    "files": {
+      "a.md": "---\ntags:\n- a\n- b\nnext: 1\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.tags",
+        "frontmatter.next"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.tags": [
+          "a",
+          "b"
+        ],
+        "frontmatter.next": 1
+      }
+    ]
+  },
+  {
+    "name": "parses inline lists that span lines",
+    "files": {
+      "a.md": "---\na: [\n  x, # note\n  \"y, z\",\n]\nb:\n  [1, [2, 3]]\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": [
+          "x",
+          "y, z"
+        ],
+        "frontmatter.b": [
+          1,
+          [
+            2,
+            3
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "accepts keys that all have an indent",
+    "files": {
+      "a.md": "---\n  # note\n  a: 1\n  b:\n    c: 2\n  d:\n    - x\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": 1,
+        "frontmatter.b": {
+          "c": 2
+        },
+        "frontmatter.d": [
+          "x"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "parses maps",
+    "files": {
+      "a.md": "---\na:\n  name: x\n  deep:\n    n: 1\n  none:\nb: {x: 1, \"y\": [2]}\nnext: 1\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.next"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": {
+          "name": "x",
+          "deep": {
+            "n": 1
+          },
+          "none": null
+        },
+        "frontmatter.b": {
+          "x": 1,
+          "y": [
+            2
+          ]
+        },
+        "frontmatter.next": 1
+      }
+    ]
+  },
+  {
+    "name": "parses lists of maps",
+    "files": {
+      "a.md": "---\nauthors:\n  - name: A\n    url: https://a.example\n  - name: B\n  - C\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.authors"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.authors": [
+          {
+            "name": "A",
+            "url": "https://a.example"
+          },
+          {
+            "name": "B"
+          },
+          "C"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "replaces escapes in quoted text",
+    "files": {
+      "a.md": "---\na: \"x \\\"y\\\"\\n\\u00e9 \\ud83c\\udf89\"\nb: 'it''s \\n'\nc: \"C:\\Docs\"\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": "x \"y\"\né 🎉",
+        "frontmatter.b": "it's \\n",
+        "frontmatter.c": "C:\\Docs"
+      }
+    ]
+  },
+  {
+    "name": "accepts capitalised booleans and null",
+    "files": {
+      "a.md": "---\na: True\nb: FALSE\nc: Null\nd: yes\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c",
+        "frontmatter.d"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": true,
+        "frontmatter.b": false,
+        "frontmatter.c": null,
+        "frontmatter.d": "yes"
+      }
+    ]
+  },
+  {
+    "name": "keeps text that is not valid YAML",
+    "files": {
+      "a.md": "---\na: @sveltejs/kit\nb: {#if ...}\nc: 'it's'\nd: note: this\ne: {{ title }}\nf: *bold*\ng: \"a\" and \"b\"\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c",
+        "frontmatter.d",
+        "frontmatter.e",
+        "frontmatter.f",
+        "frontmatter.g"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": "@sveltejs/kit",
+        "frontmatter.b": "{#if ...}",
+        "frontmatter.c": "it's",
+        "frontmatter.d": "note: this",
+        "frontmatter.e": "{{ title }}",
+        "frontmatter.f": "*bold*",
+        "frontmatter.g": "a\" and \"b"
+      }
+    ]
+  },
+  {
+    "name": "accepts quoted keys and keys with spaces",
+    "files": {
+      "a.md": "---\n\"a\": 1\nb c: 2\n404: x\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b c",
+        "frontmatter.404"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": 1,
+        "frontmatter.b c": 2,
+        "frontmatter.404": "x"
+      }
+    ]
+  },
+  {
+    "name": "reads infinity as text",
+    "files": {
+      "a.md": "---\na: Infinity\nb: 1e999\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a",
+        "frontmatter.b"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": "Infinity",
+        "frontmatter.b": "1e999"
+      }
+    ]
+  },
+  {
+    "name": "ignores space after the opening fence",
+    "files": {
+      "a.md": "--- \t\na: 1\n---\n",
+      "b.md": "---  \r\na: 2\r\n---\r\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.a"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.a": 1
+      },
+      {
+        "frontmatter.a": 2
       }
     ]
   },
@@ -206,21 +543,30 @@
     ]
   },
   {
-    "name": "does not strip comments",
+    "name": "removes comments",
     "files": {
-      "a.md": "---\na: x # note\n---\n"
+      "a.md": "---\na: x # note\nb: true # note\nc: a#b\nd: \"x # y\" # note\n# whole line\ne: # no value\nf: 1\n---\n"
     },
     "collection": {
       "path": "{slug}.md"
     },
     "query": {
       "select": [
-        "frontmatter.a"
+        "frontmatter.a",
+        "frontmatter.b",
+        "frontmatter.c",
+        "frontmatter.d",
+        "frontmatter.e",
+        "frontmatter.f"
       ]
     },
     "rows": [
       {
-        "frontmatter.a": "x # note"
+        "frontmatter.a": "x",
+        "frontmatter.b": true,
+        "frontmatter.c": "a#b",
+        "frontmatter.d": "x # y",
+        "frontmatter.f": 1
       }
     ]
   },

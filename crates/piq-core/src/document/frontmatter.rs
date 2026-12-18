@@ -1,10 +1,9 @@
-//! Frontmatter location and parsing.
-//!
-//! The grammar is the YAML subset defined by the conformance cases, not full
-//! YAML.
+//! Frontmatter location, and its top-level keys.
 
-use crate::value::{is_js_space, js_number, js_trim, Value};
-use memchr::{memchr, memmem};
+use super::yaml::{is_empty, is_item, parse_value, split_key, Line};
+use crate::Value;
+use memchr::memmem;
+use std::borrow::Cow;
 
 pub const NOT_CLOSED: &str = "opening frontmatter fence is not closed";
 pub const MALFORMED: &str = "opening frontmatter fence must be followed by a newline";
@@ -38,16 +37,17 @@ pub fn find_fence(bytes: &[u8], searched: usize) -> Fence {
     if !head.starts_with(b"---") {
         return Fence::Missing;
     }
-    let start = bom
-        + if head[3..].starts_with(b"\n") {
-            4
-        } else if head[3..].starts_with(b"\r\n") {
-            5
-        } else if head.len() < 5 {
-            return Fence::Open;
-        } else {
-            return Fence::Malformed;
-        };
+    // Editors can leave invisible space after the fence
+    let space = head[3..]
+        .iter()
+        .take_while(|b| matches!(b, b' ' | b'\t'))
+        .count();
+    let start = match &head[3 + space..] {
+        [b'\n', ..] => bom + space + 4,
+        [b'\r', b'\n', ..] => bom + space + 5,
+        [] | [b'\r'] => return Fence::Open,
+        _ => return Fence::Malformed,
+    };
     // Starting on the opening line's newline also finds an empty block
     let from = (start - 1).max(searched.saturating_sub(3));
     let Some(at) = memmem::find(&bytes[from..], b"\n---") else {
@@ -65,68 +65,6 @@ pub fn find_fence(bytes: &[u8], searched: usize) -> Fence {
         start,
         end,
         body: newline + 4,
-    }
-}
-
-/// Splits `key: value`, returning the trimmed value.
-fn split_key(line: &str) -> Option<(&str, &str)> {
-    let bytes = line.as_bytes();
-    if !matches!(bytes.first()?, b'a'..=b'z' | b'A'..=b'Z' | b'_') {
-        return None;
-    }
-    let key_len = bytes
-        .iter()
-        .position(|b| !matches!(b, b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-'))?;
-    let value = line[key_len..]
-        .trim_start_matches(is_js_space)
-        .strip_prefix(':')?;
-    let value = value.trim_start_matches(is_js_space);
-    if has_line_terminator(value) {
-        return None;
-    }
-    Some((&line[..key_len], js_trim(value)))
-}
-
-fn split_item(line: &str) -> Option<&str> {
-    let rest = line.trim_start_matches(is_js_space);
-    if rest.len() == line.len() {
-        return None;
-    }
-    let rest = rest.strip_prefix('-')?;
-    let item = rest.trim_start_matches(is_js_space);
-    if item.len() == rest.len() || has_line_terminator(item) {
-        return None;
-    }
-    Some(js_trim(item))
-}
-
-/// Reports characters that `.` does not match in a JavaScript regex. A lone
-/// carriage return can be here because only `\n` and `\r\n` split lines.
-fn has_line_terminator(s: &str) -> bool {
-    memchr(b'\r', s.as_bytes()).is_some() || (!s.is_ascii() && s.contains(['\u{2028}', '\u{2029}']))
-}
-
-fn parse_value(s: &str) -> Value {
-    let bytes = s.as_bytes();
-    match bytes.first() {
-        None => return Value::String(String::new()),
-        Some(quote @ (b'"' | b'\'')) if bytes.last() == Some(quote) => {
-            return Value::String(s.get(1..s.len() - 1).unwrap_or_default().to_owned());
-        }
-        Some(b'[') if bytes.last() == Some(&b']') => {
-            let inner = &s[1..s.len() - 1];
-            if js_trim(inner).is_empty() {
-                return Value::Array(vec![]);
-            }
-            return Value::Array(inner.split(',').map(|v| parse_value(js_trim(v))).collect());
-        }
-        _ => {}
-    }
-    match s {
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        "null" | "~" => Value::Null,
-        _ => js_number(s).map_or_else(|| Value::String(s.to_owned()), Value::Number),
     }
 }
 
@@ -168,100 +106,80 @@ impl Visitor for AllKeys {
     }
 }
 
-enum Pending<'a> {
-    Inline(&'a str),
-    /// A key with no inline value. Its value may be block text or a list
-    Block {
-        lines: Vec<String>,
-        indent: usize,
-    },
-    List(Vec<Value>),
-}
-
-impl Pending<'_> {
-    fn into_value(self) -> Option<Value> {
-        match self {
-            Self::Inline(s) => Some(parse_value(s)),
-            Self::List(items) => Some(Value::Array(items)),
-            Self::Block { lines, .. } => match lines.as_slice() {
-                [] => None,
-                [line] => Some(parse_value(line)),
-                lines => Some(Value::String(lines.join("\n"))),
-            },
+/// Splits a line without indent into a key and its value. Unlike YAML, this
+/// accepts `key:value`.
+fn split_top_key(line: &str) -> Option<(Cow<'_, str>, &str)> {
+    let first = *line.as_bytes().first()?;
+    if first.is_ascii_alphabetic() || first == b'_' {
+        let is_name = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
+        let length = line.bytes().take_while(|b| is_name(b)).count();
+        let after = line[length..].trim_start_matches([' ', '\t']);
+        if let Some(value) = after.strip_prefix(':') {
+            let value = value.trim_start_matches([' ', '\t']);
+            return Some((Cow::Borrowed(&line[..length]), value));
         }
     }
+    if matches!(first, b' ' | b'\t') || is_item(line) {
+        return None;
+    }
+    split_key(line)
+}
 
-    /// Adds a line to the value. Returns false when the line is not part of
-    /// it.
-    fn push(&mut self, line: &str) -> bool {
-        match self {
-            Self::Inline(_) => false,
-            Self::List(items) => {
-                let item = split_item(line);
-                items.extend(item.map(parse_value));
-                item.is_some()
-            }
-            Self::Block { lines, indent } => {
-                if let (true, Some(item)) = (lines.is_empty(), split_item(line)) {
-                    *self = Self::List(vec![parse_value(item)]);
-                    return true;
-                }
-                let text = line.trim_start_matches(is_js_space);
-                if text.is_empty() {
-                    lines.push(String::new());
-                    return true;
-                }
-                let line_indent = line[..line.len() - text.len()].chars().count();
-                if line_indent == 0 {
-                    return false;
-                }
-                if *indent == 0 {
-                    *indent = line_indent;
-                }
-                lines.push(line.chars().skip(*indent).collect());
-                true
-            }
-        }
+/// A key being read. Keys that the visitor ignores have no pending value.
+struct Pending<'a> {
+    slot: usize,
+    inline: &'a str,
+    rest: Vec<Line<'a>>,
+}
+
+/// Reports whether a line belongs to the value above it.
+fn continues(line: &str, inline: &str) -> bool {
+    match line.as_bytes().first() {
+        None | Some(b' ' | b'\t' | b'#') => true,
+        Some(b'-') => is_empty(inline) && is_item(line),
+        // Brackets are often not indented
+        Some(b'[' | b'{') => is_empty(inline),
+        Some(b']' | b'}') => is_empty(inline) || inline.starts_with(['[', '{']),
+        _ => false,
     }
 }
 
 /// Parses the text between the fences, stopping once the visitor is done.
 pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
-    // The key being read. The slot is `None` for an ignored key, whose lines
-    // must still be skipped
-    let mut current: Option<(Option<usize>, Pending)> = None;
-
+    let mut pending: Option<Pending> = None;
+    let store = |pending: Option<Pending>, visitor: &mut dyn Visitor| {
+        if let Some(Pending { slot, inline, rest }) = pending {
+            visitor.store(slot, parse_value(inline, &rest, 0, 0));
+        }
+    };
+    // All of the keys can have the same indent
+    let mut base = None;
     for line in yaml.split('\n') {
-        let line = line.strip_suffix('\r').unwrap_or(line);
-        if let Some((_, pending)) = &mut current {
-            if pending.push(line) {
+        let mut line = line.strip_suffix('\r').unwrap_or(line);
+        let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
+        if base.is_none() && !is_empty(&line[indent..]) {
+            base = Some(indent);
+        }
+        line = &line[indent.min(base.unwrap_or(0))..];
+        if let Some(pending) = &mut pending {
+            if continues(line, pending.inline) {
+                pending.rest.push(Line::new(line));
                 continue;
             }
-        }
-        let key = split_key(line);
-        // Any other line without indent ends block text, but is ignored after
-        // an inline value or a list
-        if key.is_none() && !matches!(current, Some((_, Pending::Block { .. }))) {
+        } else if matches!(line.as_bytes().first(), None | Some(b' ' | b'\t' | b'#')) {
             continue;
         }
-        if let Some((Some(slot), pending)) = current.take() {
-            visitor.store(slot, pending.into_value());
-            if visitor.done() {
-                return;
-            }
+        store(pending.take(), visitor);
+        if visitor.done() {
+            return;
         }
-        current = key.map(|(key, value)| {
-            let pending = match value {
-                "" | "|" | ">" => Pending::Block {
-                    lines: vec![],
-                    indent: 0,
-                },
-                value => Pending::Inline(value),
-            };
-            (visitor.slot(key), pending)
+        pending = split_top_key(line).and_then(|(key, inline)| {
+            Some(Pending {
+                slot: visitor.slot(&key)?,
+                inline,
+                rest: vec![],
+            })
         });
     }
-    if let Some((Some(slot), pending)) = current {
-        visitor.store(slot, pending.into_value());
-    }
+    store(pending, visitor);
 }
