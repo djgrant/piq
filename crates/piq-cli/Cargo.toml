@@ -16,5 +16,6 @@ piq-config = { path = "../piq-config" }
 piq-core = { path = "../piq-core" }
 
 [dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
 serde_json = "1"
 tempfile = "3"

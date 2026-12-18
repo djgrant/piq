@@ -1,0 +1,385 @@
+//! Makes documents and queries.
+//!
+//! Each value is generated together with the text that a file has for it, so
+//! that tests know what a document contains without parsing it.
+
+use proptest::collection::vec;
+use proptest::option;
+use proptest::prelude::*;
+use proptest::sample::{select, subsequence};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use tempfile::TempDir;
+
+#[derive(Debug, Clone)]
+pub struct Scenario {
+    pub collection: Collection,
+    pub queries: Vec<Value>,
+    pub threads: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct Collection {
+    pub template: &'static Template,
+    pub documents: Vec<Document>,
+}
+
+/// A path pattern and its meaning, written by hand as a regex.
+#[derive(Debug)]
+pub struct Template {
+    pub pattern: &'static str,
+    pub regex: &'static str,
+    pub params: &'static [&'static str],
+    /// Paths that use the params, where `0`, `1` and `2` stand for values
+    paths: &'static [&'static str],
+}
+
+const TEMPLATES: &[Template] = &[
+    Template {
+        pattern: "{slug}.md",
+        regex: r"^(?<slug>[^/]+?)\.md$",
+        params: &["slug"],
+        paths: &["0.md", "0-1.md"],
+    },
+    Template {
+        pattern: "{year}/{slug}.md",
+        regex: r"^(?<year>[^/]+?)/(?<slug>[^/]+?)\.md$",
+        params: &["year", "slug"],
+        paths: &["0/1.md", "0/1-2.md"],
+    },
+    Template {
+        pattern: "posts/{year}/{month}/{slug}.md",
+        regex: r"^posts/(?<year>[^/]+?)/(?<month>[^/]+?)/(?<slug>[^/]+?)\.md$",
+        params: &["year", "month", "slug"],
+        paths: &["posts/0/1/2.md"],
+    },
+    Template {
+        pattern: "{year}/{date}< {time}> - {slug}.md",
+        regex: r"^(?<year>[^/]+?)/(?<date>[^/]+?)(?: (?<time>[^/]+?))? - (?<slug>[^/]+?)\.md$",
+        params: &["year", "date", "time", "slug"],
+        paths: &["0/1 - 2.md", "0/1 2 - 0.md"],
+    },
+    Template {
+        pattern: "<{year}/>{slug}<.{lang}>.md",
+        regex: r"^(?:(?<year>[^/]+?)/)?(?<slug>[^/]+?)(?:\.(?<lang>[^/]+?))?\.md$",
+        params: &["year", "slug", "lang"],
+        paths: &["0/1.2.md", "0/1.md", "1.2.md", "0.md"],
+    },
+    Template {
+        pattern: "{year:[0-9]+}/{slug}.md",
+        regex: r"^(?<year>[0-9]+)/(?<slug>[^/]+?)\.md$",
+        params: &["year", "slug"],
+        paths: &["0/1.md"],
+    },
+    Template {
+        pattern: "{kind:(a|b)(-b)?}/{slug}.md",
+        regex: r"^(?<kind>(?:a|b)(?:-b)?)/(?<slug>[^/]+?)\.md$",
+        params: &["kind", "slug"],
+        paths: &["0/1.md"],
+    },
+    Template {
+        pattern: "{a}-{b}/{slug}.md",
+        regex: r"^(?<a>[^/]+?)-(?<b>[^/]+?)/(?<slug>[^/]+?)\.md$",
+        params: &["a", "b", "slug"],
+        paths: &["0-1/2.md", "0-1-2/0.md"],
+    },
+];
+
+const NAMES: &[&str] = &[
+    "2023", "2024", "9", "10", "a", "b", "B", "a-b", "x y", "é", "É", "🎉", "ﬀ", "[x]", "a.b",
+    ".hidden", "readme",
+];
+
+const FIELDS: &[&str] = &["title", "n", "tags", "v"];
+
+/// Values that need no quotes, and quoted ones that would otherwise not be
+/// strings.
+const STRINGS: &[(&str, &str)] = &[
+    ("Hello", "Hello"),
+    ("hello", "hello"),
+    ("HELLO world", "HELLO world"),
+    ("a:b # c", "a:b # c"),
+    ("é", "é"),
+    ("É", "'É'"),
+    ("🎉", "🎉"),
+    ("ﬀ", "ﬀ"),
+    ("5a", "5a"),
+    ("10a", "10a"),
+    ("10", "\"10\""),
+    ("9", "'9'"),
+    ("true", "\"true\""),
+    ("null", "'null'"),
+    ("", "\"\""),
+    (" padded ", "\" padded \""),
+    ("[x]", "'[x]'"),
+];
+
+const NUMBERS: &[(f64, &str)] = &[
+    (9.0, "9"),
+    (10.0, "10"),
+    (100.0, "1e2"),
+    (-3.0, "-3"),
+    (1.5, "1.5"),
+    (0.5, ".5"),
+    (31.0, "0x1F"),
+    (5.0, "+5"),
+    (0.0, "0"),
+    (1e21, "1e21"),
+];
+
+#[derive(Debug, Clone)]
+pub struct Document {
+    pub path: String,
+    /// Names may repeat. A field without a value is `None`
+    pub fields: Vec<(&'static str, Option<Value>, String)>,
+    /// The length of an extra field, which moves the others in the file
+    padding: Option<usize>,
+    crlf: bool,
+    byte_order_mark: bool,
+    blank_lines: usize,
+    pub body: String,
+}
+
+impl Document {
+    pub fn text(&self) -> String {
+        let mut yaml = String::from("---\n");
+        if let Some(length) = self.padding {
+            yaml += &format!("padding: {}\n", "é".repeat(length / 2));
+        }
+        for (name, _, text) in &self.fields {
+            yaml += &format!("{name}:{text}\n");
+        }
+        yaml += "---\n";
+        yaml += &"\n".repeat(self.blank_lines);
+        if self.crlf {
+            yaml = yaml.replace('\n', "\r\n");
+        }
+        let mark = if self.byte_order_mark { "\u{feff}" } else { "" };
+        format!("{mark}{yaml}{}", self.body)
+    }
+
+    /// Returns the frontmatter as the spec defines it.
+    pub fn frontmatter(&self) -> Map<String, Value> {
+        let mut found = Map::new();
+        if let Some(length) = self.padding {
+            found.insert("padding".into(), json!("é".repeat(length / 2)));
+        }
+        for (name, value, _) in &self.fields {
+            if let (Some(value), false) = (value, found.contains_key(*name)) {
+                found.insert((*name).into(), value.clone());
+            }
+        }
+        found
+    }
+}
+
+impl Collection {
+    pub fn write(&self) -> TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for document in &self.documents {
+            let path = dir.path().join(&document.path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, document.text()).unwrap();
+        }
+        dir
+    }
+}
+
+pub fn scenario() -> impl Strategy<Value = Scenario> {
+    (0..TEMPLATES.len()).prop_flat_map(|index| {
+        let template = &TEMPLATES[index];
+        (
+            vec(document(template), 0..60),
+            vec(query(template.params), 1..8),
+            select(vec![1, 4]),
+        )
+            .prop_map(move |(documents, queries, threads)| Scenario {
+                collection: Collection {
+                    template,
+                    documents: without_conflicts(documents),
+                },
+                queries,
+                threads,
+            })
+    })
+}
+
+/// Drops documents that some file systems cannot store beside the others,
+/// because their paths differ only in case or a file has a directory's name.
+fn without_conflicts(documents: Vec<Document>) -> Vec<Document> {
+    let mut names: HashMap<String, String> = HashMap::new();
+    let mut files: HashSet<String> = HashSet::new();
+    let mut kept = vec![];
+    for document in documents {
+        let path = &document.path;
+        let parents: Vec<&str> = path.match_indices('/').map(|(at, _)| &path[..at]).collect();
+        let fits = !names.contains_key(&path.to_lowercase())
+            && parents.iter().all(|parent| {
+                let key = parent.to_lowercase();
+                !files.contains(&key) && names.get(&key).is_none_or(|name| name == parent)
+            });
+        if fits {
+            for name in parents.into_iter().chain([path.as_str()]) {
+                names.insert(name.to_lowercase(), name.to_owned());
+            }
+            files.insert(path.to_lowercase());
+            kept.push(document);
+        }
+    }
+    kept
+}
+
+fn path(template: &'static Template) -> impl Strategy<Value = String> {
+    let shapes = [template.paths, &["0", "0/1.txt", "1/0/2.md", "2.md"]].concat();
+    let matching = template.paths.len();
+    let shape = prop_oneof![
+        9 => 0..matching,
+        1 => matching..shapes.len(),
+    ];
+    (shape, vec(select(NAMES), 3)).prop_map(move |(shape, names)| {
+        let digit = |c: char| c.to_digit(10).map(|i| names[i as usize]);
+        shapes[shape]
+            .chars()
+            .map(|c| digit(c).map_or_else(|| c.to_string(), str::to_owned))
+            .collect()
+    })
+}
+
+fn document(template: &'static Template) -> impl Strategy<Value = Document> {
+    (
+        path(template),
+        vec((select(FIELDS), field()), 0..6),
+        // Around the size of the engine's first read, which is 8192 bytes
+        option::weighted(0.1, 8000usize..8300),
+        any::<(bool, bool)>(),
+        0usize..3,
+        "[a-c#*` -]{0,3}(\n[a-c#*` -]{0,5}){0,3}",
+    )
+        .prop_map(
+            |(path, fields, padding, (crlf, mark), blank_lines, body)| Document {
+                path,
+                fields: fields
+                    .into_iter()
+                    .map(|(name, (v, t))| (name, v, t))
+                    .collect(),
+                padding,
+                crlf,
+                byte_order_mark: mark,
+                blank_lines,
+                body: body.trim_start_matches('\n').to_owned(),
+            },
+        )
+}
+
+fn scalar() -> impl Strategy<Value = (Value, String)> {
+    prop_oneof![
+        4 => select(STRINGS).prop_map(|(value, text)| (json!(value), text.to_owned())),
+        4 => select(NUMBERS).prop_map(|(value, text)| (json!(value), text.to_owned())),
+        1 => any::<bool>().prop_map(|b| (json!(b), b.to_string())),
+        1 => select(&["null", "~"][..]).prop_map(|text| (Value::Null, text.to_owned())),
+    ]
+}
+
+/// Returns a value and the text that follows the key's colon.
+fn field() -> impl Strategy<Value = (Option<Value>, String)> {
+    let list = vec(scalar(), 0..4);
+    let lines = vec(select(&["one", "two: 2", "  - three", "---x"][..]), 2..4);
+    prop_oneof![
+        6 => scalar().prop_map(|(value, text)| (Some(value), format!(" {text}"))),
+        1 => Just((None, String::new())),
+        2 => (list, any::<bool>()).prop_map(|(items, block)| {
+            let (values, texts): (Vec<Value>, Vec<String>) = items.into_iter().unzip();
+            let text = if block && !texts.is_empty() {
+                texts.iter().map(|t| format!("\n  - {t}")).collect()
+            } else {
+                format!(" [{}]", texts.join(", "))
+            };
+            (Some(Value::Array(values)), text)
+        }),
+        1 => lines.prop_map(|lines| {
+            // The first line sets the indent that the others lose
+            let lines: Vec<&str> = std::iter::once("first").chain(lines).collect();
+            let text: String = lines.iter().map(|line| format!("\n  {line}")).collect();
+            (Some(json!(lines.join("\n"))), format!(" |{text}"))
+        }),
+    ]
+}
+
+fn constraint(value: impl Strategy<Value = Value>) -> impl Strategy<Value = Value> {
+    let text = select(&["", "a", "A", "0", "2", "hel", "É", "é", "🎉", "-"][..]);
+    prop_oneof![
+        4 => value.prop_flat_map(|value| {
+            (Just(value), any::<(bool, bool)>()).prop_map(|(value, (operator, ignore_case))| {
+                match operator {
+                    true => json!({ "equals": value, "ignoreCase": ignore_case }),
+                    false => value,
+                }
+            })
+        }),
+        2 => (text, any::<bool>())
+            .prop_map(|(text, ignore_case)| json!({ "contains": text, "ignoreCase": ignore_case })),
+    ]
+}
+
+fn object(entries: Vec<(&'static str, Value)>) -> Value {
+    Value::Object(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())
+}
+
+fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
+    let names = [params, &["missing"]].concat();
+    let param_value = prop_oneof![
+        8 => select(NAMES).prop_map(|name| json!(name)),
+        1 => select(&[9, 10, 2024][..]).prop_map(|n| json!(n)),
+        1 => Just(Value::Null),
+    ];
+    // Unknown params are rare, as they make the whole result empty
+    let param = prop_oneof![9 => select(params), 1 => select(names)];
+    let paths: Vec<String> = params
+        .iter()
+        .map(|p| format!("params.{p}"))
+        .chain(FIELDS.iter().map(|f| format!("frontmatter.{f}")))
+        .chain(["file.path", "body.raw", "params.missing"].map(String::from))
+        .collect();
+    let first_param = format!("params.{}", params[0]);
+    let sort_path = prop_oneof![
+        3 => Just(first_param),
+        7 => select(paths.clone()),
+    ];
+    let selectable: Vec<String> = paths
+        .into_iter()
+        .chain(["params.*", "frontmatter.*", "file.*", "body.*"].map(String::from))
+        .collect();
+    let some = 1..selectable.len();
+    (
+        vec((param, constraint(param_value)), 0..3),
+        vec(
+            (select(FIELDS), constraint(scalar().prop_map(|(v, _)| v))),
+            0..2,
+        ),
+        subsequence(selectable, some),
+        vec((sort_path, select(&["asc", "desc"][..])), 0..4),
+        prop_oneof![
+            4 => Just(None),
+            6 => (0usize..6).prop_map(Some),
+            2 => (6usize..40).prop_map(Some),
+            1 => Just(Some(usize::MAX)),
+        ],
+    )
+        .prop_map(|(scan, filter, select, sort, limit)| {
+            let sort: Vec<Value> = sort
+                .into_iter()
+                .map(|(path, direction)| json!({ "path": path, "direction": direction }))
+                .collect();
+            let mut query = json!({
+                "scan": object(scan),
+                "filter": object(filter),
+                "select": select,
+                "sort": sort,
+            });
+            if let Some(limit) = limit {
+                query["limit"] = json!(limit);
+            }
+            query
+        })
+}
