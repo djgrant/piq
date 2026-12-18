@@ -6,6 +6,10 @@ export default defineConfig({
   appName: 'piq',
   plugins: [
     release({
+      // `pok changeset` records changes and `pok version` consumes them.
+      // Lockstep comes from the `fixed` group in .changeset/config.json.
+      // Versions are `rc` prereleases until `pnpm exec changeset pre exit`.
+      changesets: true,
       // All three share the root build script (it also runs the ESM smoke
       // test); the plugin runs the deduplicated command once.
       packages: [
