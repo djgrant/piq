@@ -1,0 +1,682 @@
+[
+  {
+    "name": "lists collections when run without arguments",
+    "args": [],
+    "stdoutContains": [
+      "notes\n",
+      "  scan:   year, slug\n"
+    ]
+  },
+  {
+    "name": "--schema shows what can be scanned, filtered and selected",
+    "args": [
+      "notes",
+      "--schema"
+    ],
+    "stdout": "notes\n  scan:   year, slug\n  filter: title, status, priority, summary, tags\n  select: params.year, params.slug, frontmatter.title, frontmatter.status, frontmatter.priority, frontmatter.summary, frontmatter.tags, file.path\n"
+  },
+  {
+    "name": "skill prints the agent skill",
+    "args": [
+      "skill"
+    ],
+    "stdoutContains": [
+      "---\nname: piq\n",
+      "# piq"
+    ]
+  },
+  {
+    "name": "--help documents the options and operators",
+    "args": [
+      "--help"
+    ],
+    "stdoutContains": [
+      "--filter k[:op]=v",
+      "icontains"
+    ]
+  },
+  {
+    "name": "prints JSON lines by default",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2024",
+      "--filter",
+      "status=published",
+      "--select",
+      "params.slug,frontmatter.title"
+    ],
+    "stdout": "{\"slug\":\"first-note\",\"title\":\"First Note\"}\n"
+  },
+  {
+    "name": "sorts and limits",
+    "args": [
+      "notes",
+      "--sort",
+      "frontmatter.priority:desc",
+      "--limit",
+      "2",
+      "--select",
+      "params.slug"
+    ],
+    "stdout": "{\"slug\":\"third-note\"}\n{\"slug\":\"first-note\"}\n"
+  },
+  {
+    "name": "--json prints an indented array",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2025",
+      "--select",
+      "params.slug,frontmatter.tags",
+      "--json"
+    ],
+    "stdout": "[\n  {\n    \"slug\": \"third-note\",\n    \"tags\": [\n      \"alpha\",\n      \"beta\"\n    ]\n  }\n]\n"
+  },
+  {
+    "name": "--json prints an empty array for no rows",
+    "args": [
+      "notes",
+      "--scan",
+      "year=1999",
+      "--select",
+      "params.slug",
+      "--json"
+    ],
+    "stdout": "[]\n"
+  },
+  {
+    "name": "--table aligns columns",
+    "args": [
+      "notes",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug,frontmatter.status,frontmatter.tags",
+      "--table"
+    ],
+    "stdout": "slug         status     tags\n-----------  ---------  ----------------\nfirst-note   published\nsecond-note  draft\nthird-note   published  [\"alpha\",\"beta\"]\n"
+  },
+  {
+    "name": "--table says when there are no rows",
+    "args": [
+      "notes",
+      "--scan",
+      "year=1999",
+      "--select",
+      "params.slug",
+      "--table"
+    ],
+    "stdout": "(no results)\n"
+  },
+  {
+    "name": "no rows print nothing",
+    "args": [
+      "notes",
+      "--filter",
+      "title=Note",
+      "--select",
+      "params.slug"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "wildcards select a whole namespace",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2025",
+      "--select",
+      "params.*"
+    ],
+    "stdout": "{\"year\":\"2025\",\"slug\":\"third-note\"}\n"
+  },
+  {
+    "name": "file.path starts with the configured base",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2025",
+      "--select",
+      "params.slug,file.path"
+    ],
+    "stdout": "{\"slug\":\"third-note\",\"path\":\"content/2025/third-note.md\"}\n"
+  },
+  {
+    "name": "field=value is exact",
+    "args": [
+      "notes",
+      "--filter",
+      "status=draft",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "field=value is case-sensitive",
+    "args": [
+      "notes",
+      "--filter",
+      "status=Draft",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "eq is the same as field=value",
+    "args": [
+      "notes",
+      "--filter",
+      "status:eq=draft",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "filter values become numbers",
+    "args": [
+      "notes",
+      "--filter",
+      "priority=3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "numbers may have leading zeros",
+    "args": [
+      "notes",
+      "--filter",
+      "priority=003",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "filter values become null",
+    "args": [
+      "notes",
+      "--filter",
+      "summary=null",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "ieq ignores case",
+    "args": [
+      "notes",
+      "--filter",
+      "status:ieq=DRAFT",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "ieq matches the whole value",
+    "args": [
+      "notes",
+      "--filter",
+      "title:ieq=second",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "ieq converts numbers like eq",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:ieq=3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "contains finds text",
+    "args": [
+      "notes",
+      "--filter",
+      "title:contains=Note",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\nthird-note\n"
+  },
+  {
+    "name": "contains is case-sensitive",
+    "args": [
+      "notes",
+      "--filter",
+      "title:contains=note",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "icontains ignores case",
+    "args": [
+      "notes",
+      "--filter",
+      "title:icontains=SECOND",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "icontains checks list items",
+    "args": [
+      "notes",
+      "--filter",
+      "tags:icontains=ALPHA",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "scan accepts eq",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:eq=first-note",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "scan accepts ieq",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:ieq=FIRST-NOTE",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "scan accepts contains",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:contains=FIRST",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "scan accepts icontains",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:icontains=FIRST",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "scan and filters combine",
+    "args": [
+      "notes",
+      "--scan",
+      "year:eq=2024",
+      "--filter",
+      "title:icontains=note",
+      "--filter",
+      "status:ieq=PUBLISHED",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "values may contain = and :",
+    "args": [
+      "notes",
+      "--filter",
+      "title:contains=a=b:c",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "--raw prints one value per line",
+    "args": [
+      "notes",
+      "--sort",
+      "params.slug",
+      "--select",
+      "file.path",
+      "--raw"
+    ],
+    "stdout": "content/2024/first-note.md\ncontent/2024/second-note.md\ncontent/2025/third-note.md\n"
+  },
+  {
+    "name": "--raw0 ends values with NUL and adds no newline",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2025",
+      "--select",
+      "file.path",
+      "--raw0"
+    ],
+    "stdout": "content/2025/third-note.md\u0000"
+  },
+  {
+    "name": "--raw prints numbers",
+    "args": [
+      "notes",
+      "--filter",
+      "priority=3",
+      "--select",
+      "frontmatter.priority",
+      "--raw"
+    ],
+    "stdout": "3\n"
+  },
+  {
+    "name": "--raw prints null as an empty value",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2025",
+      "--select",
+      "frontmatter.summary",
+      "--raw"
+    ],
+    "stdout": "\n"
+  },
+  {
+    "name": "--raw prints a missing field as an empty value",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2024",
+      "--select",
+      "frontmatter.tags",
+      "--raw"
+    ],
+    "stdout": "\n\n"
+  },
+  {
+    "name": "--raw rejects lists",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2025",
+      "--select",
+      "frontmatter.tags",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "got an array",
+      "--json"
+    ]
+  },
+  {
+    "name": "--raw rejects several paths",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug,file.path",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--raw expects exactly one --select path"
+    ]
+  },
+  {
+    "name": "--raw rejects a wildcard with several values",
+    "args": [
+      "notes",
+      "--select",
+      "params.*",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--raw expects one value per row"
+    ]
+  },
+  {
+    "name": "output modes cannot be combined",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--json"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "mutually exclusive"
+    ]
+  },
+  {
+    "name": "an unknown collection lists the known ones",
+    "args": [
+      "nope",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown collection 'nope'",
+      "notes"
+    ]
+  },
+  {
+    "name": "a query needs --select",
+    "args": [
+      "notes"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--select is required",
+      "piq notes --schema"
+    ]
+  },
+  {
+    "name": "an unknown select path lists the valid ones",
+    "args": [
+      "notes",
+      "--select",
+      "path"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown select path 'path'",
+      "file.path"
+    ]
+  },
+  {
+    "name": "an unknown sort path is an error",
+    "args": [
+      "notes",
+      "--sort",
+      "frontmatter.updated:desc",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown sort path 'frontmatter.updated'"
+    ]
+  },
+  {
+    "name": "a sort direction must be asc or desc",
+    "args": [
+      "notes",
+      "--sort",
+      "params.slug:up",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--sort direction must be asc or desc"
+    ]
+  },
+  {
+    "name": "a limit must be a whole number",
+    "args": [
+      "notes",
+      "--limit",
+      "1.5",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--limit must be a non-negative integer"
+    ]
+  },
+  {
+    "name": "the removed ~= syntax names its replacement",
+    "args": [
+      "notes",
+      "--filter",
+      "title~=Note",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter title~=Note is no longer supported",
+      "--filter title:contains=Note"
+    ]
+  },
+  {
+    "name": "an unknown operator lists the valid ones",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:like=first",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown operator 'like' in --scan slug:like=first",
+      "eq, ieq, contains, icontains"
+    ]
+  },
+  {
+    "name": "a constraint needs a field",
+    "args": [
+      "notes",
+      "--filter",
+      ":ieq=x",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter expects field[:op]=value"
+    ]
+  },
+  {
+    "name": "a constraint needs =",
+    "args": [
+      "notes",
+      "--filter",
+      "title",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter expects field[:op]=value"
+    ]
+  }
+]

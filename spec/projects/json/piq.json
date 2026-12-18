@@ -1,0 +1,9 @@
+{
+  "collections": {
+    "notes": {
+      "base": "content",
+      "path": "{year}/{slug}.md",
+      "fields": ["title", "status", "priority", "summary", "tags"]
+    }
+  }
+}

@@ -311,6 +311,18 @@ export function fileMarkdown<
       selectPaths,
     },
 
+    describe() {
+      // The shared engine has no date conversion
+      if (frontmatterParseOptions?.coerceDates) return undefined
+      const body = (["raw", "html", "headings"] as const).filter((part) => bodyOptions[part])
+      return {
+        base: options.base,
+        path: options.path,
+        ...(filterKeys && { fields: filterKeys }),
+        ...(body.length > 0 && { body }),
+      }
+    },
+
     schema: {
       scanParams: scanSchema,
       filterParams: options.frontmatter,

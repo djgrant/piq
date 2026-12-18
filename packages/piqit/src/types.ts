@@ -184,6 +184,22 @@ export interface ResolverMeta {
   selectPaths?: string[]
 }
 
+/**
+ * A collection of files described as plain data, so that an engine written in
+ * another language can query it. Has the same form as a collection in
+ * `piq.json`.
+ */
+export interface CollectionDescription {
+  /** The directory to search. A relative path starts at the project root */
+  base: string
+  /** The pattern of file paths under `base` */
+  path: string
+  /** Known frontmatter fields. Omitted when any field may exist */
+  fields?: string[]
+  /** The body parts that queries may select */
+  body?: Array<"raw" | "html" | "headings">
+}
+
 export interface Resolver<
   TScanSchema extends StandardSchema,
   TFilterSchema extends StandardSchema,
@@ -193,6 +209,11 @@ export interface Resolver<
    * Optional introspection metadata for tooling.
    */
   meta?: ResolverMeta
+  /**
+   * Describes the collection as data, if `resolve` behaves the same as the
+   * shared engine would. Resolvers that run their own code leave this out.
+   */
+  describe?(): CollectionDescription | undefined
   /**
    * The schemas that define this resolver's contract.
    */

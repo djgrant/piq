@@ -1012,5 +1012,92 @@
       ]
     },
     "rows": []
+  },
+  {
+    "name": "an exact scan on an optional param matches only files that have it",
+    "files": {
+      "2024-01-05 - alice - Kickoff.md": "",
+      "2024-01-05 09-30 - alice - Kickoff.md": "",
+      "2024-02-10 14-00 - bob - Retro.md": ""
+    },
+    "collection": {
+      "path": "{date}< {time}> - {from} - {subject}.md"
+    },
+    "query": {
+      "scan": {
+        "time": "09-30"
+      },
+      "select": [
+        "params.date",
+        "params.time"
+      ]
+    },
+    "rows": [
+      {
+        "params.date": "2024-01-05",
+        "params.time": "09-30"
+      }
+    ]
+  },
+  {
+    "name": "a scan with equals is exact",
+    "files": {
+      "2024-01-05 - alice - Kickoff.md": "",
+      "2024-01-05 09-30 - alice - Kickoff.md": "",
+      "2024-02-10 14-00 - bob - Retro.md": ""
+    },
+    "collection": {
+      "path": "{date}< {time}> - {from} - {subject}.md"
+    },
+    "query": {
+      "scan": {
+        "from": {
+          "equals": "bob"
+        }
+      },
+      "select": [
+        "params.date",
+        "params.time"
+      ]
+    },
+    "rows": [
+      {
+        "params.date": "2024-02-10",
+        "params.time": "14-00"
+      }
+    ]
+  },
+  {
+    "name": "scan operators combine with exact values",
+    "files": {
+      "2024-01-05 - alice - Kickoff.md": "",
+      "2024-01-05 09-30 - alice - Kickoff.md": "",
+      "2024-02-10 14-00 - bob - Retro.md": ""
+    },
+    "collection": {
+      "path": "{date}< {time}> - {from} - {subject}.md"
+    },
+    "query": {
+      "scan": {
+        "date": "2024-01-05",
+        "subject": {
+          "contains": "KICK",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.date",
+        "params.time"
+      ]
+    },
+    "rows": [
+      {
+        "params.date": "2024-01-05"
+      },
+      {
+        "params.date": "2024-01-05",
+        "params.time": "09-30"
+      }
+    ]
   }
 ]

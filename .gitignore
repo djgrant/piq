@@ -7,3 +7,4 @@ bun.lock
 *tsconfig.tsbuildinfo
 .looped/
 target/
+.build/
