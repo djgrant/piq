@@ -78,11 +78,11 @@ impl Plan {
         candidate: &Candidate,
         buffer: &mut Vec<u8>,
     ) -> Result<Option<Contents>, Error> {
+        buffer.clear();
         let Some(mut file) = self.open(candidate)? else {
             return Ok(None);
         };
         let mut contents = Contents::default();
-        buffer.clear();
         if self.reads_frontmatter() {
             let (start, end) = self.read_frontmatter(candidate, &mut file, buffer)?;
             let yaml = String::from_utf8_lossy(&buffer[start..end]);
