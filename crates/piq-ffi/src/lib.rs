@@ -72,7 +72,7 @@ mod tests {
 
     #[test]
     fn returns_rows_keyed_by_path() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/projects");
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/projects").replace('\\', "/");
         let request = format!(
             r#"{{"root":"{root}","collection":{{"base":"content","path":"{{year}}/{{slug}}.md"}},
                 "query":{{"scan":{{"year":"2025"}},"select":["params.slug","frontmatter.priority"]}}}}"#
