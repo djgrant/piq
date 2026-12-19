@@ -7,7 +7,7 @@ import { root, version } from "./native"
 export const swiftDir = path.join(root, "dist/swift")
 
 const headers = path.join(root, "crates/piq-ffi/include")
-const functions = ["piq_query", "piq_free"]
+const functions = ["piq_query", "piq_prepare_records", "piq_query_records", "piq_free"]
 
 /** Matches the oldest macOS in Package.swift. */
 const MACOS = "11.0"

@@ -91,7 +91,7 @@ const NAMES: &[&str] = &[
     ".hidden", "readme", "n\u{303}", "0x10", "1e1", "Art a", "party", "a日b",
 ];
 
-const FIELDS: &[&str] = &["title", "n", "tags", "v"];
+pub const FIELDS: &[&str] = &["title", "n", "tags", "v"];
 
 /// Values that need no quotes, and quoted ones that would otherwise not be
 /// strings.

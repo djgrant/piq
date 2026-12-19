@@ -11,7 +11,8 @@ indexmap = { version = "2", features = ["serde"] }
 memchr = "2"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+# Without float_roundtrip, some numbers change when they are read
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 unicode-normalization = "0.1"
 
 [dev-dependencies]
