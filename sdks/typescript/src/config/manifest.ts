@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { splitPath } from "../record.js"
+import { isBuiltIn } from "../run.js"
 import type { AnyResolver, CollectionDescription } from "../types.js"
 import { loadConfig } from "./config.js"
 import type { InputDescription } from "./inputs.js"
@@ -47,7 +48,9 @@ export async function createManifest(configPath: string): Promise<Manifest> {
 
 function describe(resolver: AnyResolver): CollectionDescription | HostCollection {
   const host = "Its resolver runs in JavaScript"
-  if (!("fields" in resolver)) return resolver.describe?.() ?? { host }
+  if (isBuiltIn(resolver)) return resolver.describe?.() ?? { host }
+  // A query of this collection reports the mistake
+  if (!Array.isArray(resolver.fields)) return { host }
   const names = (namespace: string) =>
     resolver.fields.map(splitPath).flatMap(([first, name]) => (first === namespace ? [name] : []))
   return {

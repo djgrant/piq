@@ -27,6 +27,9 @@ test("result() returns warnings, and exec() only rows", async () => {
   expect(await ids.result()).toEqual({ rows, warnings })
   expect(await ids.exec()).toEqual(rows)
   expect(await query({}).select("params.id").result()).toEqual({ rows, warnings: [] })
+
+  const untyped = query({ resolve: async () => ({ records, warnings: "Too slow" }) })
+  expect((await untyped.select("params.id").result()).warnings).toEqual(["Too slow"])
 })
 
 test("an error in the resolver fails the query", async () => {
@@ -46,6 +49,17 @@ test("piq does not change the records, and the resolver cannot change the query"
   const rows = await query({ resolve }).sort("frontmatter.n").select("frontmatter.*").exec()
   expect(rows).toEqual([{ from: "alex", n: 1 }, { from: "sam", n: 2 }])
   expect(records).toEqual(before)
+})
+
+test("a resolver cannot change the next run of the same query", async () => {
+  const resolve = async ({ scan, filter }: any) => {
+    delete scan.id
+    delete filter.n.gt
+    return { records }
+  }
+  const sam = query({ resolve }).scan({ id: { not: "b" } }).filter({ n: { gt: 0, lt: 3 } }).select("params.id")
+  expect(await sam.exec()).toEqual([{ id: "a" }])
+  expect(await sam.exec()).toEqual([{ id: "a" }])
 })
 
 test("names that every object inherits are missing values", async () => {
