@@ -53,7 +53,7 @@ function getByPath(obj: unknown, path: string): unknown {
 
 /**
  * Returns a namespace of an item, or an empty record when it is missing, so
- * any constraint on a field in that namespace fails to match.
+ * that all of its fields count as missing.
  */
 function namespace(item: unknown, name: "params" | "frontmatter"): Record<string, unknown> {
   const value = (item as Record<string, unknown>)[name]
@@ -169,19 +169,13 @@ export function staticContent<T extends object>(
     },
 
     async resolve(spec): Promise<Partial<T>[]> {
-      let results = [...data]
-
-      // Apply scan constraints (filter by params)
-      if (spec.scan && Object.keys(spec.scan).length > 0) {
-        const matchesScan = compileScan(spec.scan)
-        results = results.filter((item) => matchesScan(namespace(item, "params")))
-      }
-
-      // Apply filter constraints (filter by frontmatter)
-      if (spec.filter && Object.keys(spec.filter).length > 0) {
-        const matchesFilter = compileFilter(spec.filter)
-        results = results.filter((item) => matchesFilter(namespace(item, "frontmatter")))
-      }
+      // Compiled first, so that an invalid filter is an error without any data
+      const matchesScan = compileScan(spec.scan)
+      const matchesFilter = compileFilter(spec.filter)
+      const results = data.filter(
+        (item) =>
+          matchesScan(namespace(item, "params")) && matchesFilter(namespace(item, "frontmatter"))
+      )
 
       // Apply select to return only requested fields
       if (spec.select && spec.select.length > 0) {

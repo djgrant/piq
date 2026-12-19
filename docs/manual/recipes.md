@@ -42,6 +42,22 @@ piq messages --scan from:ieq=alice@example.com --scan subject:icontains=kickoff 
 
 Both constraints are in `scan()`, so the resolver matches them against file names without opening any files.
 
+## Date Ranges and Exclusions
+
+Find messages in the same collection from a range of dates, without those from automatic senders:
+
+```typescript
+const messages = await piq
+  .from(messagesResolver)
+  .scan({
+    date: { gte: '2024-01-01', lt: '2024-04-01' },
+    from: { not: { contains: 'noreply', ignoreCase: true } },
+  })
+  .sort('params.date', 'desc')
+  .select('params.date', 'params.subject', 'file.path')
+  .exec()
+```
+
 ## Detail Page Query
 
 ```typescript

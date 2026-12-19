@@ -3,36 +3,154 @@
  */
 
 import { from } from "../src/query.js"
+import { staticContent } from "../src/resolvers/static.js"
 import type { Resolver, StandardSchema } from "../src/types.js"
 
 declare const resolver: Resolver<
-  StandardSchema<{ year: string; from: string }>,
-  StandardSchema<{ subject: string; priority: number; tags: string[] }>,
+  StandardSchema<{ year: string; from: string; time?: string }>,
+  StandardSchema<{
+    subject: string
+    priority: number
+    tags: string[]
+    scores: number[]
+    draft: boolean
+    status?: "open" | "closed"
+    note: string | null
+    to: string | string[]
+    size: number | string
+    sent: Date
+    extra: { a: string }
+    raw: unknown
+  }>,
   StandardSchema<{ params: { year: string } }>
 >
+declare const maybeText: string | undefined
+declare const statuses: readonly ("open" | "closed")[]
 
-// Exact values and every operator form are accepted by scan() and filter()
+// Text fields accept every test
 from(resolver)
-  .scan({ year: "2024" })
-  .scan({ from: { equals: "alice", ignoreCase: true } })
-  .scan({ from: { contains: "ali" } })
   .filter({ subject: "Kickoff" })
   .filter({ subject: { equals: "kickoff", ignoreCase: true } })
   .filter({ subject: { contains: "kick", ignoreCase: true } })
-  .filter({ priority: { equals: 3 } })
-  .filter({ tags: { contains: "planning" } })
+  .filter({ subject: { word: "art", ignoreCase: true } })
+  .filter({ subject: { in: ["a", "b"], ignoreCase: true } })
+  .filter({ subject: { gte: "a", lt: "b" } })
+  .filter({ subject: { gt: "a" } })
+  .filter({ subject: { lte: "b" } })
+  .filter({ subject: { exists: false } })
+  .filter({ subject: { not: "a" } })
+  .filter({ subject: { not: { contains: "a", ignoreCase: true } } })
+  .filter({ subject: { not: { not: { gt: "a" } } } })
+
+// Other fields accept the tests that suit them. Lists take the type of their items
+from(resolver)
+  .filter({ priority: { gte: 1, lte: 3 } })
+  .filter({ priority: { in: [1, 2] } })
+  .filter({ draft: { not: true } })
+  .filter({ tags: "planning" })
+  .filter({ tags: { contains: "plan" } })
+  .filter({ tags: { not: { in: ["a"] } } })
+  .filter({ scores: { gt: 3, lt: 6 } })
+  .filter({ status: { in: statuses } })
+  .filter({ status: { contains: "op" } })
+  .filter({ status: { lt: "m" } })
+  .filter({ note: { not: null } })
+  .filter({ to: { word: "sam" } })
+  .filter({ size: { gt: 3 } })
+  .filter({ size: { gt: "3" } })
+  .filter({ sent: { gte: "2026-10-01" } })
+  .filter({ extra: { exists: true } })
+  .filter({ extra: { not: { exists: true } } })
+  .filter({ raw: { gt: 3 } })
+  .filter({ raw: { not: { word: "a" } } })
+
+// Params are text, but can be compared with a number
+from(resolver)
+  .scan({ year: "2024" })
+  .scan({ year: { gte: 2024 } })
+  .scan({ year: { gte: "2024", lt: "2026" } })
+  .scan({ year: { not: { gt: 2024, lt: 2026 } } })
+  .scan({ from: { equals: "alice", ignoreCase: true } })
+  .scan({ from: { not: { contains: "noreply" } } })
+  .scan({ time: { exists: false } })
 
 // @ts-expect-error - equals must match the field's type
 from(resolver).filter({ priority: { equals: "3" } })
 
+// @ts-expect-error - so must the values of in
+from(resolver).filter({ priority: { in: ["3"] } })
+
+// @ts-expect-error - and a value inside not
+from(resolver).filter({ priority: { not: "3" } })
+
+// @ts-expect-error - literal types only equal their own values
+from(resolver).filter({ status: "opened" })
+
 // @ts-expect-error - contains takes a string
 from(resolver).filter({ subject: { contains: 1 } })
 
-// @ts-expect-error - an operator object has either equals or contains, not both
+// @ts-expect-error - contains needs a text field
+from(resolver).filter({ priority: { contains: "1" } })
+
+// @ts-expect-error - word needs a text field, also inside not
+from(resolver).filter({ priority: { not: { word: "1" } } })
+
+// @ts-expect-error - word needs a list of text
+from(resolver).filter({ scores: { word: "1" } })
+
+// @ts-expect-error - a list is not a value to equal
+from(resolver).filter({ tags: ["planning"] })
+
+// @ts-expect-error - an object is not a value to equal
+from(resolver).filter({ extra: { equals: { a: "b" } } })
+
+// @ts-expect-error - ranges need numbers or text
+from(resolver).filter({ draft: { gt: false } })
+
+// @ts-expect-error - bounds have the field's type
+from(resolver).filter({ priority: { gt: "3" } })
+
+// @ts-expect-error - only params convert text to numbers
+from(resolver).filter({ subject: { gt: 3 } })
+
+// @ts-expect-error - both bounds have the same type
+from(resolver).scan({ year: { gte: 2024, lt: "2026" } })
+
+// @ts-expect-error - both bounds have the same type
+from(resolver).filter({ size: { gt: 3, lt: "6" } })
+
+// @ts-expect-error - a range has one lower bound
+from(resolver).filter({ priority: { gt: 1, gte: 1 } })
+
+// @ts-expect-error - a range has one upper bound
+from(resolver).filter({ priority: { gt: 1, lt: 3, lte: 3 } })
+
+// @ts-expect-error - a bound that may be undefined would be an error in the query
+from(resolver).filter({ subject: { gte: "a", lt: maybeText } })
+
+// @ts-expect-error - an operator object has one test
 from(resolver).filter({ subject: { equals: "a", contains: "a" } })
+
+// @ts-expect-error - a range is one test
+from(resolver).filter({ subject: { gt: "a", exists: true } })
+
+// @ts-expect-error - an operator object has a test
+from(resolver).filter({ subject: {} })
 
 // @ts-expect-error - ignoreCase is a boolean
 from(resolver).filter({ subject: { contains: "a", ignoreCase: "yes" } })
 
+// @ts-expect-error - ignoreCase goes inside not
+from(resolver).filter({ subject: { not: { contains: "a" }, ignoreCase: true } })
+
+// @ts-expect-error - ignoreCase does not work with ranges
+from(resolver).filter({ subject: { gt: "a", ignoreCase: true } })
+
+// @ts-expect-error - dates are compared as text
+from(resolver).filter({ sent: new Date() })
+
 // @ts-expect-error - unknown fields are rejected
 from(resolver).scan({ slug: "x" })
+
+// @ts-expect-error - unknown tests are rejected when the field's type is not known
+from(staticContent([{ params: {} }])).filter({ title: { contain: "x" } })

@@ -60,50 +60,115 @@ Fix collisions with aliases:
 
 ## Constraint Operators
 
-`scan()` and `filter()` take the same kinds of constraint. By default each value is an exact match. An operator object matches in other ways:
+`scan()` and `filter()` take the same kinds of constraint. A plain value, such as `'published'`, matches exactly that value. An object matches in other ways:
 
 | Constraint | Matches |
 | --- | --- |
-| `'published'` | Values equal to `'published'` |
-| `{ equals: 'published' }` | The same as the exact value |
-| `{ contains: 'notes' }` | Strings that include `'notes'`, and string arrays where any element includes it |
+| `{ equals: 'published' }` | The same as the plain value |
+| `{ in: ['draft', 'review'] }` | Any of the values |
+| `{ contains: 'note' }` | Text that includes `note`, such as `keynotes` |
+| `{ word: 'art' }` | Text that includes the whole word, so `modern art` but not `party` |
+| `{ gte: 2, lt: 5 }` | Values from 2 up to, but not including, 5 |
+| `{ exists: true }` | Fields that have a value. `false` matches fields that are missing, null or an empty list |
+| `{ not: 'draft' }` | Everything that the value or object inside it does not match |
 
-Matching is case-sensitive. Add `ignoreCase: true` to `equals` or `contains` to compare strings without regard to case. `ignoreCase` has no effect on numbers, booleans or other non-string values.
-
-For example, this collection stores email messages with the sender and subject in the file name:
+An object has exactly one of these tests. For example, this collection stores email messages:
 
 ```typescript
 const messages = fileMarkdown({
   base: 'mail',
-  path: '{date} - {from} - {subject}.md',
-  frontmatter: z.object({ to: z.string(), labels: z.array(z.string()) }),
+  path: '{year}/{date} - {from} - {subject}.md',
+  frontmatter: z.object({
+    to: z.array(z.string()),
+    size: z.number(),
+    attachments: z.array(z.string()).optional(),
+  }),
 })
 ```
 
-A search for messages from Alice about the kickoff should not depend on how the sender or subject was capitalised:
+This query finds large messages with attachments that arrived in the autumn and were not sent by a machine:
+
+```typescript
+.scan({
+  date: { gte: '2026-09-01', lt: '2026-12-01' },
+  from: { not: { contains: 'noreply' } },
+})
+.filter({
+  size: { gt: 1_000_000 },
+  attachments: { exists: true },
+})
+```
+
+TypeScript only accepts constraints that suit the field. `size` is a number, so `{ contains: '1' }` is a compile-time error.
+
+### Ignoring case
+
+Matching is case-sensitive. Add `ignoreCase: true` beside `equals`, `in`, `contains` or `word` to compare text without regard to case:
 
 ```typescript
 .scan({
   from: { equals: 'alice@example.com', ignoreCase: true },  // matches Alice@Example.com
-  subject: { contains: 'kickoff', ignoreCase: true },       // matches "Project Kickoff"
+  subject: { word: 'kickoff' },                             // still case-sensitive
 })
-.filter({ labels: { contains: 'inbox' } })                  // case-sensitive
 ```
 
-`ignoreCase` applies to one constraint at a time, so `labels` above is still matched case-sensitively.
+To use it with `not`, put it inside: `{ not: { contains: 'noreply', ignoreCase: true } }`.
 
-### Operators in `scan()`
+### Ranges
 
-Operators keep `scan()` cheap, because the resolver checks them against path params without opening any files. With `fileMarkdown`, exact values do the most to narrow the search:
+`gt` and `gte` set a lower bound, and `lt` and `lte` set an upper bound. `gte` and `lte` include the bound itself. A range can have one lower bound, one upper bound, or both.
+
+Numbers compare with numbers, and text compares with text in the order that `sort()` uses. This order suits dates that start with the year, such as `2026-10-01`.
+
+piq does not convert frontmatter to match its schema, so dates stay as text. Filter a `z.date()` field with text too:
+
+```typescript
+.filter({ sent: { gte: '2026-10-01' } })
+```
+
+### Missing fields
+
+`not` is the exact opposite of the constraint inside it, so it also matches documents that lack the field. `{ status: { not: 'draft' } }` returns documents without a `status`.
+
+### Lists
+
+A constraint matches a list when it matches any of the items. With `to: [sam, alex]` in the frontmatter:
+
+| Constraint on `to` | Matches | Why |
+| --- | --- | --- |
+| `'sam'` | Yes | One of the items is equal |
+| `{ contains: 'al' }` | Yes | `alex` includes it |
+| `{ not: 'sam' }` | No | `'sam'` matches the list, and `not` is the opposite |
+
+A single item has to be within both bounds of a range. `[1, 9]` does not match `{ gt: 3, lt: 6 }`.
+
+### Whole words
+
+`word` takes a word or a phrase. The text that it finds cannot have a letter or a number directly before or after it. Punctuation does end a word, so `{ word: 'art' }` matches `art-house` and `snake_art`.
+
+Chinese, Japanese and Thai are written without spaces, so a word can start or end beside any character in these scripts.
+
+### Constraints in `scan()`
+
+`fileMarkdown` checks scans against path params without opening any files. Exact values do the most to narrow the search:
 
 - An exact, case-sensitive value (`'2024'` or `{ equals: '2024' }`) limits which directories are listed.
-- With any other operator, the resolver lists every path for that segment, then checks the extracted params.
+- With any other constraint, the resolver lists every path for that segment, then checks the extracted params.
 
-Path params are strings, so `scan()` compares exact values as strings. `.scan({ year: 2024 })` matches the path `2024/hello-world.md`.
+Path params are always text. When a bound is a number, piq reads the param as a number:
 
-### Invalid operators
+```typescript
+.scan({ year: { gte: 2024 } })    // compares numbers, so 9 is less than 10
+.scan({ year: { gte: '2024' } })  // compares text, so '9' is greater than '10'
+```
 
-An object with an unknown key, such as `{ contain: 'x' }`, or with both `equals` and `contains`, throws an error when the query runs. Without this check, a typo would match nothing and the query would return no rows.
+### Invalid constraints
+
+An invalid constraint throws an error when the query runs, even if the collection is empty. Examples are an unknown name such as `{ contain: 'x' }`, two tests in the same object, and a range with a number and text as its bounds. Without this check, a typo would return the wrong rows.
+
+`undefined` is also an error as a filter, a test or a bound, because ignoring it would return documents that the filter should leave out. In `scan()`, a whole constraint that is `undefined` is ignored.
+
+piq checks constraints before it calls the resolver, so custom resolvers only receive valid ones.
 
 ## Sorting and Limiting
 

@@ -5,11 +5,13 @@
  */
 
 import type {
+  ConstraintOperator,
   Resolver,
   StandardSchema,
   Infer,
   QuerySpec,
   Constraints,
+  ScanConstraints,
   SelectablePaths,
   HasCollision,
   Undot,
@@ -17,6 +19,7 @@ import type {
   SortDirection,
   SortKey,
 } from "./types.js"
+import { checkConstraints } from "./resolvers/filter.js"
 import { createRowComparator } from "./sort.js"
 import { undot, undotWithAliases } from "./undot.js"
 
@@ -55,7 +58,7 @@ export class QueryBuilder<
   TResult = ResolverResult<TResolver>
 > {
   private resolver: TResolver
-  private _scanConstraints?: Constraints<ResolverScan<TResolver>>
+  private _scanConstraints?: ScanConstraints<ResolverScan<TResolver>>
   private _filterConstraints?: Constraints<ResolverFilter<TResolver>>
   private _selectPaths?: string[]
   private _selectAliases?: Record<string, string>
@@ -80,7 +83,7 @@ export class QueryBuilder<
    * @example
    * query.scan({ year: '2024', subject: { contains: 'kickoff', ignoreCase: true } })
    */
-  scan(constraints: Constraints<ResolverScan<TResolver>>): this {
+  scan(constraints: ScanConstraints<ResolverScan<TResolver>>): this {
     this._scanConstraints = { ...this._scanConstraints, ...constraints }
     return this
   }
@@ -91,13 +94,8 @@ export class QueryBuilder<
 
   /**
    * Set filter constraints to further narrow results. Values are exact
-   * matches, or operator objects:
-   *
-   * - `{ equals: value }` matches exactly.
-   * - `{ contains: 'text' }` substring-matches string fields and
-   *   string-array elements.
-   *
-   * Matching is case-sensitive unless the operator sets `ignoreCase: true`.
+   * matches, or operator objects such as `{ contains: 'text' }`. See
+   * {@link ConstraintOperator} for all of them.
    *
    * @param constraints - Filter parameters
    * @returns This builder for chaining
@@ -107,6 +105,7 @@ export class QueryBuilder<
    *   status: 'published',
    *   from: { equals: 'alice@example.com', ignoreCase: true },
    *   subject: { contains: 'rule 30', ignoreCase: true },
+   *   priority: { gte: 2, lt: 5 },
    * })
    */
   filter(constraints: Constraints<ResolverFilter<TResolver>>): this {
@@ -219,6 +218,9 @@ export class QueryBuilder<
         "Query execution requires .select(...). Call .select('params.*', 'frontmatter.*', 'body.*') before exec() if you want every namespace."
       )
     }
+
+    // Resolvers with their own matching may not notice an invalid constraint
+    checkConstraints(this._scanConstraints, this._filterConstraints)
 
     const selectPaths = this.getSelectPaths()
 

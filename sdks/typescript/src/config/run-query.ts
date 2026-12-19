@@ -1,3 +1,4 @@
+import { checkConstraints } from "../resolvers/filter.js"
 import { createRowComparator } from "../sort.js"
 import type { QuerySpec, SortKey } from "../types.js"
 import { loadConfig } from "./config.js"
@@ -22,6 +23,7 @@ export async function runQuery(
   const { collections } = await loadConfig(configPath)
   const resolver = collections[collection]
   if (!resolver) throw new Error(`${configPath} has no collection '${collection}'`)
+  checkConstraints(query.scan, query.filter)
   const select = [...new Set([...query.select, ...query.sort.map(({ path }) => path)])]
   const rows = await resolver.resolve({ ...query, limit: query.limit ?? undefined, select } as never)
   // Resolvers may ignore the sort and limit

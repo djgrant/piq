@@ -148,19 +148,22 @@ piq.from(posts)
   .filter({ status: 'published' })
 ```
 
-Filter parameters match the frontmatter schema. Only items where all filter values match are included.
+Filter parameters match the frontmatter schema. Only items that match every filter are included.
 
 ### Operators
 
-`scan()` and `filter()` match exact values by default. Pass an operator object to match a substring, or to ignore case:
+`scan()` and `filter()` match exact values by default. Pass an operator object to match in other ways:
 
 ```typescript
 piq.from(messages)
-  .scan({ from: { equals: 'alice@example.com', ignoreCase: true } })
-  .filter({ subject: { contains: 'kickoff', ignoreCase: true } })
+  .scan({
+    date: { gte: '2026-10-01', lt: '2026-12-16' },
+    from: { not: { contains: 'noreply', ignoreCase: true } },
+  })
+  .filter({ attachments: { exists: true } })
 ```
 
-`{ contains }` also matches string arrays when any element contains the substring. Matching is case-sensitive unless `ignoreCase` is `true`.
+The operators are `equals`, `in`, `contains`, `word`, `gt`, `gte`, `lt`, `lte`, `exists` and `not`. A list matches when any of its items does. Matching is case-sensitive unless `ignoreCase` is `true`. The [query pipeline](docs/manual/query-pipeline.md#constraint-operators) page describes each operator.
 
 ### select()
 

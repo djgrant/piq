@@ -9,7 +9,7 @@ import * as engine from "../engine.js"
 import type { CollectionDescription, Infer, Resolver, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
-import { rejectUndefined } from "./filter.js"
+import { checkConstraints } from "./filter.js"
 import { describeFields } from "./fields.js"
 
 // =============================================================================
@@ -227,8 +227,8 @@ export function fileMarkdown<
 
     async resolve(spec) {
       const filter = (spec.filter ?? {}) as Record<string, unknown>
-      // JSON drops undefined values
-      rejectUndefined(filter)
+      // JSON drops undefined values, and turns NaN into null and dates into text
+      checkConstraints(spec.scan, filter)
 
       const rows = await engine.query(root, collection, {
         scan: spec.scan as Record<string, unknown> | undefined,

@@ -1,6 +1,7 @@
 /**
  * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
- * Rust engine.
+ * Rust engine. The filter cases also run through `staticContent`, which matches in
+ * TypeScript.
  * See spec/README.md for the case format.
  */
 
@@ -8,8 +9,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { from, type StandardSchema } from "piqit"
-import { fileMarkdown, DocumentError, type BodyOptions } from "piqit/resolvers"
+import { from, staticContent, type StandardSchema } from "piqit"
+import { fileMarkdown, parseFrontmatter, DocumentError, type BodyOptions } from "piqit/resolvers"
 
 interface EngineCase {
   name: string
@@ -60,13 +61,16 @@ async function writeFiles(base: string, testCase: EngineCase): Promise<void> {
   }
 }
 
-function runCase(base: string, { collection, keys, query }: EngineCase): Promise<unknown[]> {
-  const resolver = fileMarkdown({
+function createResolver(base: string, { collection }: EngineCase) {
+  return fileMarkdown({
     base,
     path: collection.path,
     frontmatter: anySchema,
     body: Object.fromEntries((collection.body ?? []).map((part) => [part, true])),
   })
+}
+
+function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unknown[]> {
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
@@ -94,7 +98,9 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
 
         if (testCase.error) {
           // Some errors are thrown while the resolver is being created
-          const error = await Promise.try(() => runCase(base, testCase)).then(
+          const error = await Promise.try(() =>
+            runQuery(createResolver(base, testCase), testCase)
+          ).then(
             () => undefined,
             (reason: unknown) => reason
           )
@@ -106,7 +112,7 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
           return
         }
 
-        const rows = toJson(await runCase(base, testCase))
+        const rows = toJson(await runQuery(createResolver(base, testCase), testCase))
         const expected = JSON.parse(
           JSON.stringify(testCase.rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
         ) as unknown[]
@@ -116,3 +122,28 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
     })
   })
 }
+
+describe("spec/engine/filters.json with staticContent", async () => {
+  const cases = (await Bun.file(path.join(casesDir, "filters.json")).json()) as EngineCase[]
+
+  cases.forEach((testCase, index) => {
+    test(testCase.name, async () => {
+      if (testCase.error) {
+        await expect(runQuery(staticContent([]), testCase)).rejects.toThrow()
+        return
+      }
+      const base = path.join(root, "static", String(index))
+      await writeFiles(base, testCase)
+      // Read separately, as some cases have files without frontmatter
+      const exported = await createResolver(base, testCase).resolve({
+        select: ["params.*", "file.path"],
+      })
+      const documents = exported.map(({ params, file }) => {
+        const name = path.relative(base, file!.path).replaceAll(path.sep, "/")
+        return { params, file, frontmatter: parseFrontmatter(testCase.files[name]) ?? {} }
+      })
+      const rows = toJson(await runQuery(staticContent(documents), testCase))
+      expect(asSet(rows)).toEqual(asSet(testCase.rows!))
+    })
+  })
+})

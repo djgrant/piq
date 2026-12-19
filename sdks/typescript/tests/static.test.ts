@@ -70,8 +70,13 @@ describe("staticContent filter", () => {
     ).toEqual(["Retro summary"])
   })
 
+  test("rejects invalid operators without any items", async () => {
+    const spec = { scan: { slug: { word: " " } }, select: [] }
+    await expect(staticContent([]).resolve(spec)).rejects.toThrow("Invalid constraint")
+  })
+
   test("rejects invalid operators", async () => {
-    await expect(subjects({ filter: { subject: { contain: "x" } }, select: [] })).rejects.toThrow(
+    await expect(subjects({ filter: { subject: { contain: "x" } as never }, select: [] })).rejects.toThrow(
       "Invalid constraint"
     )
   })
@@ -83,7 +88,7 @@ describe("staticContent missing values", () => {
       "The filter for 'subject' is undefined"
     )
     await expect(
-      subjects({ filter: { subject: { equals: undefined } }, select: [] })
+      subjects({ filter: { subject: { equals: undefined } as never }, select: [] })
     ).rejects.toThrow("Invalid constraint")
   })
 

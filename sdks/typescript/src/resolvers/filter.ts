@@ -1,148 +1,232 @@
 /**
- * Shared Constraint Matching
+ * Scan and Filter Matching
  *
- * One implementation of scan and filter constraints for all resolvers, so
- * matching behaves the same in fileMarkdown, staticContent, and anything else.
+ * The TypeScript version of the rules in the "Filters" section of
+ * `spec/README.md`, for resolvers that do not use the Rust engine.
  */
 
-import type { ConstraintOperator } from "../types.js"
-
-/** Tests a single field value against a compiled constraint. */
+/** Tests a param or field, which is undefined when the document lacks it. */
 export type Matcher = (actual: unknown) => boolean
 
-const OPERATOR_KEYS = new Set(["equals", "contains", "ignoreCase"])
+type Scalar = string | number | boolean | null
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+/** How params differ from fields. */
+interface Target {
+  /** Converts text in a constraint to the form that the values have */
+  text(text: string): string
+  /** Converts a value to equal */
+  scalar(value: Scalar): Scalar
+  /** Reads a value to compare it with a number */
+  number(actual: unknown): number | undefined
+}
+
+const FIELD: Target = {
+  text: (text) => text,
+  scalar: (value) => value,
+  number: (actual) => (typeof actual === "number" ? actual : undefined),
+}
+
+const PARAM: Target = {
+  // Programs on macOS often save accents in another form than people type
+  text: (text) => text.normalize("NFC"),
+  scalar: (value) => (value === null ? null : String(value).normalize("NFC")),
+  number: (actual) => {
+    // Number() ignores spaces, and reads empty text as 0
+    if (typeof actual !== "string" || actual === "" || /\s/.test(actual)) return undefined
+    const number = Number(actual)
+    return Number.isFinite(number) ? number : undefined
+  },
+}
+
+const TESTS = new Set(["equals", "contains", "word", "in", "not", "exists"])
+const IGNORE_CASE_TESTS = new Set(["equals", "contains", "word", "in"])
+const BOUNDS = new Set(["gt", "gte", "lt", "lte"])
+
+/** @throws Error with what is wrong, when the constraint is invalid */
+function compile(constraint: unknown, target: Target): Matcher {
+  if (constraint === null || typeof constraint !== "object" || Array.isArray(constraint)) {
+    return compile({ equals: constraint }, target)
+  }
+
+  const { ignoreCase, ...tests } = constraint as Record<string, unknown>
+  const names = Object.keys(tests)
+  const unknown = names.find((name) => !TESTS.has(name) && !BOUNDS.has(name))
+  if (unknown !== undefined) throw new Error(`\`${unknown}\` is not a test`)
+  // Ignoring an undefined bound would return documents that it should exclude
+  const missing = names.find((name) => tests[name] === undefined)
+  if (missing !== undefined) throw new Error(`\`${missing}\` is undefined`)
+
+  const [name] = names
+  if (name === undefined) {
+    throw new Error(
+      "Use one of equals, contains, word, in, not, exists, or a range with gt, gte, lt or lte"
+    )
+  }
+  const isRange = names.every((name) => BOUNDS.has(name))
+  if (names.length > 1 && !isRange) throw new Error("Use only one test")
+  if (ignoreCase !== undefined) {
+    if (typeof ignoreCase !== "boolean") throw new Error("`ignoreCase` must be true or false")
+    if (!IGNORE_CASE_TESTS.has(name)) {
+      throw new Error("`ignoreCase` only works with equals, contains, word and in")
+    }
+  }
+  if (isRange) return matchAnyItem(compileRange(tests, target))
+
+  const value = tests[name]
+  if (name === "not") {
+    const matches = compile(value, target)
+    return (actual) => !matches(actual)
+  }
+  if (name === "exists") {
+    if (typeof value !== "boolean") throw new Error("`exists` must be true or false")
+    return (actual) => value === (Array.isArray(actual) ? actual.length > 0 : actual != null)
+  }
+
+  // toLowerCase does not depend on the locale, so results are the same everywhere
+  const fold = <T>(value: T) =>
+    ignoreCase && typeof value === "string" ? value.toLowerCase() : value
+
+  if (name === "equals" || name === "in") {
+    if (name === "in" && !Array.isArray(value)) throw new Error("`in` must be a list")
+    // Array.from turns the gaps of a sparse list into undefined, which is an error
+    const values = name === "in" ? Array.from(value as unknown[]) : [value]
+    const expected = values.map((value) => fold(target.scalar(checkScalar(value))))
+    return matchAnyItem((actual) => {
+      const folded = fold(actual)
+      return expected.some((value) => folded === value)
+    })
+  }
+
+  if (typeof value !== "string") throw new Error(`\`${name}\` must be text`)
+  if (name === "word" && value.trim() === "") throw new Error("`word` needs some text")
+  const text = fold(target.text(value))
+  const matches =
+    name === "word" ? compileWord(text) : (actual: string) => actual.includes(text)
+  return matchAnyItem((actual) => typeof actual === "string" && matches(fold(actual)))
+}
+
+/** Items that are lists or objects never match, as no test above does. */
+function matchAnyItem(matches: Matcher): Matcher {
+  return (actual) => (Array.isArray(actual) ? actual.some(matches) : matches(actual))
+}
+
+function checkScalar(value: unknown): Scalar {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  throw new Error("A value to match must be text, a finite number, a boolean or null")
+}
+
+function compileRange(bounds: Record<string, unknown>, target: Target): Matcher {
+  if (("gt" in bounds && "gte" in bounds) || ("lt" in bounds && "lte" in bounds)) {
+    throw new Error("A range can have one lower and one upper bound")
+  }
+  const values = Object.values(bounds)
+  if (values.every((value) => typeof value === "number" && Number.isFinite(value))) {
+    const within = compareWith(bounds as Record<string, number>)
+    return (actual) => {
+      const number = target.number(actual)
+      return number !== undefined && within(number)
+    }
+  }
+  if (values.every((value) => typeof value === "string")) {
+    const within = compareWith(
+      Object.fromEntries(Object.entries(bounds).map(([key, text]) => [key, target.text(text as string)]))
+    )
+    return (actual) => typeof actual === "string" && within(actual)
+  }
+  throw new Error("The bounds of a range must be finite numbers, or must all be text")
+}
+
+function compareWith<T extends string | number>({ gt, gte, lt, lte }: Record<string, T>) {
+  return (actual: T) =>
+    (gt === undefined || actual > gt) &&
+    (gte === undefined || actual >= gte) &&
+    (lt === undefined || actual < lt) &&
+    (lte === undefined || actual <= lte)
+}
+
+// Han, Hiragana, Katakana and Thai are written without spaces, so a word can
+// end anywhere beside them
+const WORD_CHARACTER = String.raw`(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}])[\p{L}\p{N}]`
+// A mark, such as an accent, belongs to the character before it
+const WORD_BOUNDARY = String.raw`(?!(?<=${WORD_CHARACTER}\p{M}*)(?:\p{M}|${WORD_CHARACTER}))`
+
+function compileWord(text: string): (actual: string) => boolean {
+  const escaped = text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")
+  const pattern = new RegExp(WORD_BOUNDARY + escaped + WORD_BOUNDARY, "u")
+  // Most text does not contain the word, and includes() is much faster
+  return (actual) => actual.includes(text) && pattern.test(actual)
+}
+
+/** Compiles the constraint of a param or field, and names it in errors. */
+function compileNamed(name: string, constraint: unknown, target: Target): Matcher {
+  try {
+    return compile(constraint, target)
+  } catch (error) {
+    // Unlike JSON, String() accepts every primitive value
+    const text =
+      typeof constraint === "object" ? JSON.stringify(constraint) : String(constraint)
+    throw new Error(`Invalid constraint for '${name}': ${text}. ${(error as Error).message}.`)
+  }
+}
+
+function matchAll(
+  matchers: Array<readonly [string, Matcher]>
+): (record: Record<string, unknown>) => boolean {
+  return (record) =>
+    matchers.every(([name, matches]) =>
+      // Every object inherits names such as `constructor`
+      matches(Object.hasOwn(record, name) ? record[name] : undefined)
+    )
 }
 
 /**
- * Reads a constraint as an operator object.
+ * Compiles filter constraints into a predicate over fields. Every constraint
+ * must match.
  *
- * @returns The operator, or `undefined` when the constraint is an exact value
- * @throws Error when a plain object is not a valid operator, so typos such as
- *   `{ contain: 'x' }` fail loudly instead of matching nothing
- */
-export function parseOperator(constraint: unknown): ConstraintOperator | undefined {
-  if (!isPlainObject(constraint)) return undefined
-
-  const describe = () =>
-    `Invalid constraint ${JSON.stringify(constraint)}. ` +
-    `Use { equals: value } or { contains: 'text' }, optionally with ignoreCase: true.`
-
-  // An undefined value counts as absent, as it would in JSON
-  const keys = Object.keys(constraint).filter((key) => constraint[key] !== undefined)
-  const hasEquals = keys.includes("equals")
-  const hasContains = keys.includes("contains")
-  if (hasEquals === hasContains || keys.some((key) => !OPERATOR_KEYS.has(key))) {
-    throw new Error(describe())
-  }
-  if (hasContains && typeof constraint.contains !== "string") {
-    throw new Error(describe())
-  }
-  if (keys.includes("ignoreCase") && typeof constraint.ignoreCase !== "boolean") {
-    throw new Error(describe())
-  }
-  return constraint as ConstraintOperator
-}
-
-/**
- * Compiles a constraint into a matcher.
- *
- * Exact values compare with strict equality. `{ equals }` does the same, and
- * with `ignoreCase` compares strings case-insensitively. `{ contains }`
- * substring-matches string values, and string arrays when any element
- * contains the needle.
- */
-export function compileConstraint(constraint: unknown): Matcher {
-  const operator = parseOperator(constraint)
-  if (!operator) return (actual) => actual === constraint
-
-  // toLowerCase is locale-independent, so results don't vary with the host locale
-  const fold = operator.ignoreCase ? (s: string) => s.toLowerCase() : (s: string) => s
-
-  if (operator.contains !== undefined) {
-    const needle = fold(operator.contains)
-    const hit = (value: unknown) => typeof value === "string" && fold(value).includes(needle)
-    return (actual) => (Array.isArray(actual) ? actual.some(hit) : hit(actual))
-  }
-
-  const expected = operator.equals
-  if (operator.ignoreCase && typeof expected === "string") {
-    const folded = fold(expected)
-    return (actual) => typeof actual === "string" && fold(actual) === folded
-  }
-  return (actual) => actual === expected
-}
-
-/**
- * Throws when a filter value is undefined, which is most likely a mistake.
- * Ignoring it would return documents that the filter was meant to exclude.
- */
-export function rejectUndefined(filter: Record<string, unknown>): void {
-  const missing = Object.keys(filter).find((key) => filter[key] === undefined)
-  if (missing !== undefined) throw new Error(`The filter for '${missing}' is undefined`)
-}
-
-/**
- * Compiles filter constraints into a record predicate. Every constraint must
- * match.
- *
- * @throws Error when a constraint is undefined
+ * @throws Error when a constraint is invalid or undefined
  */
 export function compileFilter(
-  filter: Record<string, unknown> | undefined
+  filter: object | undefined
 ): (record: Record<string, unknown>) => boolean {
-  rejectUndefined(filter ?? {})
-  const matchers = Object.entries(filter ?? {}).map(
-    ([key, constraint]) => [key, compileConstraint(constraint)] as const
+  return matchAll(
+    Object.entries(filter ?? {}).map(([name, constraint]) => {
+      // Ignoring it would return documents that the filter should exclude
+      if (constraint === undefined) throw new Error(`The filter for '${name}' is undefined`)
+      return [name, compileNamed(name, constraint, FIELD)] as const
+    })
   )
-  return (record) => matchers.every(([key, matches]) => matches(record[key]))
 }
 
 /**
- * Compiles scan constraints into a predicate over path params.
+ * Compiles scan constraints into a predicate over path params, which are
+ * always text. Constraints that are undefined, null or `{ equals: null }` are
+ * ignored.
  *
- * Path params are always strings, so exact values are compared as strings
- * (`scan({ year: 2024 })` matches `year: '2024'`). `undefined` and `null`
- * constraints are ignored, and so is `{ equals: null }`.
- *
- * Accented letters are compared in the form where `é` is one character (NFC), as
- * programs on macOS often save file names in another form.
+ * @throws Error when a constraint is invalid
  */
 export function compileScan(
-  scan: Record<string, unknown> | undefined
+  scan: object | undefined
 ): (params: Record<string, unknown>) => boolean {
   const matchers: Array<readonly [string, Matcher]> = []
-  for (const [key, constraint] of Object.entries(scan ?? {})) {
+  for (const [name, constraint] of Object.entries(scan ?? {})) {
     if (constraint === undefined || constraint === null) continue
-    const operator = parseOperator(constraint)
-    if (operator && operator.contains === undefined && operator.equals === null) continue
-    const normalized = !operator
-      ? String(constraint).normalize("NFC")
-      : operator.contains !== undefined
-        ? { ...operator, contains: operator.contains.normalize("NFC") }
-        : { ...operator, equals: String(operator.equals).normalize("NFC") }
-    matchers.push([key, compileConstraint(normalized)])
+    const matches = compileNamed(name, constraint, PARAM)
+    if (constraint.equals === null) continue
+    matchers.push([
+      name,
+      (param) => matches(typeof param === "string" ? param.normalize("NFC") : param),
+    ])
   }
-  return (params) => matchers.every(([key, matches]) => {
-      const param = params[key]
-      return matches(typeof param === "string" ? param.normalize("NFC") : param)
-    })
+  return matchAll(matchers)
 }
 
 /**
- * Returns the exact, case-sensitive string a scan constraint requires, or
- * `undefined` when the constraint can match more than one string. Resolvers
- * that enumerate paths use this to decide which params can narrow the search
- * up front.
+ * Checks the constraints of a query, for code that does not compile them.
+ *
+ * @throws Error when a constraint is invalid, or a filter is undefined
  */
-export function exactScanValue(constraint: unknown): string | undefined {
-  if (constraint === undefined || constraint === null) return undefined
-  const operator = parseOperator(constraint)
-  if (!operator) return String(constraint)
-  if (operator.contains !== undefined || operator.ignoreCase) return undefined
-  return operator.equals === null ? undefined : String(operator.equals)
+export function checkConstraints(scan: object | undefined, filter: object | undefined): void {
+  compileScan(scan)
+  compileFilter(filter)
 }

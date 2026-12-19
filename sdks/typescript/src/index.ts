@@ -35,6 +35,7 @@ export type {
   SortKey,
   ConstraintOperator,
   Constraints,
+  ScanConstraints,
 
   // Resolver types
   CollectionDescription,

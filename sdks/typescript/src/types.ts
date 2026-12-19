@@ -70,31 +70,87 @@ import type { SelectablePaths } from "./select-types.js"
 // Scan and Filter Constraints
 // =============================================================================
 
+type Scalar = string | number | boolean | null
+
+/** The values that a filter on the field can compare with. */
+type Comparable<T> = T extends readonly (infer Item)[] ? ScalarOf<Item> : ScalarOf<T>
+
+type ScalarOf<T> = unknown extends T
+  ? Scalar
+  : // Documents are not converted to match their schema, so their dates are text
+    T extends Date
+    ? string
+    : Extract<T, Scalar>
+
+type TestName =
+  | "equals" | "contains" | "word" | "in" | "not" | "exists"
+  | "gt" | "gte" | "lt" | "lte" | "ignoreCase"
+
+/** Adds the other names as `never`, as unions accept any member's properties. */
+type Only<T> = T extends unknown ? T & { [K in Exclude<TestName, keyof T>]?: never } : never
+
+type LowerBound<B> = { gt: B; gte?: never } | { gte: B; gt?: never }
+type UpperBound<B> = { lt: B; lte?: never } | { lte: B; lt?: never }
+
+/** Distributes over the types of bounds, as both bounds must have the same type. */
+type Range<B> = B extends unknown
+  ? LowerBound<B> | UpperBound<B> | (LowerBound<B> & UpperBound<B>)
+  : never
+
+/** Text fields take any text as a bound, even if their own type is narrower. */
+type BoundOf<V> = (V extends string ? string : never) | (V extends number ? number : never)
+
+type Test<V, Bound> =
+  | ([V] extends [never]
+      ? never
+      : { equals: V; ignoreCase?: boolean } | { in: readonly V[]; ignoreCase?: boolean })
+  | (Extract<V, string> extends never
+      ? never
+      : { contains: string; ignoreCase?: boolean } | { word: string; ignoreCase?: boolean })
+  | Range<Bound>
+  | { not: V | Only<Test<V, Bound>> }
+  | { exists: boolean }
+
 /**
- * Operator form of a scan or filter constraint.
+ * Operator form of a scan or filter constraint, for a field of type `T`. An
+ * object has exactly one test, and a range can have two bounds.
  *
- * - `equals` matches values that are strictly equal.
- * - `contains` matches string values that include the substring, and string
- *   arrays where any element includes it.
+ * - `equals` matches the same value.
+ * - `in` matches when `equals` would match any of the values.
+ * - `contains` matches text that includes the substring.
+ * - `word` matches text that includes the whole word or phrase.
+ * - `gt`, `gte`, `lt` and `lte` match numbers or text within the bounds.
+ * - `exists` tests whether there is a value other than null and the empty list.
+ * - `not` matches exactly what a value or another operator does not, which
+ *   includes documents without the field.
  *
- * Matching is case-sensitive. Set `ignoreCase: true` to compare strings
- * without regard to case. `ignoreCase` has no effect on non-string values.
+ * A list matches when any of its items does. Set `ignoreCase: true` beside
+ * `equals`, `in`, `contains` or `word` to compare text without regard to case.
  *
  * @example
  * { from: { equals: 'alice@example.com', ignoreCase: true } }
- * { subject: { contains: 'kickoff', ignoreCase: true } }
+ * { date: { gte: '2026-10-01', lt: '2026-12-16' } }
+ * { from: { not: { contains: 'noreply' } } }
  */
-export type ConstraintOperator<T = unknown> =
-  | { equals: T; contains?: never; ignoreCase?: boolean }
-  | { contains: string; equals?: never; ignoreCase?: boolean }
+export type ConstraintOperator<T = unknown> = Only<Test<Comparable<T>, BoundOf<Comparable<T>>>>
 
 /**
- * Constraints accepted by `scan()` and `filter()`. Each value is either an
- * exact value or a {@link ConstraintOperator}.
+ * Constraints accepted by `filter()`. Each value is either an exact value or a
+ * {@link ConstraintOperator}.
  */
 export type Constraints<T> = {
-  [K in keyof T]?: T[K] | ConstraintOperator<T[K]>
+  [K in keyof T]?: Comparable<T[K]> | ConstraintOperator<T[K]>
 }
+
+/**
+ * Constraints accepted by `scan()`. They are the same as for `filter()`, but
+ * text can also have numbers as bounds. The param is then read as a number.
+ */
+export type ScanConstraints<T> = {
+  [K in keyof T]?: Comparable<T[K]> | Only<Test<Comparable<T[K]>, ScanBoundOf<Comparable<T[K]>>>>
+}
+
+type ScanBoundOf<V> = BoundOf<V> | (V extends string ? number : never)
 
 // =============================================================================
 // QuerySpec
@@ -120,14 +176,16 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
   /**
    * Parameters for the initial scan phase (e.g., path params).
    * These narrow down which files/items to consider.
-   * Values are exact matches or operator objects such as { contains: '...' }.
+   * The query builder has checked that the constraints are valid.
+   * See {@link ConstraintOperator} for what they match.
    */
-  scan?: Constraints<TScan>
+  scan?: ScanConstraints<TScan>
 
   /**
    * Parameters for filtering scanned items.
    * Applied after scan to further reduce the result set.
-   * Values are exact matches or operator objects such as { contains: '...' }.
+   * The query builder has checked that the constraints are valid.
+   * See {@link ConstraintOperator} for what they match.
    */
   filter?: Constraints<TFilter>
 
