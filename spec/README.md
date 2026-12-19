@@ -266,7 +266,7 @@ A custom resolver is code that fetches records from somewhere other than Markdow
 | `fields` | Every field that the resolver has |
 | `records` | What the resolver returns. A case with an `error` only has them when they cause the error |
 | `searched` | `true` when the resolver says that it has already searched the text. The default is `false` |
-| `resolver` | Optional. The `fields`, the `searchedFields` and the `limit` that piq must give to the resolver. The order of the fields does not matter to a resolver. A case without `searchedFields` expects the same list as in `fields` |
+| `resolver` | Optional. The `fields`, the `fieldsWithoutSearch` and the `limit` that piq must give to the resolver. The order of the fields does not matter to a resolver. A case without `fieldsWithoutSearch` expects the same list as in `fields` |
 | `keys`, `rows`, `error` | The same as for files |
 
 A query runs in this order:
@@ -303,7 +303,7 @@ Otherwise, piq searches the fields that the resolver lists in `params` and `fron
 | List | Fields |
 | --- | --- |
 | `fields` | Those that the query selects, filters or sorts by. With a search, also every field in the resolver's list that piq searches |
-| `searchedFields` | Those that the query selects, filters or sorts by. These are enough when the resolver returns `searched: true`, so it does not have to fetch bodies that nobody selects |
+| `fieldsWithoutSearch` | Those that the query selects, filters or sorts by. These are enough when the resolver returns `searched: true`, so it does not have to fetch bodies that nobody selects |
 
 Without a search, both lists are the same.
 

@@ -55,7 +55,7 @@ char *piq_query(const uint8_t *request, size_t length);
  *
  *   {
  *     "fields": ["params.id", "frontmatter.from"],
- *     "searchedFields": ["params.id", "frontmatter.from"],
+ *     "fieldsWithoutSearch": ["params.id", "frontmatter.from"],
  *     "limit": 150
  *   }
  *
@@ -63,7 +63,7 @@ char *piq_query(const uint8_t *request, size_t length);
  * the limit to give to the resolver, or null when there is no limit to give.
  *
  * When the query has a "search", "fields" also has every field that piq searches.
- * "searchedFields" does not have them, as they are not needed when the resolver
+ * "fieldsWithoutSearch" does not have them, as they are not needed when the resolver
  * searches the text itself. Without a "search", both lists are the same.
  */
 char *piq_prepare_records(const uint8_t *request, size_t length);

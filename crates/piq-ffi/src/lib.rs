@@ -69,7 +69,7 @@ fn prepare_records(request: &[u8]) -> Result<String, Error> {
     let plan = RecordPlan::new(&fields, &query)?;
     let prepared = serde_json::json!({
         "fields": plan.fields(),
-        "searchedFields": plan.searched_fields(),
+        "fieldsWithoutSearch": plan.fields_without_search(),
         "limit": plan.resolver_limit(),
     });
     Ok(prepared.to_string())
@@ -248,7 +248,7 @@ mod tests {
             "query":{"filter":{"n":{"gt":1}},"select":["params.id"],"offset":1,"limit":2}"#;
         assert_eq!(
             call_function(piq_prepare_records, &format!("{{{query}}}")),
-            r#"{"fields":["params.id","frontmatter.n"],"searchedFields":["params.id","frontmatter.n"],"limit":3}"#
+            r#"{"fields":["params.id","frontmatter.n"],"fieldsWithoutSearch":["params.id","frontmatter.n"],"limit":3}"#
         );
         // Encoders can write the records before the query
         let records = [3, 1, 2].map(|n| {
@@ -287,7 +287,7 @@ mod tests {
         }
         assert_eq!(
             prepare("{}"),
-            r#"{"fields":[],"searchedFields":[],"limit":null}"#
+            r#"{"fields":[],"fieldsWithoutSearch":[],"limit":null}"#
         );
     }
 
@@ -297,7 +297,7 @@ mod tests {
             "query":{"search":"door","select":["params.id"]}"#;
         assert_eq!(
             call_function(piq_prepare_records, &format!("{{{query}}}")),
-            r#"{"fields":["params.id","frontmatter.to","body.raw"],"searchedFields":["params.id"],"limit":null}"#
+            r#"{"fields":["params.id","frontmatter.to","body.raw"],"fieldsWithoutSearch":["params.id"],"limit":null}"#
         );
         let run =
             |request: &str| call_function(piq_query_records, &format!("{{{query},{request}}}"));
