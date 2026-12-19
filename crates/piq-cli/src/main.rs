@@ -5,6 +5,7 @@ mod args;
 mod describe;
 mod output;
 mod paths;
+mod unique;
 
 use args::{Args, Request};
 use paths::Paths;

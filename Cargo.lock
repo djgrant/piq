@@ -414,6 +414,7 @@ dependencies = [
  "piq-config",
  "piq-core",
  "proptest",
+ "serde",
  "serde_json",
  "tempfile",
 ]

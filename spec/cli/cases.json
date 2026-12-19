@@ -1610,6 +1610,36 @@
     ]
   },
   {
+    "name": "rejects a repeated name in a JSON object",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"priority\":{\"gte\":1},\"priority\":{\"lt\":3}}",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "`priority` is repeated in an object"
+    ]
+  },
+  {
+    "name": "rejects a repeated name inside a group",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"any\":[{\"priority\":1,\"priority\":2}]}",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "`priority` is repeated in an object"
+    ]
+  },
+  {
     "name": "a constraint needs a field",
     "args": [
       "notes",

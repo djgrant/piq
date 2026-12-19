@@ -14,6 +14,7 @@ path = "src/main.rs"
 lexopt = "0.3"
 piq-config = { path = "../piq-config" }
 piq-core = { path = "../piq-core" }
+serde = "1"
 serde_json = "1"
 
 [dev-dependencies]

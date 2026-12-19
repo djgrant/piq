@@ -271,7 +271,7 @@ JSON can also express some filters on a single field that `field:op=value` canno
 
 - `--filter scores:gt=3 --filter scores:lt=6` matches the list `[1, 9]`, because 9 matches the first flag and 1 matches the second. The range in the table does not match this list.
 - Values in JSON are not converted, so `"2"` is text and `2` is a number. Params are always text, but a `--scan` still matches the number `2024` with the param `2024`.
-- Write each name only once in an object. If a name is repeated, `piq` only uses its last value. Use `all` to test a field twice.
+- Write each name only once in an object. A repeated name is an error. Use `all` to test a field twice.
 
 ### Errors
 
