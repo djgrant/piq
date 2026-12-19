@@ -31,8 +31,6 @@ pub struct Plan {
     pub(crate) base: String,
     pub(crate) pattern: PathPattern,
     pub(crate) scan: Vec<(usize, Constraint)>,
-    /// Set when a scan needs a param that the pattern does not have
-    pub(crate) matches_nothing: bool,
     /// Frontmatter keys to read, followed by their constraints if any
     pub(crate) keys: Vec<(String, Option<Constraint>)>,
     pub(crate) columns: Vec<Column>,
@@ -65,15 +63,16 @@ impl Plan {
             .collect();
 
         let mut scan = vec![];
-        let mut matches_nothing = false;
         for (name, constraint) in &query.scan {
-            let Some(constraint) = constraint.for_param() else {
-                continue;
-            };
-            match pattern.params.iter().position(|p| p == name) {
-                Some(index) => scan.push((index, constraint)),
-                None => matches_nothing |= !constraint.matches_param(None),
-            }
+            // With `not`, a typo in the name would match every file
+            let index = pattern.params.iter().position(|p| p == name);
+            let index = index.ok_or_else(|| {
+                let valid = pattern.params.join(", ");
+                Error::new(format!(
+                    "Unknown scan param '{name}'. Valid params: {valid}"
+                ))
+            })?;
+            scan.extend(constraint.for_param().map(|constraint| (index, constraint)));
         }
 
         let select = query
@@ -99,7 +98,6 @@ impl Plan {
             base: collection.base.clone(),
             pattern,
             scan,
-            matches_nothing,
             keys,
             columns,
             select,

@@ -68,6 +68,9 @@ describe("staticContent params that are not text", () => {
     [{ year: { in: [null] } }, []],
     [{ year: { not: null } }, ["a", "b", "c", "d"]],
     [{ year: "null" }, []],
+    // The params are not known, so an unknown one is missing from every item
+    [{ nope: "x" }, []],
+    [{ nope: { not: "x" } }, ["a", "b", "c", "d"]],
   ])("%j", async (scan, expected) => {
     const rows = await items.resolve({ scan, select: [] })
     expect(rows.map((row) => row.params?.id)).toEqual(expected)

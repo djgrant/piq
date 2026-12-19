@@ -180,6 +180,8 @@ An invalid constraint throws an error when the query runs, even if the collectio
 
 `undefined` is also an error as a filter, a test or a bound, because ignoring it would return documents that the filter should leave out. In `scan()`, a whole constraint that is `undefined` is ignored.
 
+With `fileMarkdown`, a scan on a param that the path pattern does not have is an error too. `staticContent` has no path pattern, so it treats the param as missing from every item.
+
 piq checks constraints before it calls the resolver, so custom resolvers only receive valid ones.
 
 ## Sorting and Limiting

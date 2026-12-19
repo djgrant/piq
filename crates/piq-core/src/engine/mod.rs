@@ -89,26 +89,24 @@ impl Plan {
 
         let mut candidates: Vec<Candidate> = vec![];
         let mut documents: Vec<Document> = vec![];
-        if !self.matches_nothing {
-            let mut listing = self.start_listing()?;
-            let mut batch = 1;
-            while !listing.dirs.is_empty() {
-                let paths = self.list(&mut listing, batch)?;
-                stats.listed += paths.len();
-                stats.list_time += lap();
+        let mut listing = self.start_listing()?;
+        let mut batch = 1;
+        while !listing.dirs.is_empty() {
+            let paths = self.list(&mut listing, batch)?;
+            stats.listed += paths.len();
+            stats.list_time += lap();
 
-                let start = candidates.len();
-                candidates.extend(paths.into_iter().filter_map(|path| self.match_path(path)));
-                stats.match_time += lap();
+            let start = candidates.len();
+            candidates.extend(paths.into_iter().filter_map(|path| self.match_path(path)));
+            stats.match_time += lap();
 
-                self.read_documents(&mut candidates, start, &mut documents, &mut stats)?;
-                stats.read_time += lap();
-                if self.limit.is_some_and(|limit| documents.len() >= limit) {
-                    // Documents in later directories sort after all of these
-                    break;
-                }
-                batch *= 4;
+            self.read_documents(&mut candidates, start, &mut documents, &mut stats)?;
+            stats.read_time += lap();
+            if self.limit.is_some_and(|limit| documents.len() >= limit) {
+                // Documents in later directories sort after all of these
+                break;
             }
+            batch *= 4;
         }
         // Without sort keys, this puts documents in path order
         documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));

@@ -1180,7 +1180,7 @@
     ]
   },
   {
-    "name": "a scan on an unknown param matches nothing",
+    "name": "rejects a scan on an unknown param",
     "files": {
       "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
     },
@@ -1195,7 +1195,45 @@
         "params.slug"
       ]
     },
-    "rows": []
+    "error": {}
+  },
+  {
+    "name": "rejects not on an unknown param",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "nope": {
+          "not": "x"
+        }
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a null scan on an unknown param",
+    "files": {
+      "a.md": "---\ntitle: T\nn: 1\n---\n\n# Hi\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "nope": null
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {}
   },
   {
     "name": "a null scan places no constraint",

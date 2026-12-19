@@ -372,15 +372,12 @@ fn object(entries: Vec<(&'static str, Value)>) -> Value {
 }
 
 fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
-    let names = [params, &["missing"]].concat();
     let param_value = prop_oneof![
         8 => select(NAMES).prop_map(|name| json!(name)),
         1 => Just(json!("ñ")),
         1 => select(&[9, 10, 2024][..]).prop_map(|n| json!(n)),
         1 => Just(Value::Null),
     ];
-    // Unknown params are rare, as they usually make the whole result empty
-    let param = prop_oneof![9 => select(params), 1 => select(names)];
     let paths: Vec<String> = params
         .iter()
         .map(|p| format!("params.{p}"))
@@ -398,7 +395,7 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
         .collect();
     let some = 1..selectable.len();
     (
-        vec((param, constraint(param_value.boxed())), 0..3),
+        vec((select(params), constraint(param_value.boxed())), 0..3),
         vec(
             (
                 select(FIELDS),

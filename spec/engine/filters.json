@@ -1942,60 +1942,6 @@
     ]
   },
   {
-    "name": "a scan on an unknown param treats it as missing",
-    "files": {
-      "a.md": "",
-      "b.en.md": "",
-      "c.fr.md": ""
-    },
-    "collection": {
-      "path": "{id}<.{lang}>.md"
-    },
-    "query": {
-      "scan": {
-        "nope": {
-          "not": "x"
-        }
-      },
-      "select": [
-        "params.id"
-      ]
-    },
-    "rows": [
-      {
-        "params.id": "a"
-      },
-      {
-        "params.id": "b"
-      },
-      {
-        "params.id": "c"
-      }
-    ]
-  },
-  {
-    "name": "a scan for exists true on an unknown param matches nothing",
-    "files": {
-      "a.md": "",
-      "b.en.md": "",
-      "c.fr.md": ""
-    },
-    "collection": {
-      "path": "{id}<.{lang}>.md"
-    },
-    "query": {
-      "scan": {
-        "nope": {
-          "exists": true
-        }
-      },
-      "select": [
-        "params.id"
-      ]
-    },
-    "rows": []
-  },
-  {
     "name": "a scan for a word tests directories",
     "files": {
       "art/a.md": "",

@@ -115,13 +115,8 @@ fn queries_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!(stats.opened, rows);
 
-    // A limit of zero and an unknown param need no files
-    for query in [
-        json!({ "select": ["frontmatter.n"], "limit": 0 }),
-        json!({ "select": ["frontmatter.n"], "scan": { "missing": "x" } }),
-        json!({ "select": ["frontmatter.n"], "scan": { "missing": { "exists": true } } }),
-    ] {
-        let (rows, stats) = run(&dir, query);
-        assert_eq!((rows, stats.opened), (0, 0));
-    }
+    // A limit of zero needs no files
+    let query = json!({ "select": ["frontmatter.n"], "limit": 0 });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (0, 0));
 }
