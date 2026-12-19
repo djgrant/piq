@@ -2,7 +2,7 @@ use crate::output::Format;
 use crate::Result;
 use indexmap::IndexMap;
 use lexopt::prelude::*;
-use piq_core::{js_number, Bound, Constraint, Direction, Query, Range, SortKey, Value};
+use piq_core::{js_number, Bound, Conditions, Constraint, Direction, Query, Range, SortKey, Value};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -36,6 +36,7 @@ impl Args {
     pub fn parse(args: &[OsString]) -> Result<Self> {
         let mut parser = lexopt::Parser::from_args(args);
         let mut query = Query::default();
+        let (mut scan, mut filter) = (IndexMap::new(), IndexMap::new());
         let mut positional: Option<String> = None;
         let mut select: Option<String> = None;
         let mut formats: Vec<(String, Format)> = vec![];
@@ -49,12 +50,12 @@ impl Args {
                         parse_constraint(&parser.value()?.string()?, "scan", |text| {
                             Value::String(text.to_owned())
                         })?;
-                    add_constraint(&mut query.scan, field, constraint);
+                    add_constraint(&mut scan, field, constraint);
                 }
                 Long("filter") => {
                     let (field, constraint) =
                         parse_constraint(&parser.value()?.string()?, "filter", parse_scalar)?;
-                    add_constraint(&mut query.filter, field, constraint);
+                    add_constraint(&mut filter, field, constraint);
                 }
                 Long("select") => select = Some(parser.value()?.string()?),
                 Long("sort") => query.sort.push(parse_sort(&parser.value()?.string()?)?),
@@ -121,6 +122,8 @@ impl Args {
                 "--select is required. Run 'piq {collection} --schema' to see selectable paths."
             )
         })?;
+        query.scan = Conditions::Fields(scan);
+        query.filter = Conditions::Fields(filter);
         query.select = select
             .split(',')
             .map(str::trim)

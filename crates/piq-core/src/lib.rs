@@ -18,6 +18,7 @@
 //! `spec/engine` defines the behaviour every engine must share.
 
 mod collection;
+mod conditions;
 mod constraint;
 mod document;
 mod engine;
@@ -31,6 +32,7 @@ mod unicode;
 mod value;
 
 pub use collection::{BodyPart, Collection};
+pub use conditions::Conditions;
 pub use constraint::{Bound, Constraint, Range};
 pub use document::{parse_body, parse_frontmatter};
 pub use engine::Stats;

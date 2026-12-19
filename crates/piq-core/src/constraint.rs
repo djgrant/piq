@@ -62,6 +62,18 @@ impl Constraint {
         }
     }
 
+    /// Returns whether this is `equals: null`, which places no constraint on a
+    /// param.
+    pub(crate) fn is_null(&self) -> bool {
+        matches!(
+            self,
+            Self::Equals {
+                value: Value::Null,
+                ..
+            }
+        )
+    }
+
     /// Checks the rules that the types do not enforce. The error says what is
     /// wrong with the constraint.
     pub(crate) fn check(&self) -> Result<(), &'static str> {
@@ -91,10 +103,7 @@ impl Constraint {
     /// composed strings. Returns `None` for null, which places no constraint on
     /// a param.
     pub(crate) fn for_param(&self) -> Option<Self> {
-        if let Self::Equals {
-            value: Value::Null, ..
-        } = self
-        {
+        if self.is_null() {
             return None;
         }
         let mut constraint = self.clone();
@@ -327,10 +336,13 @@ impl Serialize for Constraint {
 
 impl<'de> Deserialize<'de> for Constraint {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let json = Json::deserialize(deserializer)?;
-        parse(&json)
-            .map_err(|problem| de::Error::custom(format!("Invalid constraint {json}. {problem}.")))
+        parse_json(&Json::deserialize(deserializer)?).map_err(de::Error::custom)
     }
+}
+
+/// Reads the JSON form of a constraint. The error is a message for the user.
+pub(crate) fn parse_json(json: &Json) -> Result<Constraint, String> {
+    parse(json).map_err(|problem| format!("Invalid constraint {json}. {problem}."))
 }
 
 fn parse(json: &Json) -> Result<Constraint, String> {

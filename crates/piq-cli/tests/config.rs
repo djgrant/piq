@@ -285,6 +285,7 @@ fn a_generator_can_answer_queries_itself() {
             "filter": {},
             "select": ["params.id", "frontmatter.*"],
             "sort": [{ "path": "params.id", "direction": "desc" }],
+            "offset": null,
             "limit": 3,
         }})
     );

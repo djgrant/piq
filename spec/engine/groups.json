@@ -1,0 +1,1796 @@
+[
+  {
+    "name": "any matches when one of its items does",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "from": {
+              "contains": "acme"
+            }
+          },
+          {
+            "subject": {
+              "word": "invoice",
+              "ignoreCase": true
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "all matches when every item does",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "subject": {
+              "word": "invoice",
+              "ignoreCase": true
+            }
+          },
+          {
+            "subject": {
+              "word": "overdue",
+              "ignoreCase": true
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "several fields in an item all have to match",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "from": "acme",
+            "subject": {
+              "word": "invoice",
+              "ignoreCase": true
+            }
+          },
+          {
+            "from": "sam",
+            "subject": {
+              "word": "lunch",
+              "ignoreCase": true
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "any can be inside all",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "any": [
+              {
+                "from": "acme"
+              },
+              {
+                "n": 3
+              }
+            ]
+          },
+          {
+            "subject": {
+              "word": "invoice",
+              "ignoreCase": true
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "all can be inside any",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "all": [
+              {
+                "subject": {
+                  "word": "invoice",
+                  "ignoreCase": true
+                }
+              },
+              {
+                "subject": {
+                  "word": "overdue",
+                  "ignoreCase": true
+                }
+              }
+            ]
+          },
+          {
+            "n": 2
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "groups can be nested several times",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "all": [
+              {
+                "any": [
+                  {
+                    "n": 1
+                  },
+                  {
+                    "n": 2
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "any": [
+                      {
+                        "n": 2
+                      },
+                      {
+                        "n": 3
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a group can have one item",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "from": "acme"
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a group can repeat an item",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "from": "acme"
+          },
+          {
+            "from": "acme"
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "no item has to match",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "from": "x"
+          },
+          {
+            "n": 9
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a field that is missing can still match another item",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": {
+              "exists": false
+            }
+          },
+          {
+            "n": {
+              "gt": 2
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "not works inside a group",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "from": {
+              "not": "acme"
+            }
+          },
+          {
+            "n": {
+              "not": {
+                "lt": 2
+              }
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "filters for the same field in different items of any",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {
+            "n": 3
+          },
+          {
+            "n": 4
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "null in a filter is a constraint inside a group",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n",
+      "e.md": "---\nn: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": null
+          },
+          {
+            "n": 2
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "an empty list for in is a constraint that matches nothing",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": {
+              "in": []
+            }
+          },
+          {
+            "n": 2
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "one range has to match a single item of a list",
+    "files": {
+      "both.md": "---\nv: [1, 9]\n---\n",
+      "between.md": "---\nv: [4]\n---\n",
+      "low.md": "---\nv: [1]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": 3,
+          "lt": 6
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "between"
+      }
+    ]
+  },
+  {
+    "name": "each item of all can match a different item of a list",
+    "files": {
+      "both.md": "---\nv: [1, 9]\n---\n",
+      "between.md": "---\nv: [4]\n---\n",
+      "low.md": "---\nv: [1]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "v": {
+              "gt": 3
+            }
+          },
+          {
+            "v": {
+              "lt": 6
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "between"
+      },
+      {
+        "params.id": "both"
+      }
+    ]
+  },
+  {
+    "name": "all can ask for several values of a list",
+    "files": {
+      "both.md": "---\nv: [1, 9]\n---\n",
+      "between.md": "---\nv: [4]\n---\n",
+      "low.md": "---\nv: [1]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "v": 1
+          },
+          {
+            "v": 9
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "both"
+      }
+    ]
+  },
+  {
+    "name": "a filter outside any also has to match",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "from": "sam"
+          },
+          {
+            "any": [
+              {
+                "n": 1
+              },
+              {
+                "n": 3
+              }
+            ]
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a group works when every field is selected",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {
+            "subject": {
+              "word": "lunch",
+              "ignoreCase": true
+            }
+          }
+        ]
+      },
+      "select": [
+        "frontmatter.n",
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.n": 1,
+        "frontmatter.from": "acme",
+        "frontmatter.subject": "Invoice overdue"
+      },
+      {
+        "frontmatter.from": "sam",
+        "frontmatter.subject": "Lunch"
+      }
+    ]
+  },
+  {
+    "name": "a field can be called any or all",
+    "files": {
+      "x.md": "---\nany: 1\nall: [1, 2]\n---\n",
+      "y.md": "---\nany: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": 1,
+        "all": {
+          "contains": "x"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a filter on a field called any",
+    "files": {
+      "x.md": "---\nany: 1\nall: [1, 2]\n---\n",
+      "y.md": "---\nany: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": 1
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "x"
+      }
+    ]
+  },
+  {
+    "name": "a filter object on a field called all",
+    "files": {
+      "x.md": "---\nany: 1\nall: [1, 2]\n---\n",
+      "y.md": "---\nany: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": {
+          "in": [
+            2
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "x"
+      }
+    ]
+  },
+  {
+    "name": "null for a field called any",
+    "files": {
+      "x.md": "---\nany: 1\nall: [1, 2]\n---\n",
+      "y.md": "---\nany: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": null
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "y"
+      }
+    ]
+  },
+  {
+    "name": "fields called any and all inside a group",
+    "files": {
+      "x.md": "---\nany: 1\nall: [1, 2]\n---\n",
+      "y.md": "---\nany: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "any": null
+          },
+          {
+            "all": 2
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "x"
+      },
+      {
+        "params.id": "y"
+      }
+    ]
+  },
+  {
+    "name": "any works in a scan",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": 2023,
+            "slug": "a"
+          },
+          {
+            "year": {
+              "gte": 2025
+            }
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2023/a.md"
+      },
+      {
+        "file.path": "$BASE/2025/c.md"
+      }
+    ]
+  },
+  {
+    "name": "all works in a scan",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "all": [
+          {
+            "year": {
+              "not": "2023"
+            }
+          },
+          {
+            "year": {
+              "not": "2025"
+            }
+          },
+          {
+            "slug": "b"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2024/b.md"
+      }
+    ]
+  },
+  {
+    "name": "two exact scans for the same param match nothing",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "all": [
+          {
+            "year": "2023"
+          },
+          {
+            "year": "2024"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "an exact scan and another scan for the same param",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "all": [
+          {
+            "year": "2024"
+          },
+          {
+            "year": {
+              "gt": 2000
+            }
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2024/a.md"
+      },
+      {
+        "file.path": "$BASE/2024/b.md"
+      }
+    ]
+  },
+  {
+    "name": "null beside another scan in an item places no constraint",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": null,
+            "slug": "a"
+          },
+          {
+            "year": "2025"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2023/a.md"
+      },
+      {
+        "file.path": "$BASE/2024/a.md"
+      },
+      {
+        "file.path": "$BASE/2025/c.md"
+      }
+    ]
+  },
+  {
+    "name": "a scan for not null is a constraint that always matches",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": {
+              "not": null
+            }
+          },
+          {
+            "slug": "a"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2023/a.md"
+      },
+      {
+        "file.path": "$BASE/2023/b.md"
+      },
+      {
+        "file.path": "$BASE/2024/a.md"
+      },
+      {
+        "file.path": "$BASE/2024/b.md"
+      },
+      {
+        "file.path": "$BASE/2025/c.md"
+      }
+    ]
+  },
+  {
+    "name": "a scan group matches files without the param",
+    "files": {
+      "2024/a.md": "",
+      "a.md": "",
+      "b.md": ""
+    },
+    "collection": {
+      "path": "<{year}/>{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": {
+              "exists": false
+            }
+          },
+          {
+            "slug": "b"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/a.md"
+      },
+      {
+        "file.path": "$BASE/b.md"
+      }
+    ]
+  },
+  {
+    "name": "a scan group on an optional param keeps files that match another item",
+    "files": {
+      "2024/a.md": "",
+      "a.md": "",
+      "b.md": ""
+    },
+    "collection": {
+      "path": "<{year}/>{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": 2024
+          },
+          {
+            "slug": "b"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2024/a.md"
+      },
+      {
+        "file.path": "$BASE/b.md"
+      }
+    ]
+  },
+  {
+    "name": "a limit works with a scan group on directories in sort order",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": "2023"
+          },
+          {
+            "slug": "a"
+          }
+        ]
+      },
+      "select": [
+        "file.path"
+      ],
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        }
+      ],
+      "limit": 1
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2024/a.md"
+      }
+    ]
+  },
+  {
+    "name": "does not open files that a scan group rules out",
+    "files": {
+      "good.md": "---\nn: 1\n---\n",
+      "bad.md": "---\nn: 1\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "id": "good"
+          },
+          {
+            "id": "other"
+          }
+        ]
+      },
+      "select": [
+        "params.id",
+        "frontmatter.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "good",
+        "frontmatter.n": 1
+      }
+    ]
+  },
+  {
+    "name": "a scan group and a filter group both have to match",
+    "files": {
+      "a.md": "---\nfrom: acme\nsubject: Invoice overdue\nn: 1\n---\n",
+      "b.md": "---\nfrom: acme\nsubject: Hello\nn: 2\n---\n",
+      "c.md": "---\nfrom: sam\nsubject: Your invoice\nn: 3\n---\n",
+      "d.md": "---\nfrom: sam\nsubject: Lunch\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          }
+        ]
+      },
+      "filter": {
+        "any": [
+          {
+            "n": 2
+          },
+          {
+            "n": 3
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "rejects any without items",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": []
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects all without items",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": []
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a scan group without items",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "any": []
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a group without items inside a group",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {
+            "all": []
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a group beside a field",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          }
+        ],
+        "n": 1
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects any beside all",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          }
+        ],
+        "all": [
+          {
+            "n": 1
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects any beside a field called all",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          }
+        ],
+        "all": 1
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an empty object in any",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {}
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an empty object in all",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "all": [
+          {
+            "n": 1
+          },
+          {}
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a scan item with only null",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "id": "a"
+          },
+          {
+            "id": null
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a scan item in all with only null",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "all": [
+          {
+            "id": "a"
+          },
+          {
+            "id": {
+              "equals": null
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an item that is text",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          "n"
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an item that is null",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          null
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an item that is a list",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          [
+            {
+              "n": 1
+            }
+          ]
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a filter that is a list",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": [
+        {
+          "n": 1
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid filter inside a group",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {
+            "n": {
+              "gt": 1,
+              "gte": 1
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid filter in an item that is never reached",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": {
+              "exists": true
+            }
+          },
+          {
+            "n": {
+              "word": ""
+            }
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a list as a value inside a group",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": [
+              1
+            ]
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a group as the filter for a field",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "n": {
+          "any": [
+            {
+              "equals": 1
+            }
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid scan inside a group",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "all": [
+          {
+            "any": [
+              {
+                "id": {
+                  "contain": "a"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an unknown param inside a group",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "id": "a"
+          },
+          {
+            "slug": "a"
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects null for an unknown param inside a group",
+    "files": {
+      "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "id": "a",
+            "slug": null
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  }
+]

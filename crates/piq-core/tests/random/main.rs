@@ -12,6 +12,7 @@ mod reference;
 
 use generate::{Collection, Scenario};
 use piq_core::{Keys, Plan, Query};
+use proptest::option;
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestCaseError};
 use serde_json::{json, Map, Value};
@@ -83,20 +84,26 @@ proptest! {
     // with the engine
 
     #[test]
-    fn a_limit_returns_the_first_rows(scenario in generate::scenario(), limit in 0usize..30) {
+    fn an_offset_and_a_limit_return_a_part_of_all_rows(
+        scenario in generate::scenario(),
+        offset in option::of(0usize..30),
+        limit in option::of(0usize..30),
+    ) {
         let Scenario { collection, queries, threads } = scenario;
         let dir = collection.write();
         for mut query in queries {
             let run = |query: &Value| run(dir.path(), collection.template.pattern, query, threads);
+            query.as_object_mut().unwrap().remove("offset");
             query.as_object_mut().unwrap().remove("limit");
-            let mut all = run(&query);
-            if let Ok(rows) = &mut all {
-                rows.truncate(limit);
-            }
+            let all = run(&query).map(|rows| {
+                let rows = rows.into_iter().skip(offset.unwrap_or(0));
+                rows.take(limit.unwrap_or(usize::MAX)).collect::<Vec<_>>()
+            });
+            query["offset"] = json!(offset);
             query["limit"] = json!(limit);
-            let limited = run(&query);
-            if limited != all {
-                let problem = format!("without a limit {all:?}\n   with a limit {limited:?}");
+            let part = run(&query);
+            if part != all {
+                let problem = format!("expected from all rows {all:?}\n got {part:?}");
                 return Err(fail(&collection, &query, problem));
             }
         }
@@ -108,6 +115,7 @@ proptest! {
         let dir = collection.write();
         for mut query in queries {
             let run = |query: &Value| run(dir.path(), collection.template.pattern, query, threads);
+            query.as_object_mut().unwrap().remove("offset");
             query.as_object_mut().unwrap().remove("limit");
             query["select"].as_array_mut().unwrap().push(json!("file.path"));
             let some = run(&query);

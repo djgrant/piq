@@ -6,7 +6,7 @@ use crate::document::frontmatter::{
     self, find_fence, AllKeys, Fence, Visitor, MALFORMED, NOT_CLOSED,
 };
 use crate::document::markdown::{body_part, body_text};
-use crate::plan::{Field, Plan};
+use crate::plan::{Field, Key, Plan};
 use crate::{BodyPart, Constraint, Error, Value};
 use std::fs::File;
 use std::io::{self, Read};
@@ -24,9 +24,10 @@ pub struct Contents {
 /// Frontmatter is usually shorter than this, so one read is enough.
 const READ_SIZE: usize = 8192;
 
-/// Finds the plan's keys, and stops at the first value its filter rejects.
+/// Finds the plan's keys, and stops at the first value that a test which always
+/// has to match rejects.
 struct PlanKeys<'a> {
-    keys: &'a [(String, Option<Constraint>)],
+    keys: &'a [Key],
     values: Vec<Option<Value>>,
     seen: Vec<bool>,
     remaining: usize,
@@ -60,8 +61,8 @@ impl Visitor for PlanKeys<'_> {
     }
 }
 
-fn accepts(constraint: &Option<Constraint>, value: Option<&Value>) -> bool {
-    constraint.as_ref().is_none_or(|c| c.matches(value))
+fn accepts(constraints: &[Constraint], value: Option<&Value>) -> bool {
+    constraints.iter().all(|c| c.matches(value))
 }
 
 pub fn body_value(part: BodyPart, contents: &Contents) -> Value {
@@ -138,7 +139,11 @@ impl Plan {
             .keys
             .iter()
             .zip(&values)
-            .all(|((_, c), v)| accepts(c, v.as_ref()));
+            .all(|((_, c), v)| accepts(c, v.as_ref()))
+            && self
+                .filter_groups
+                .iter()
+                .all(|group| group.matches(&|i, c| c.matches(values[i].as_ref())));
         accepted.then_some((values, all.0))
     }
 

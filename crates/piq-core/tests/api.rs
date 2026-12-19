@@ -1,6 +1,8 @@
 //! The parts of the Rust interface that the shared cases do not reach.
 
-use piq_core::{parse_frontmatter, Collection, Constraint, Direction, Plan, Query, Value};
+use piq_core::{
+    parse_frontmatter, Collection, Conditions, Constraint, Direction, Plan, Query, Value,
+};
 use std::fs;
 
 #[test]
@@ -31,6 +33,17 @@ fn builds_and_runs_a_query() {
 
     let rows = run(&query.clone().scan("id", text("a"))).unwrap();
     assert_eq!(rows.len(), 1);
+
+    // A second filter on the same field does not replace the first
+    let rows = run(&query.clone().filter("kind", text("other"))).unwrap();
+    assert!(rows.is_empty());
+    let mut either = Query::select(["params.id"]).offset(1);
+    either.add_scan(Conditions::Any(vec![
+        Conditions::field("id", text("a")),
+        Conditions::field("id", text("c")),
+    ]));
+    let rows = run(&either).unwrap();
+    assert_eq!(rows.to_json_documents(), r#"[{"params":{"id":"c"}}]"#);
 
     // A wildcard replaces the fields beside it, in either order
     let expected = r#"[{"frontmatter":{"n":1,"kind":"note"},"params":{"id":"a"}}]"#;

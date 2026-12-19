@@ -23,7 +23,7 @@ Inside `piq-core`, a query passes through these modules:
 2. `engine/list` lists files, and skips directories that the path pattern cannot match.
 3. `path_pattern` extracts params from each path.
 4. `engine/read` opens files and uses `document` to parse only the fields the plan needs.
-5. `engine` sorts and limits, and decides when it can stop listing and reading.
+5. `engine` sorts, applies the offset and the limit, and decides when it can stop listing and reading.
 6. `rows` names the values and writes JSON.
 
 `piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases. `Piq` in `sdks/swift` runs `piq-ffi`, which `pok build swift` packs for SwiftPM. On Linux it packs a build for glibc, and a build for musl that apps built with Swift's Static Linux SDK use.
