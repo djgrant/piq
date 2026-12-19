@@ -4,7 +4,7 @@
  * Runtime transformation of namespaced results to flat objects.
  */
 
-import { readField } from "./record.js"
+import { readField, readNamespace } from "./record.js"
 
 // =============================================================================
 // Utility Functions
@@ -84,7 +84,8 @@ export function expandWildcards(
 /**
  * Transform a namespaced result to a flat object using selected paths.
  *
- * The final segment of each path becomes the property name in the result.
+ * The final segment of each path becomes the property name in the result. A
+ * wildcard keeps the whole name of each field, also when the name has dots.
  *
  * @param namespacedResult - The source object with namespaced structure
  * @param selectPaths - Array of dot-paths to extract (may include wildcards)
@@ -101,15 +102,14 @@ export function undot<T extends Record<string, unknown>>(
   namespacedResult: T,
   selectPaths: string[]
 ): Record<string, unknown> {
-  // First expand any wildcards
-  const expandedPaths = expandWildcards(selectPaths, namespacedResult)
-
   const result: Record<string, unknown> = {}
 
-  for (const path of expandedPaths) {
-    const fieldName = getFieldName(path)
-    const value = readField(namespacedResult, path)
-    result[fieldName] = value
+  for (const path of selectPaths) {
+    if (path.endsWith(".*")) {
+      Object.assign(result, readNamespace(namespacedResult, getNamespace(path)))
+    } else {
+      result[getFieldName(path)] = readField(namespacedResult, path)
+    }
   }
 
   return result
@@ -140,13 +140,8 @@ export function undotWithAliases<T extends Record<string, unknown>>(
   for (const [alias, path] of Object.entries(aliases)) {
     // Handle wildcards in aliased paths (unusual but supported)
     if (path.endsWith(".*")) {
-      const expandedPaths = expandWildcards([path], namespacedResult)
-      for (const expandedPath of expandedPaths) {
-        const fieldName = getFieldName(expandedPath)
-        const value = readField(namespacedResult, expandedPath)
-        // For wildcards in aliases, we use the field name since alias can't represent multiple
-        result[fieldName] = value
-      }
+      // For wildcards in aliases, we use the field name since alias can't represent multiple
+      Object.assign(result, readNamespace(namespacedResult, getNamespace(path)))
     } else {
       const value = readField(namespacedResult, path)
       result[alias] = value

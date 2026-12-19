@@ -98,13 +98,10 @@ const nameByLastPart = (row: object) =>
     Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])
   )
 
-function expectRows(actual: unknown[], base: string, { keys, query, rows }: EngineCase): void {
-  let expected = JSON.parse(
+function expectRows(actual: unknown[], base: string, { query, rows }: EngineCase): void {
+  const expected = JSON.parse(
     JSON.stringify(rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
   ) as object[]
-  if (keys === "name") {
-    expected = expected.map(nameByLastPart)
-  }
   if (query.sort) expect(toJson(actual)).toEqual(expected)
   else expect(asSet(toJson(actual))).toEqual(asSet(expected))
 }
