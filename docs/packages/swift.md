@@ -288,7 +288,7 @@ XCTAssertEqual(resolved.records.count, 2)
 | --- | --- |
 | macOS | macOS 11 |
 | Linux | Swift 6.2 and glibc 2.34 |
-| Linux, with the Static Linux SDK | Swift 6.2, and `Piq` 1.0.0-rc.3 or later |
+| Linux, with the Static Linux SDK | Swift 6.2 |
 
 Swift's [Static Linux SDK](https://www.swift.org/documentation/articles/static-linux-getting-started.html) builds apps that contain their own C library, which is called musl. These apps also run on systems without glibc, such as Alpine:
 
@@ -296,11 +296,11 @@ Swift's [Static Linux SDK](https://www.swift.org/documentation/articles/static-l
 swift build --swift-sdk x86_64-swift-linux-musl   # or aarch64-swift-linux-musl
 ```
 
-Version 1 is a release candidate, so ask for an exact version:
+Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/djgrant/piq.git", exact: "1.0.0-rc.3")
+    .package(url: "https://github.com/djgrant/piq.git", from: "1.0.0")
 ],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "Piq", package: "piq")])

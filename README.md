@@ -18,10 +18,10 @@ A document-based, cost-aware query interface, with a Rust core and a TypeScript 
 
 ## Installation
 
-For TypeScript, install the SDK. It includes the engine, so you don't need Rust. Version 1 is a release candidate for now, so ask for `rc`:
+For TypeScript, install the SDK. It includes the engine, so you don't need Rust:
 
 ```bash
-npm install piqit@rc
+npm install piqit
 ```
 
 To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup). It's a native program, and it reads collections from a `piq.config.ts`, `piq.config.swift` or `piq.json`.
