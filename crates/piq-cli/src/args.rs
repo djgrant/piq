@@ -1,4 +1,5 @@
 use crate::output::Format;
+use crate::unique::UniqueNames;
 use crate::Result;
 use lexopt::prelude::*;
 use piq_core::{js_number, Bound, Conditions, Constraint, Direction, Query, Range, SortKey, Value};
@@ -153,6 +154,7 @@ fn parse_conditions(
 ) -> Result<Conditions> {
     if input.trim_start().starts_with('{') {
         return serde_json::from_str(input)
+            .and_then(|UniqueNames| serde_json::from_str(input))
             .map_err(|e| format!("--{flag} {input} is not valid: {e}").into());
     }
     let (field, constraint) = parse_constraint(input, flag, parse_value)?;

@@ -71,10 +71,6 @@ function createResolver(base: string, { collection }: EngineCase) {
   })
 }
 
-/** Rows can only have full paths as keys when there are no wildcards. */
-const usesNames = (keys: EngineCase["keys"], { select }: EngineCase["query"]) =>
-  keys === "name" || select.some((path) => path.endsWith(".*"))
-
 async function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unknown[]> {
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
@@ -84,7 +80,7 @@ async function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unk
   if (query.offset !== undefined) builder = builder.offset(query.offset)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   // Aliasing each path to itself gives rows keyed by the full path
-  return usesNames(keys, query)
+  return keys === "name"
     ? builder.select(...query.select).exec()
     : builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
 }
@@ -97,7 +93,7 @@ function expectRows(actual: unknown[], base: string, { keys, query, rows }: Engi
   let expected = JSON.parse(
     JSON.stringify(rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
   ) as object[]
-  if (usesNames(keys, query)) {
+  if (keys === "name") {
     expected = expected.map((row) =>
       Object.fromEntries(
         Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])

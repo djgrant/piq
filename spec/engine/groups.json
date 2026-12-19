@@ -721,15 +721,16 @@
         "frontmatter.*"
       ]
     },
+    "keys": "name",
     "rows": [
       {
-        "frontmatter.n": 1,
-        "frontmatter.from": "acme",
-        "frontmatter.subject": "Invoice overdue"
+        "n": 1,
+        "from": "acme",
+        "subject": "Invoice overdue"
       },
       {
-        "frontmatter.from": "sam",
-        "frontmatter.subject": "Lunch"
+        "from": "sam",
+        "subject": "Lunch"
       }
     ]
   },
