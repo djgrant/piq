@@ -1,5 +1,65 @@
 # piqit
 
+## 1.0.0-rc.3
+
+### Minor Changes
+
+- e25f81e: `scan()` and `filter()` have new filters:
+
+  - `{ gte: '2026-10-01', lt: '2026-12-16' }` matches a range of numbers or text. `gt` and `lte` work too. A param is read as a number when the bound is a number.
+  - `{ in: ['a', 'b'] }` matches any of the values.
+  - `{ not: 'a' }` and `{ not: { contains: 'a' } }` match everything that the filter inside does not, which includes documents without the field.
+  - `{ exists: true }` matches fields that are not missing, null or an empty list.
+  - `{ word: 'art' }` matches a whole word or phrase.
+
+  The `piq` command has them too, such as `--filter date:gte=2026-10-01` and `--filter from:not:contains=noreply`. So does the Swift library, such as `.filter("from", .not(.contains("noreply")))`.
+
+  Breaking changes:
+
+  - A scan on a param that the path does not have is an error, in `fileMarkdown`, the `piq` command and Swift. Before, it returned no rows. `staticContent` still treats the param as missing.
+  - Every filter matches a list when it matches any of the items, except `not` and `exists`. Before, only `contains` did. `{ not: 'a' }` leaves out every list that contains `a`.
+  - A list, an object, a `Date`, `NaN` or infinity as a value to match is an error.
+  - An undefined test beside another one, such as `{ equals: 'a', contains: undefined }`, is an error. It was ignored before.
+  - Types only accept filters that suit the field. For example, `contains` needs text or a list of text, and a `Date` field takes text, as piq reads dates as text.
+  - piq checks filters before it calls a custom resolver, and throws if any of them is invalid.
+
+- 5fb8508: `scan()` and `filter()` take groups. `any` matches when at least one item does, and `all` when every item does:
+
+  ```ts
+  .filter({ any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] })
+  ```
+
+  `offset(50)` leaves out the first 50 rows, after sorting and before the limit.
+
+  The `piq` command has `--offset`, and its `--scan` and `--filter` flags also take a JSON object, which can be a group. The Swift library has `.offset(50)`, and groups such as `.filter(.any(.field("from", .contains("acme")), .field("to", .contains("acme"))))`.
+
+  To find lists with a single item between two bounds, use one range, such as `--filter '{ "scores": { "gt": 3, "lt": 6 } }'`. With two flags or calls, a different item can match each bound.
+
+  Breaking changes:
+
+  - In TypeScript, `scan()`, `filter()`, `sort()`, `offset()` and `limit()` return a new query, as `select()` does, and no longer change the query that you call them on. Code that ignores the result, such as `if (recent) query.filter(...)`, now has no effect. Write `query = query.filter(...)` instead.
+  - When `scan()` or `filter()` is called again for the same field, both calls have to match. Before, the second call replaced the first. This also applies to repeated `--scan` and `--filter` flags, and to Swift.
+  - An object with a list under `any` or `all` is a group. Filters on fields with these names still work, as a filter is never a list.
+  - `filter(undefined)`, `filter(null)` and `scan(null)` are errors. So is anything else that is not a plain object, such as a `Map` or an instance of a class.
+  - In Swift, `Constraint` is no longer `Encodable`.
+
+  For authors of custom resolvers:
+
+  A custom resolver applies `scan` and `filter` in its own code, and piq does not notice when it ignores one. Check your resolver before you update, or it can return the wrong rows. TypeScript only reports code that reads a field before it checks for a group. It does not report code that loops over the filter, such as with `Object.entries`, and plain JavaScript reports neither.
+
+  - **Groups:** `spec.scan` and `spec.filter` can be a group, so `spec.scan.year` is a type error until you check with `isGroup` from `piqit`. Throw an error if your resolver does not support groups: `if (isGroup(spec.scan)) throw new Error('Groups are not supported')`.
+  - **Repeated calls:** calls for different fields still arrive as one plain object. Calls for the same field arrive as an `all` group, and so does a group with other constraints beside it.
+  - **New filters:** a constraint can also have `in`, `not`, `exists`, `word`, `gt`, `gte`, `lt` or `lte`. Support them, or throw an error for those that you do not support. `not` also matches records without the field, which `NOT LIKE` in SQL leaves out.
+  - **Lists:** `equals`, `in`, `contains`, `word` and ranges match a list when they match any of the items. `not` is the opposite of the filter inside it, so `{ not: 'a' }` leaves out every list that contains `a`. `{ exists: true }` needs a list with at least one item.
+  - **Offset:** the resolver does not receive the offset and must not apply it. piq leaves out the first rows afterwards, so the `limit` in the spec is the sum of the offset and the limit.
+  - **The `piq` command:** update `piqit` in your project together with the command. Earlier versions of `piqit` do not know groups or the new filters.
+
+  [Custom resolvers](https://github.com/djgrant/piq/blob/main/docs/manual/resolvers.md#groups-in-a-custom-resolver) has examples.
+
+### Patch Changes
+
+- bb8b796: A query no longer fails when another program deletes a directory that the query is listing.
+
 ## 1.0.0-rc.2
 
 ### Patch Changes

@@ -12,6 +12,9 @@
   },
   "changesets": [
     "accents",
+    "deleted-directories",
+    "filters",
+    "groups",
     "rust-engine"
   ]
 }
