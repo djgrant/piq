@@ -8,7 +8,6 @@ export interface QueryRequest {
   query: Pick<QuerySpec<any, any, string>, "scan" | "filter"> & {
     select: string[]
     sort: SortKey[]
-    offset?: number | null
     limit?: number | null
   }
 }
@@ -22,7 +21,7 @@ export async function runQuery(
   configPath: string,
   { collection, query }: QueryRequest
 ): Promise<object[]> {
-  const { scan, filter, select, sort, offset, limit, ...unknown } = query
+  const { scan, filter, select, sort, limit, ...unknown } = query
   // A newer piq command could ask for something that this version would ignore
   const [name] = Object.keys(unknown)
   if (name !== undefined) {
@@ -38,7 +37,6 @@ export async function runQuery(
     filter,
     select,
     sort,
-    offset: offset ?? undefined,
     limit: limit ?? undefined,
   })
 }
