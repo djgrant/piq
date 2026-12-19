@@ -1389,6 +1389,32 @@
     ]
   },
   {
+    "name": "word gives a mark to the character before it",
+    "files": {
+      "emoji.md": "---\nv: \"❤️Sale\"\n---\n",
+      "accent.md": "---\nv: \"éSale\"\n---\n",
+      "after.md": "---\nv: \"Salé\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "Sale"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "emoji"
+      }
+    ]
+  },
+  {
     "name": "word sees characters outside the basic plane as whole",
     "files": {
       "a.md": "---\nv: \"𐐀art\"\n---\n",

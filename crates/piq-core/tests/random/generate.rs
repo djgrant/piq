@@ -105,6 +105,7 @@ const STRINGS: &[(&str, &str)] = &[
     ("é", "é"),
     ("É", "'É'"),
     ("🎉", "🎉"),
+    ("❤\u{fe0f}a e\u{301}a", "❤\u{fe0f}a e\u{301}a"),
     ("ﬀ", "ﬀ"),
     ("5a", "5a"),
     ("10a", "10a"),
@@ -329,7 +330,7 @@ fn constraint(value: BoxedStrategy<Value>) -> impl Strategy<Value = Value> {
     let word = select(
         &[
             "a", "A", "b", "art", "hello", "a-b", "x y", "é", "É", "e", "2024", "10", "日", "本",
-            "-", "🎉", "ñ", "a a",
+            "-", "🎉", "❤", "ñ", "a a",
         ][..],
     );
     let text_bound = select(&["", "10", "2024", "B", "a", "b", "é", "ñ", "🎉", "ﬀ"][..]);

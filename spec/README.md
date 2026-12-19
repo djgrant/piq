@@ -107,8 +107,10 @@ Scans are tested before files are opened. A file that a scan rules out is never 
 
 The start and the end of the whole text are boundaries. Between two characters (code points, not UTF-16 code units) there is a boundary unless both of them:
 
-- are a letter, a number or a combining mark, which are the Unicode categories `L`, `N` and `M`
+- are a letter or a number, which are the Unicode categories `L` and `N`
 - and are not in a script that is written without spaces, which are those with `Han`, `Hiragana`, `Katakana` or `Thai` in their `Script_Extensions`
+
+A combining mark, which is the category `M`, belongs to the nearest character before it that is not a mark. It counts as that character. A mark at the start of the text is not a letter or a number.
 
 | Text | `word` | Matches | Why |
 | --- | --- | --- | --- |
@@ -117,6 +119,7 @@ The start and the end of the whole text are boundaries. Between two characters (
 | `art2` | `art` | No | `2` is a number |
 | `日本語` | `本` | Yes | Any position beside a Han character is a boundary |
 | `日本art` | `art` | Yes | The same, as one of the two characters is enough |
+| `❤️Sale` | `Sale` | Yes | The emoji ends with a mark (U+FE0F), which belongs to the heart |
 | `a+` | `+` | Yes | Positions beside punctuation are always boundaries |
 
 With `ignoreCase`, the boundaries are those of the texts in lower case.

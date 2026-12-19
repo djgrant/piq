@@ -40,9 +40,18 @@ pub fn contains_word(text: &str, word: &str) -> bool {
 }
 
 fn is_word_boundary(text: &str, at: usize) -> bool {
-    let before = text[..at].chars().next_back();
-    let after = text[at..].chars().next();
-    !(before.is_some_and(joins_words) && after.is_some_and(joins_words))
+    let base = text[..at].chars().rev().find(|c| !is_mark(*c));
+    let Some(after) = text[at..].chars().next() else {
+        return true;
+    };
+    !(base.is_some_and(joins_words) && (is_mark(after) || joins_words(after)))
+}
+
+/// Reports whether a character changes the one before it, such as an accent.
+fn is_mark(c: char) -> bool {
+    static MARK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\p{M}").expect("the pattern is valid"));
+    !c.is_ascii() && MARK.is_match(c.encode_utf8(&mut [0; 4]))
 }
 
 /// Reports whether a character belongs to the same word as a character like it
@@ -50,10 +59,8 @@ fn is_word_boundary(text: &str, at: usize) -> bool {
 /// a word can end anywhere beside them.
 fn joins_words(c: char) -> bool {
     static JOINS_WORDS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"[\p{L}\p{N}\p{M}--\p{scx=Han}--\p{scx=Hiragana}--\p{scx=Katakana}--\p{scx=Thai}]",
-        )
-        .expect("the pattern is valid")
+        Regex::new(r"[\p{L}\p{N}--\p{scx=Han}--\p{scx=Hiragana}--\p{scx=Katakana}--\p{scx=Thai}]")
+            .expect("the pattern is valid")
     });
     if c.is_ascii() {
         return c.is_ascii_alphanumeric();
@@ -67,17 +74,20 @@ mod tests {
 
     #[test]
     fn knows_which_characters_join_words() {
-        for c in [
-            'a', 'Z', '7', 'é', 'ß', 'я', 'ع', 'क', '한', '½', '１', '\u{301}',
-        ] {
+        for c in ['a', 'Z', '7', 'é', 'ß', 'я', 'ع', 'क', '한', '½', '１'] {
             assert!(joins_words(c), "{c:?}");
         }
-        // The last two are marks that Japanese and Thai use
-        for c in [
-            ' ', '_', '\'', '-', '🎉', '日', 'の', 'カ', 'ー', 'ไ', '\u{3099}', '\u{e49}',
-        ] {
+        for c in [' ', '_', '\'', '-', '🎉', '日', 'の', 'カ', 'ー', 'ไ'] {
             assert!(!joins_words(c), "{c:?}");
         }
+    }
+
+    #[test]
+    fn marks_belong_to_the_character_before_them() {
+        assert!(!contains_word("cafe\u{301}", "cafe"));
+        assert!(!contains_word("e\u{301}a", "a"));
+        assert!(contains_word("❤\u{fe0f}sale", "sale"));
+        assert!(contains_word("ハ\u{309a}", "ハ"));
     }
 
     #[test]
