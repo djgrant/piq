@@ -96,7 +96,9 @@ piq messages --search '"door code" acme' --sort params.date:desc --limit 10 --se
 - Use it instead of `grep` to find documents in a collection. Add a `--scan`, or a sort on params with a `--limit`, to read fewer files.
 - It ignores case and finds whole words, so `door` does not find `doors`. There is no stemming or ranking, so try other forms of a word if there are no results.
 - A space in a phrase matches any spaces and line breaks. `"door code"` does not find `**door** code`, because formatting is part of the text. Search without the double quotes to find this.
+- Only straight double quotes (`"`) find a phrase. Curly quotes (`“` and `”`) are part of the word beside them, so replace them.
 - Punctuation is part of a word, so leave out commas and full stops. Numbers in frontmatter are not searched.
+- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field.
 - It works together with `--scan` and `--filter`, and every `--search` has to match. A search without words, or with a double quote that is not closed, is an error.
 
 The `--scan` and `--filter` forms above need no shell quoting unless the value has spaces or other characters that the shell interprets.
@@ -238,7 +240,7 @@ Search the text of documents with words, and phrases in double quotes:
 
 - It looks in every param, every frontmatter field that is text or a list of text, and the body as it is written. The body does not have to be selected or exposed.
 - It always ignores case, finds whole words, and cannot be in a group.
-- Text without words, such as `''`, and a double quote that is not closed are errors. Check text that a person types.
+- Text without words, such as `''`, and a double quote that is not closed are errors. Curly quotes do not find a phrase. Check text that a person types.
 
 Every query method returns a new query and does not change the original, so use the result: `query = query.filter(...)`. Repeated `scan()`, `filter()` and `search()` calls all have to match, even those on the same field. Each call can match a different item of a list, so `.filter({ tags: 'a' }).filter({ tags: 'b' })` finds documents with both tags.
 

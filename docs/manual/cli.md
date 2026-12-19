@@ -300,8 +300,10 @@ Double quotes find a phrase. The shell removes the outer quotes, so put the doub
 - A search ignores case and finds whole words, so `art` does not find `party`. The `iword` operator has the same rules for a word.
 - Punctuation is part of a word. `code,` only finds text with the comma.
 - A space in a phrase matches any spaces and line breaks, so `"door code"` also finds a phrase that is wrapped over two lines.
+- Only straight double quotes (`"`) find a phrase. Curly quotes (`“` and `”`), which phones and Macs often type, are part of the word beside them.
 - Formatting splits a phrase, so `"door code"` does not find `The **door** code`. Search for the words without quotes to find this too.
 - Numbers in frontmatter are not searched. Use `--filter` for those.
+- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field.
 - `--scan`, `--filter` and every `--search` all have to match. A search is slower than a scan or a filter, as it has to read whole documents. Add a `--scan` to read fewer files.
 - A search without any words, an empty phrase and a double quote that is not closed are errors.
 
