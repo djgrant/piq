@@ -45,14 +45,16 @@ export const command = defineCommand({
     // After a failure, the release can exist without its checksums
     if (context.dryRun || !succeeds("gh", ["release", "view", tag])) {
       await withArtifacts(r, commit, "swift-*", async (dir) => {
-        const library = (platform: string) => path.join(dir, `swift-${platform}`, "libpiq.a")
+        const artifact = (platform: string) => path.join(dir, `swift-${platform}`)
         rmSync(outputDir, { recursive: true, force: true })
         const universal = path.join(dir, "libpiq.a")
-        const macos = [library("darwin-arm64"), library("darwin-x64")]
+        const macos = ["darwin-arm64", "darwin-x64"].map((name) =>
+          path.join(artifact(name), "libpiq.a")
+        )
         await r.exec(["lipo", "-create", ...macos, "-output", universal])
         await createFramework(r, universal, outputDir)
         createArtifactBundle(
-          { x86_64: library("linux-x64"), aarch64: library("linux-arm64") },
+          { x86_64: artifact("linux-x64"), aarch64: artifact("linux-arm64") },
           outputDir
         )
       })

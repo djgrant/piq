@@ -1,13 +1,13 @@
 import { defineCommand, defineTask } from "@pokit/core"
-import { buildLibrary, createArtifactBundle, createFramework } from "./lib/swift"
+import { buildLinuxLibraries, buildMacLibrary, createArtifactBundle, createFramework } from "./lib/swift"
 
 /** Creates the engine in `dist/swift`, where `Package.swift` looks for it. */
 export const buildSwift = defineTask({
   label: "Build the engine for the Swift SDK",
   run: async (r) => {
-    const library = await buildLibrary(r)
-    if (process.platform === "darwin") return createFramework(r, library)
-    createArtifactBundle({ [process.arch === "x64" ? "x86_64" : "aarch64"]: library })
+    if (process.platform === "darwin") return createFramework(r, await buildMacLibrary(r))
+    const libraries = await buildLinuxLibraries(r)
+    createArtifactBundle({ [process.arch === "x64" ? "x86_64" : "aarch64"]: libraries })
   },
 })
 

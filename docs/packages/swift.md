@@ -31,7 +31,19 @@ The methods mean the same as in the [query pipeline](../manual/query-pipeline.md
 
 ## Install
 
-`Piq` needs macOS 11, or Linux with glibc 2.34 and Swift 6.2.
+`Piq` works on ARM and x86-64 processors:
+
+| System | Needs |
+| --- | --- |
+| macOS | macOS 11 |
+| Linux | Swift 6.2 and glibc 2.34 |
+| Linux, with the Static Linux SDK | Swift 6.2, and a version of `Piq` after 1.0.0-rc.2 |
+
+Swift's [Static Linux SDK](https://www.swift.org/documentation/articles/static-linux-getting-started.html) builds apps that contain their own C library, which is called musl. These apps also run on systems without glibc, such as Alpine:
+
+```bash
+swift build --swift-sdk x86_64-swift-linux-musl   # or aarch64-swift-linux-musl
+```
 
 Version 1 is a release candidate, so ask for an exact version:
 
