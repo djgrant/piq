@@ -33,6 +33,7 @@ Also exports type contracts/utilities including:
 
 - `StandardSchema`, `Infer`
 - `Resolver`, `QuerySpec`
+- `Constraints`, `ScanConstraints`, `ConstraintOperator`
 - `SelectablePaths`, `HasCollision`, `Undot`, `UndotWithAliases`
 
 ## Primary API
@@ -51,7 +52,7 @@ const rows = await piq
 ## Execution Notes
 
 - `select()` is required before execution.
-- `scan()` and `filter()` merge constraints across repeated calls.
+- `scan()` and `filter()` merge constraints across repeated calls. They take values or [operators](../manual/query-pipeline.md#constraint-operators) such as `{ contains: 'text' }`.
 - `sort(path, direction?)` orders rows and `limit(n)` caps them; both run after resolution, before flattening.
 - `single()` wraps a query for first-row access (`exec`, `execOrThrow`).
 - `stream()` currently emits from an already-resolved result array.
@@ -89,7 +90,7 @@ const posts = fileMarkdown({
 
 - Runs in Node.js and Bun, on macOS, Linux (glibc) and 64-bit Windows.
 - Scan values come from path placeholders.
-- Filter checks frontmatter equality.
+- Filters test frontmatter fields.
 
 ### Parsers
 

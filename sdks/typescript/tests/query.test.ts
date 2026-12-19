@@ -537,4 +537,25 @@ describe("filter constraints", () => {
       filter: { subject: { contains: "kickoff", ignoreCase: true } },
     })
   })
+
+  test("invalid constraints are errors before the resolver runs", async () => {
+    const resolver: Resolver<
+      StandardSchema<{ from: string }>,
+      StandardSchema<{ subject: string }>,
+      StandardSchema<{ params: { from: string } }>
+    > = {
+      schema: {
+        scanParams: createSchema<{ from: string }>(),
+        filterParams: createSchema<{ subject: string }>(),
+        result: createSchema<{ params: { from: string } }>(),
+      },
+      async resolve() {
+        throw new Error("The resolver ran")
+      },
+    }
+    const query = () => from(resolver).select("params.from")
+
+    await expect(query().scan({ from: { word: " " } }).exec()).rejects.toThrow("Invalid constraint")
+    await expect(query().filter({ subject: undefined }).exec()).rejects.toThrow("is undefined")
+  })
 })

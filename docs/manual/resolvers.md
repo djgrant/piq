@@ -14,10 +14,12 @@ A resolver defines where to locate records, which fields can be used to filter r
 Every resolver exposes three schemas:
 
 - **`scanParams`**: path-derived parameters that narrow the candidate set before any files are read.
-- **`filterParams`**: equality-checked fields, usually frontmatter, that apply after candidates are loaded.
+- **`filterParams`**: fields, usually frontmatter, that filters test after candidates are loaded.
 - **`result`**: the full data shape the resolver can produce, organized into namespaces such as `params`, `frontmatter`, and `body`.
 
 `piq` uses these schemas to type query methods and select paths. The resolver receives the final query spec and decides how to satisfy it. `piq` does not perform joins or hidden planning.
+
+A custom resolver applies `scan` and `filter` in its own code. `piq` checks that they are [valid](./query-pipeline.md#invalid-constraints) before it calls the resolver, but does not notice when the resolver ignores one. Take care with `not`, which also matches records that lack the field. In SQL, `NOT LIKE` leaves those records out.
 
 ## Execution Model
 

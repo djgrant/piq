@@ -153,11 +153,30 @@ Design and write queries in cost order:
 
 - `scan()` uses path-derived parameters and is cheapest. Encode common access dimensions in paths.
 - `filter()` resolves candidate data such as frontmatter.
-- `scan()` and `filter()` take exact values or operator objects: `{ equals: value }` or `{ contains: 'text' }`, either with optional `ignoreCase: true`.
+- `scan()` and `filter()` take exact values or operator objects, described below.
 - `sort()` orders by a concrete dot-path; repeated sorts form a multi-key sort.
 - `limit()` caps rows after sorting.
 - `select()` is required and controls both result shape and materialisation work.
 - `exec()` returns an array; `stream()` yields rows without collecting all results.
+
+An operator object has exactly one test:
+
+```ts
+.filter({
+  status: { in: ['draft', 'review'] },
+  title: { contains: 'note', ignoreCase: true }, // also for equals, in and word
+  summary: { word: 'art' },                      // not "party"
+  priority: { gte: 2, lt: 5 },                   // gt, gte, lt, lte
+  attachments: { exists: true },                 // not missing, null or empty list
+  owner: { not: { contains: 'bot' } },           // a value or any other operator
+})
+```
+
+- `not` is the exact opposite, so it also matches documents that lack the field.
+- A list matches when any of its items does.
+- Types are not converted in `filter()`. Dates in frontmatter are text, so compare them with text such as `'2026-10-01'`.
+- Path params are text. A number as a bound compares them as numbers: `.scan({ year: { gte: 2024 } })`.
+- An invalid constraint, or `undefined` in `filter()`, is an error.
 
 Repeated `scan()` and `filter()` calls merge constraints, with later values replacing overlapping keys.
 
