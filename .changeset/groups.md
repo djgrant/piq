@@ -12,11 +12,12 @@
 
 The `piq` command has `--offset`, and its `--scan` and `--filter` flags also take a JSON object, which can be a group. The Swift library has `.offset(50)`, and groups such as `.filter(.any(.field("from", .contains("acme")), .field("to", .contains("acme"))))`.
 
+To find lists with a single item between two bounds, use one range, such as `--filter '{ "scores": { "gt": 3, "lt": 6 } }'`. With two flags or calls, a different item can match each bound.
+
 Breaking changes:
 
 - In TypeScript, `scan()`, `filter()`, `sort()`, `offset()` and `limit()` return a new query, as `select()` does, and no longer change the query that you call them on. Code that ignores the result, such as `if (recent) query.filter(...)`, now has no effect. Write `query = query.filter(...)` instead.
 - When `scan()` or `filter()` is called again for the same field, both calls have to match. Before, the second call replaced the first. This also applies to repeated `--scan` and `--filter` flags, and to Swift.
-- With `--filter scores:gt=3 --filter scores:lt=6`, a different item of a list can match each flag. Before, the two flags were one range that a single item had to match. For such a range, use `--filter '{ "scores": { "gt": 3, "lt": 6 } }'`.
 - An object with a list under `any` or `all` is a group. Filters on fields with these names still work, as a filter is never a list.
 - `filter(undefined)`, `filter(null)` and `scan(null)` are errors. So is anything else that is not a plain object, such as a `Map`. They were ignored before.
 - In Swift, `Constraint` is no longer `Encodable`.
