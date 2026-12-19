@@ -23,6 +23,7 @@ import type {
 import type { FieldPaths } from "./select-types.js"
 import { combineConditions, isPlainObject } from "./conditions.js"
 import { runSpec } from "./run.js"
+import { combineSearches } from "./resolvers/search.js"
 import { undot, undotWithAliases } from "./undot.js"
 
 // =============================================================================
@@ -82,6 +83,8 @@ export class QueryBuilder<
   private _scans: ScanConditions<ResolverScan<TResolver>>[] = []
   /** What each call of `filter()` received */
   private _filters: FilterConditions<ResolverFilter<TResolver>>[] = []
+  /** What each call of `search()` received */
+  private _searches: string[] = []
   private _selectPaths?: string[]
   private _selectAliases?: Record<string, string>
   private _sortKeys?: SortKey[]
@@ -140,6 +143,35 @@ export class QueryBuilder<
    */
   filter(conditions: FilterConditions<ResolverFilter<TResolver>>): QueryBuilder<TResolver, TResult> {
     return this.with((query) => (query._filters = [...this._filters, copy(conditions)]))
+  }
+
+  // ===========================================================================
+  // Search
+  // ===========================================================================
+
+  /**
+   * Keep only documents that contain every word of a text, in any order. Double
+   * quotes find an exact phrase. It matches whole words, and ignores case.
+   *
+   * It looks in the whole body as it is written, in every param, and in every
+   * frontmatter field that is text or a list of text. Each word can be in a
+   * different place. The body does not have to be selected.
+   *
+   * When you call this several times, all of the searches have to match. A text
+   * without any words, or with a double quote that is not closed, is an error when
+   * the query runs.
+   *
+   * @param text - Words, and phrases in double quotes
+   * @returns A new builder
+   *
+   * @example
+   * query.search('door code')
+   *
+   * @example
+   * query.filter({ from: { contains: 'acme' } }).search('"door code" office')
+   */
+  search(text: string): QueryBuilder<TResolver, TResult> {
+    return this.with((query) => (query._searches = [...this._searches, text]))
   }
 
   // ===========================================================================
@@ -267,6 +299,7 @@ export class QueryBuilder<
     const { rows, warnings } = await runSpec(this.resolver, {
       scan: combineConditions(this._scans.filter((scan) => scan !== undefined)),
       filter: combineConditions(this._filters),
+      search: combineSearches(this._searches),
       select: this.getSelectPaths(),
       sort: this._sortKeys,
       offset: this._offset,

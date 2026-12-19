@@ -161,7 +161,8 @@ const WORD_CHARACTER = String.raw`(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana
 // A mark, such as an accent, belongs to the character before it
 const WORD_BOUNDARY = String.raw`(?!(?<=${WORD_CHARACTER}\p{M}*)(?:\p{M}|${WORD_CHARACTER}))`
 
-function compileWord(text: string): (actual: string) => boolean {
+/** Compiles a test for a word or phrase. With `ignoreCase`, both texts must be in lower case. */
+export function compileWord(text: string): (actual: string) => boolean {
   const escaped = text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")
   const pattern = new RegExp(WORD_BOUNDARY + escaped + WORD_BOUNDARY, "u")
   // Most text does not contain the word, and includes() is much faster
@@ -233,6 +234,14 @@ function filterMatchers(filter: object): NamedMatcher[] {
   })
 }
 
+/**
+ * Returns a param as the text that a scan tests, or undefined when it is missing.
+ * Records can have params that are numbers, booleans or null.
+ */
+export function paramText(param: unknown): string | undefined {
+  return param == null ? undefined : String(param).normalize("NFC")
+}
+
 /** Compiles the constraints on params, without those that have no effect. */
 function scanMatchers(scan: object): NamedMatcher[] {
   const matchers: NamedMatcher[] = []
@@ -240,11 +249,7 @@ function scanMatchers(scan: object): NamedMatcher[] {
     if (constraint === undefined || constraint === null) continue
     const matches = compileNamed(name, constraint, PARAM)
     if (constraint.equals === null) continue
-    matchers.push([
-      name,
-      // Records can have params that are numbers, booleans or null
-      (param) => matches(param == null ? undefined : String(param).normalize("NFC")),
-    ])
+    matchers.push([name, (param) => matches(paramText(param))])
   }
   return matchers
 }

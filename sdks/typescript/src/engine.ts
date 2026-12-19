@@ -22,6 +22,7 @@ export type BodyPart = "raw" | "html" | "headings"
 export interface Query {
   scan?: object
   filter?: object
+  search?: string
   select: string[]
   sort?: Array<{ path: string; direction: "asc" | "desc" }>
   offset?: number
