@@ -7,8 +7,9 @@
 //! - With a limit, and when the leading sort keys come from the path, files
 //!   are read in sort order and reading stops once the result is complete.
 //!
-//! An offset counts towards the limit in both rules. Files that it leaves out
-//! are not opened when the path is enough to find them.
+//! The result is complete when there are enough rows for the offset and the
+//! limit together. Files that the offset leaves out are not opened when their
+//! paths are enough to decide which files those are.
 //!
 //! When the first sort key is a directory name, such as `{year}`, directories
 //! are also listed in that order, and only until the result is complete.
@@ -161,7 +162,8 @@ impl Plan {
         let mut exact = vec![None; self.pattern.params.len()];
         let mut required = vec![false; self.pattern.params.len()];
         for condition in &self.scan {
-            // A param in a group does not always have to match
+            // A test in a group does not always have to match, so it cannot
+            // limit which directories are listed
             let Condition::Test(index, constraint) = condition else {
                 continue;
             };
@@ -278,7 +280,8 @@ impl Plan {
             }
             _ => candidates.len(),
         };
-        // Without a filter, the path decides which rows the offset leaves out
+        // When there is no filter and every sort key comes from the path, the
+        // rows that the offset leaves out are known without opening their files
         let unread = match path_keys == self.sort.len() && !self.has_filter() {
             true => self.offset,
             false => 0,
@@ -345,8 +348,8 @@ impl Plan {
         Ok(())
     }
 
-    /// Returns how many rows complete the result, which includes those that the
-    /// offset leaves out. `None` means every row.
+    /// Returns how many rows to find before the result is complete. This includes
+    /// the rows that the offset leaves out. `None` means every row.
     fn needed(&self) -> Option<usize> {
         match self.limit? {
             0 => Some(0),

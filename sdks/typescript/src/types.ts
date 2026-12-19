@@ -159,7 +159,8 @@ type ScanBoundOf<V> = BoundOf<V> | (V extends string ? number : never)
  */
 export type Group<Item> = AnyGroup<Item> | AllGroup<Item>
 
-// Interfaces, as types can only refer to themselves through these
+// These are interfaces because FilterConditions and ScanConditions pass
+// themselves as `Item`, which is a circular reference with a type alias
 interface AnyGroup<Item> {
   any: readonly Item[]
   all?: never
@@ -170,12 +171,15 @@ interface AllGroup<Item> {
   any?: never
 }
 
-/** Without this, a mistake inside a group would be accepted as an unknown field. */
+/**
+ * Disallows the keys `any` and `all`, except when they are fields. Otherwise,
+ * a mistake inside a group would be accepted as an unknown field.
+ */
 type NotGroup<T> = { [K in Exclude<"any" | "all", keyof T>]?: never }
 
 /**
- * What `filter()` accepts: an object of fields that all have to match, or a
- * {@link Group} of these objects and other groups.
+ * What `filter()` accepts. This is an object of fields that all have to match,
+ * or a {@link Group} of these objects and other groups.
  *
  * @example
  * { any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] }

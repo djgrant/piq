@@ -23,10 +23,11 @@ pub(crate) enum Field {
     Unknown,
 }
 
-/// A frontmatter key to read, and the constraints that all have to match it.
+/// A frontmatter key to read, and its constraints, which all have to match.
 pub(crate) type Key = (String, Vec<Constraint>);
 
-/// [`Conditions`] with indexes instead of names.
+/// [`Conditions`] with indexes instead of names. These are indexes into
+/// [`PathPattern::params`] in a scan, and into [`Plan::keys`] in a filter.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Condition {
     Test(usize, Constraint),
@@ -35,7 +36,8 @@ pub(crate) enum Condition {
 }
 
 impl Condition {
-    /// Evaluates the condition, given a function that runs one test.
+    /// Returns whether the condition matches. `test` receives an index and the
+    /// constraint to test its value with.
     pub fn matches(&self, test: &impl Fn(usize, &Constraint) -> bool) -> bool {
         match self {
             Self::Test(index, constraint) => test(*index, constraint),
@@ -57,7 +59,7 @@ pub struct Plan {
     pub(crate) scan: Vec<Condition>,
     /// Frontmatter keys to read, with the tests that always have to match
     pub(crate) keys: Vec<Key>,
-    /// The rest of the filter, which also has to match
+    /// The groups in the filter, which also have to match
     pub(crate) filter_groups: Vec<Condition>,
     pub(crate) columns: Vec<Column>,
     /// The source of each column
@@ -155,8 +157,8 @@ impl Plan {
 /// nothing to test.
 type Prepare<'a> = dyn FnMut(&str, &Constraint) -> Result<Option<Condition>, Error> + 'a;
 
-/// Converts conditions to a list that all has to match. A test that always has
-/// to match is in the list itself, and never inside a group.
+/// Converts conditions to a list in which every item has to match. A test that
+/// always has to match is an item of this list, and never inside a group.
 fn flatten(conditions: &Conditions, prepare: &mut Prepare) -> Result<Vec<Condition>, Error> {
     let mut found = vec![];
     match conditions {
@@ -185,7 +187,7 @@ fn flatten(conditions: &Conditions, prepare: &mut Prepare) -> Result<Vec<Conditi
     Ok(found)
 }
 
-/// Returns the index of a key, which is added if it is new.
+/// Returns the index of a key, and adds the key if it is new.
 fn key_index(name: &str, keys: &mut Vec<Key>) -> usize {
     keys.iter().position(|(k, _)| k == name).unwrap_or_else(|| {
         keys.push((name.to_owned(), vec![]));

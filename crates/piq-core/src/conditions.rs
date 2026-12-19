@@ -3,17 +3,20 @@ use indexmap::IndexMap;
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
 
-/// What a query's `scan` or `filter` asks for.
+/// The constraints in a query's `scan` or `filter`, which groups can combine.
 ///
 /// In JSON, a group is an object with a list under `any` or `all`, such as
 /// `{ "any": [{ "from": "sam" }, { "to": "sam" }] }`. Every other object is
-/// [`Conditions::Fields`]. [`Plan::new`](crate::Plan::new) rejects groups that
-/// are empty, or that have an item in `any` that everything matches.
+/// [`Conditions::Fields`]. [`Plan::new`](crate::Plan::new) returns an error when
+/// a group is empty, or when an item of `any` has no constraint.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Conditions {
-    /// Constraints by the name of a param or field, which all have to match
+    /// Constraints by the name of their param or field. All of them have to
+    /// match
     Fields(IndexMap<String, Constraint>),
+    /// At least one item has to match
     Any(Vec<Conditions>),
+    /// Every item has to match
     All(Vec<Conditions>),
 }
 
@@ -55,7 +58,7 @@ impl Conditions {
                 fields.extend(others)
             }
             (Self::Fields(fields), other) if fields.is_empty() => *self = other,
-            // An empty group has to stay an error
+            // An empty group is an error, which adding an item to it would hide
             (Self::All(items), other) if !items.is_empty() => items.push(other),
             (current, other) => *current = Self::All(vec![std::mem::take(current), other]),
         }
@@ -79,7 +82,8 @@ impl Conditions {
         if items.is_empty() {
             return fail(format!("`{group}` needs at least one item"));
         }
-        // One of these would make the whole group match everything
+        // An item without a constraint matches everything, so the whole group
+        // would too
         if group == "any" && !items.iter().all(|item| item.has_constraint(stage)) {
             return fail("An item of `any` has no constraint".into());
         }
@@ -125,8 +129,8 @@ fn parse(json: &Json) -> Result<Conditions, String> {
         ("any", Conditions::Any as fn(_) -> _),
         ("all", Conditions::All),
     ] {
-        // A constraint is never a list, so other values belong to a field
-        // with this name
+        // A constraint is never a list, so a list is always a group. Any other
+        // value is a constraint on a field with this name
         let Some(Json::Array(items)) = object.get(key) else {
             continue;
         };

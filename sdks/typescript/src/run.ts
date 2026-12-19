@@ -13,13 +13,12 @@ const RUNS_WHOLE_QUERY = Symbol.for("piqit.runsWholeQuery")
  * Marks a `resolve` function that runs the whole query, so that piq returns its
  * rows as they are. The function has to apply the scan, the filter, the sort,
  * the offset and the limit. It receives the query's own `offset` and `limit`.
- *
- * The mark is on the function, and not on the resolver, so that a copy of the
- * resolver with another `resolve` function does not have it.
  */
 export function runsWholeQuery<Spec, Rows>(
   resolve: (spec: Spec & WithOffset) => Promise<Rows>
 ): (spec: Spec) => Promise<Rows> {
+  // The mark is on the function, and not on the resolver, so that a copy of the
+  // resolver with another `resolve` function does not have it
   return Object.assign(resolve as (spec: Spec) => Promise<Rows>, { [RUNS_WHOLE_QUERY]: true })
 }
 

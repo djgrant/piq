@@ -170,7 +170,10 @@ for (const file of ["filters.json", "groups.json", "offset.json"]) {
   })
 }
 
-/** Some cases have malformed files, to prove that a query does not open them. */
+/**
+ * Returns no fields when the frontmatter is malformed. Some cases have such
+ * files, to prove that a query does not open them.
+ */
 function readFrontmatter(text: string): Record<string, unknown> {
   try {
     return parseFrontmatter(text) ?? {}

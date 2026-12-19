@@ -139,8 +139,8 @@ impl Generator {
         let offset = query.offset.unwrap_or(0);
         let limit = match query.limit {
             Some(0) => Some(0),
-            // No collection has more rows than a sum that overflows, so then
-            // the query does not need a limit
+            // A sum that overflows is larger than any collection, so the
+            // request has no limit in that case
             Some(limit) => limit.checked_add(offset),
             None => None,
         };
