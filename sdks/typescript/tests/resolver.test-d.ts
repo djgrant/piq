@@ -21,14 +21,14 @@ declare const records: MailRecord[]
 
 const mail: Resolver<MailRecord> = {
   fields: ["params.id", "params.folder", "frontmatter.from", "frontmatter.priority", "body.html"],
-  async resolve({ scan, filter, search, fieldsWithoutSearch }) {
+  searches: true,
+  async resolve({ scan, filter, search }) {
     // @ts-expect-error - the scan can be a group
     void scan.id
     // @ts-expect-error - the filter can be a group
     void filter.from
     assertType<AssertEqual<typeof search, string | undefined>>()
-    assertType<AssertEqual<typeof fieldsWithoutSearch, string[]>>()
-    return { records, searched: search !== undefined }
+    return { records }
   },
 }
 

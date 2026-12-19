@@ -176,9 +176,9 @@ for (const file of ["filters.json", "groups.json", "offset.json", "search.json"]
 
 interface RecordsCase extends Pick<EngineCase, "name" | "keys" | "query" | "rows" | "error"> {
   fields: string[]
+  searches?: boolean
   records?: object[]
-  searched?: boolean
-  resolver?: { fields: string[]; fieldsWithoutSearch?: string[]; limit: number | null }
+  resolver?: { fields: string[]; limit: number | null }
 }
 
 describe("spec/engine/records/cases.json", async () => {
@@ -193,9 +193,10 @@ describe("spec/engine/records/cases.json", async () => {
       const result = runQuery(
         {
           fields: testCase.fields,
+          searches: testCase.searches,
           resolve: async (query: ResolverQuery) => {
             received.push(query)
-            return { records: testCase.records ?? [], searched: testCase.searched }
+            return { records: testCase.records ?? [] }
           },
         },
         { keys, query: testCase.query }
@@ -211,12 +212,9 @@ describe("spec/engine/records/cases.json", async () => {
       // The order matters in every case, as records keep the resolver's order
       expect(toJson(await result)).toEqual(expected!)
       if (!testCase.resolver) return
-      const [{ fields, fieldsWithoutSearch, limit }] = received
+      const [{ fields, limit }] = received
       const { resolver } = testCase
       expect([...fields].sort()).toEqual([...resolver.fields].sort())
-      expect([...fieldsWithoutSearch].sort()).toEqual(
-        [...(resolver.fieldsWithoutSearch ?? resolver.fields)].sort()
-      )
       expect(limit ?? null).toBe(resolver.limit)
     })
   }

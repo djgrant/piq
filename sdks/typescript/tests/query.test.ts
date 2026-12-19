@@ -546,10 +546,7 @@ describe("repeated and grouped constraints", () => {
     const specs: any[] = []
     const base = from({
       fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c", "frontmatter.d", "body.raw"],
-      resolve: async ({ fieldsWithoutSearch, ...spec }: any) => {
-        specs.push(spec)
-        return { records: [] }
-      },
+      resolve: async (spec: unknown) => (specs.push(spec), { records: [] }),
     } as any) as any
     const shared = base.filter({ a: "x" }).select("params.id")
     const searched = base.select("params.id").search("x")

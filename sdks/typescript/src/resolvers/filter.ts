@@ -161,12 +161,20 @@ const WORD_CHARACTER = String.raw`(?![\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana
 // A mark, such as an accent, belongs to the character before it
 const WORD_BOUNDARY = String.raw`(?!(?<=${WORD_CHARACTER}\p{M}*)(?:\p{M}|${WORD_CHARACTER}))`
 
-/** Compiles a test for a word or phrase. With `ignoreCase`, both texts must be in lower case. */
-export function compileWord(text: string): (actual: string) => boolean {
-  const escaped = text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")
-  const pattern = new RegExp(WORD_BOUNDARY + escaped + WORD_BOUNDARY, "u")
+// A match can only start at the first character of a run, which keeps long runs fast
+const WHITESPACE = String.raw`(?<!\s)\s+`
+
+/**
+ * Compiles a test for a word or phrase. With `ignoreCase`, both texts must be in lower case.
+ *
+ * @param parts - The word or phrase. When there are several parts, any amount of
+ * whitespace can separate them
+ */
+export function compileWord(...parts: string[]): (actual: string) => boolean {
+  const escaped = parts.map((part) => part.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
+  const pattern = new RegExp(WORD_BOUNDARY + escaped.join(WHITESPACE) + WORD_BOUNDARY, "u")
   // Most text does not contain the word, and includes() is much faster
-  return (actual) => actual.includes(text) && pattern.test(actual)
+  return (actual) => parts.every((part) => actual.includes(part)) && pattern.test(actual)
 }
 
 /** Compiles the constraint of a param or field, and names it in errors. */
