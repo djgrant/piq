@@ -85,5 +85,7 @@ const postsResolver = staticContent(precompiledPosts)
 - No filesystem dependency.
 - Works in edge runtimes, Cloudflare Workers, and browserless environments.
 - Scan checks each item's `params` and filter checks its `frontmatter`, with the same [operators](./query-pipeline.md#constraint-operators) as `fileMarkdown`.
+- Scan compares params as text, so `params: { year: 2024 }` works the same as `params: { year: '2024' }`.
+- Store dates in `frontmatter` as text, such as `'2026-10-05'`. A real `Date` object only matches `not` and `exists`.
 
 Use `staticContent` when filesystem access is unavailable, usually by building a dataset with `fileMarkdown` at build time and importing it into an edge runtime.

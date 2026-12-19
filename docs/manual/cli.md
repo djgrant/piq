@@ -224,7 +224,8 @@ Values are parsed as follows:
 
 - `--filter` converts `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null` and numbers to JSON values, so `--filter priority=3` matches the number `3`.
 - `--scan` keeps these values as strings, because params are always text.
-- `gt`, `gte`, `lt` and `lte` values that are plain decimal numbers, such as `10` or `-1.5`, become numbers in both flags. Other bounds are text. Numbers never match text, so use a full date to compare dates: `date:gte=2026` does not match `2026-10-01`, and `date:gte=2026-01-01` does.
+- `gt`, `gte`, `lt` and `lte` values that are plain decimal numbers, such as `10` or `-1.5`, become numbers in both flags. Other bounds are text.
+- A bound that is a number does not match a date such as `2026-10-05`, in `--filter` or in `--scan`. `date:gte=2026` therefore matches none of these dates, and `date:not:gte=2026` matches every document. Use a full date instead, such as `date:gte=2026-01-01`.
 - `in` and `iin` take values separated by commas, and remove the spaces around each value. When a value contains a comma, use a JSON list in quotes, such as `--filter 'from:in=["Smith, Sam", "Alex"]'`. A value that starts with `[` is always read as a JSON list.
 - `exists` takes `true` or `false`.
 - `contains`, `icontains`, `word` and `iword` values stay strings.

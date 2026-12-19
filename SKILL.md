@@ -82,7 +82,7 @@ piq messages --filter date:gte=2026-10-01 --filter date:lt=2026-12-16 --select f
 
 These forms need no shell quoting unless the value has spaces or other characters that the shell interprets.
 
-`--scan`, `--filter`, and `--sort` are repeatable. Apart from the two bounds of a range, a second `--scan` or `--filter` on the same field replaces the first. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. Raw output requires exactly one selected scalar path.
+`--scan`, `--filter`, and `--sort` are repeatable. Apart from the two bounds of a range, a second `--scan` or `--filter` on the same field replaces the first. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. `date:gte=2026` matches no dates such as `2026-10-05`, and `date:not:gte=2026` matches all of them. Raw output requires exactly one selected scalar path.
 
 **Full docs:** [CLI](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md)
 
@@ -256,7 +256,7 @@ import { staticContent } from 'piqit'
 const posts = staticContent(precompiledPosts)
 ```
 
-Compile complete content at build time with `fileMarkdown`, then import it and query through `staticContent` at runtime.
+Compile complete content at build time with `fileMarkdown`, then import it and query through `staticContent` at runtime. Keep dates as text, because filters other than `not` and `exists` do not match `Date` objects.
 
 **Full docs:** [Resolvers](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/resolvers.md) · [Package reference](https://raw.githubusercontent.com/djgrant/piq/main/docs/packages/piqit.md)
 
