@@ -20,10 +20,10 @@ let package = Package(
 )
 
 // The engine that apps download. `pok swift release` writes these values
-let release = ""
+let release = "engine-0b328d8065e5"
 let checksums = [
-    "PiqEngine.xcframework": "",
-    "PiqEngine.artifactbundle": "",
+    "PiqEngine.xcframework": "c92fad5ec4550c277b7c9aeba39abe448134e5229c11fba74327024c7605d1b6",
+    "PiqEngine.artifactbundle": "6f843a52d302753e32571669b297d4fb839f5e4549b155b754f9aa89bd55954c",
 ]
 
 #if os(Linux)
