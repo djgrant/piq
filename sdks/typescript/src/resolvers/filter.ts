@@ -199,8 +199,8 @@ export function compileFilter(
 }
 
 /**
- * Compiles scan constraints into a predicate over path params, which are
- * always text. Constraints that are undefined, null or `{ equals: null }` are
+ * Compiles scan constraints into a predicate over path params. Params are
+ * compared as text, and null counts as missing. Constraints that are undefined, null or `{ equals: null }` are
  * ignored.
  *
  * @throws Error when a constraint is invalid
@@ -215,7 +215,8 @@ export function compileScan(
     if (constraint.equals === null) continue
     matchers.push([
       name,
-      (param) => matches(typeof param === "string" ? param.normalize("NFC") : param),
+      // Data for staticContent can have params that are numbers, booleans or null
+      (param) => matches(param == null ? undefined : String(param).normalize("NFC")),
     ])
   }
   return matchAll(matchers)
