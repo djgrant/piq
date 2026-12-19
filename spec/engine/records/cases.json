@@ -1607,6 +1607,37 @@
     "error": {}
   },
   {
+    "name": "a wildcard below a namespace",
+    "fields": [
+      "params.id",
+      "frontmatter.a.b"
+    ],
+    "query": {
+      "select": [
+        "frontmatter.a.*"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a wildcard in a filter",
+    "fields": [
+      "params.id",
+      "frontmatter.from"
+    ],
+    "query": {
+      "filter": {
+        "*": {
+          "not": "sam"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
     "name": "a sort by a wildcard",
     "fields": [
       "params.id",
@@ -1692,6 +1723,19 @@
     "fields": [
       "params.id",
       "frontmatter.*"
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a resolver field that is a wildcard below a namespace",
+    "fields": [
+      "params.id",
+      "frontmatter.a.*"
     ],
     "query": {
       "select": [

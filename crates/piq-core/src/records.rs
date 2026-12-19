@@ -86,10 +86,13 @@ impl RecordPlan {
         };
 
         let select = query.select.iter().map(|path| {
-            let Some(namespace) = path.strip_suffix('*').filter(|n| n.ends_with('.')) else {
+            // Only a whole namespace has a wildcard, so `frontmatter.a.*` is unknown
+            let Some((namespace, "*")) = path.split_once('.') else {
                 return Ok(Source::Field(index(path)?));
             };
-            let matching = fields.iter().filter(|field| field.starts_with(namespace));
+            let matching = fields
+                .iter()
+                .filter(|field| field.split_once('.').is_some_and(|(n, _)| n == namespace));
             let indexes = matching.map(|field| index(field));
             let indexes = indexes.collect::<Result<Vec<_>, _>>()?;
             match indexes.is_empty() {
@@ -200,7 +203,7 @@ impl RecordPlan {
 
 fn check_field(field: &str) -> Result<(), Error> {
     let (namespace, name) = field.split_once('.').unwrap_or((field, ""));
-    if NAMESPACES.contains(&namespace) && !matches!(name, "" | "*") {
+    if NAMESPACES.contains(&namespace) && !name.is_empty() && !field.ends_with(".*") {
         return Ok(());
     }
     Err(Error::new(format!(

@@ -220,9 +220,10 @@ A query runs in this order:
 2. The resolver receives the query, with the list of fields that it uses and without its offset. It returns every record that might match. It can return others too.
 3. Piq applies the steps in [Offset and limit](#offset-and-limit) to the records, also when the resolver has already filtered or sorted them. It then selects.
 
-**Fields.** The resolver lists the full path of each of its fields, such as `frontmatter.from`. The namespaces are `params`, `frontmatter`, `body` and `file`. A wildcard is not a field, and is an error in this list.
+**Fields.** The resolver lists the full path of each of its fields, such as `frontmatter.from`. The namespaces are `params`, `frontmatter`, `body` and `file`. A path that ends in `.*` is an error in this list.
 
 - A query that uses any other field is an error, in `select`, `scan`, `filter` or `sort`. This includes a scan for null, and a wildcard for a namespace without fields.
+- Only a whole namespace has a wildcard, such as `frontmatter.*`. `frontmatter.a.*` is an unknown field.
 - A wildcard in `select` stands for the fields in the list. Values that the resolver does not list are ignored.
 - The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded.
 

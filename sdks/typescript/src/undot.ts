@@ -4,7 +4,7 @@
  * Runtime transformation of namespaced results to flat objects.
  */
 
-import { readField, readNamespace } from "./record.js"
+import { readField, readNamespace, splitPath } from "./record.js"
 
 // =============================================================================
 // Utility Functions
@@ -19,17 +19,6 @@ import { readField, readNamespace } from "./record.js"
 function getFieldName(path: string): string {
   const lastDot = path.lastIndexOf(".")
   return lastDot >= 0 ? path.slice(lastDot + 1) : path
-}
-
-/**
- * Extract the namespace (first segment) from a dot-path.
- *
- * @param path - Dot-separated path like 'params.slug'
- * @returns The namespace, e.g., 'params'
- */
-function getNamespace(path: string): string {
-  const firstDot = path.indexOf(".")
-  return firstDot >= 0 ? path.slice(0, firstDot) : path
 }
 
 // =============================================================================
@@ -59,7 +48,7 @@ export function expandWildcards(
   for (const path of paths) {
     if (path.endsWith(".*")) {
       // Extract namespace and expand
-      const ns = getNamespace(path)
+      const [ns] = splitPath(path)
       const nsValue = namespaces[ns]
 
       if (nsValue && typeof nsValue === "object" && nsValue !== null) {
@@ -106,7 +95,7 @@ export function undot<T extends Record<string, unknown>>(
 
   for (const path of selectPaths) {
     if (path.endsWith(".*")) {
-      Object.assign(result, readNamespace(namespacedResult, getNamespace(path)))
+      Object.assign(result, readNamespace(namespacedResult, splitPath(path)[0]))
     } else {
       result[getFieldName(path)] = readField(namespacedResult, path)
     }
@@ -141,7 +130,7 @@ export function undotWithAliases<T extends Record<string, unknown>>(
     // Handle wildcards in aliased paths (unusual but supported)
     if (path.endsWith(".*")) {
       // For wildcards in aliases, we use the field name since alias can't represent multiple
-      Object.assign(result, readNamespace(namespacedResult, getNamespace(path)))
+      Object.assign(result, readNamespace(namespacedResult, splitPath(path)[0]))
     } else {
       const value = readField(namespacedResult, path)
       result[alias] = value
