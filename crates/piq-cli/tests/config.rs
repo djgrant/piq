@@ -1,15 +1,15 @@
 //! Tests how the command finds, generates and caches a project's config.
 //!
 //! The generators here are shell scripts, as the rules must not depend on any
-//! one language. Each logs its runs, so the tests can count them.
-
-#![cfg(unix)]
+//! one language. Each logs its runs, so the tests can count them. On Windows,
+//! the shell comes with Git.
 
 use serde_json::json;
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 struct Project {
@@ -172,6 +172,34 @@ fn does_not_save_a_manifest_when_an_input_changed_while_it_was_made() {
     assert_eq!(project.query(|c| c), 2);
 }
 
+/// The old and the new file have the same size, and the new one has an older
+/// modified time, so only its change time shows that it was replaced.
+#[test]
+fn does_not_save_a_manifest_when_an_older_file_replaced_an_input_while_it_was_made() {
+    let project = Project::new(&format!(
+        "if [ -e older.txt ]; then mv older.txt schema.txt; fi\n\
+         cat > \"$PIQ_OUTPUT\" <<'END'\n{}\nEND",
+        manifest(r#""inputs":[{"type":"file","path":"schema.txt"}],"#)
+    ));
+    project.write("schema.txt", "one");
+    project.write("older.txt", "two");
+    fs::File::options()
+        .write(true)
+        .open(project.path("older.txt"))
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(60))
+        .unwrap();
+
+    assert_eq!(project.query(|c| c), 1);
+    assert_eq!(
+        fs::read_to_string(project.path("schema.txt")).unwrap(),
+        "two"
+    );
+    std::thread::sleep(Duration::from_millis(30));
+    assert_eq!(project.query(|c| c), 2);
+    assert_eq!(project.query(|c| c), 2);
+}
+
 #[test]
 fn no_cache_always_runs_the_generator() {
     let project = Project::with_manifest(r#""inputs":[{"type":"file","path":"piq.json"}],"#);
@@ -183,10 +211,9 @@ fn no_cache_always_runs_the_generator() {
 #[test]
 fn works_without_a_usable_cache() {
     let project = Project::with_manifest(r#""inputs":[{"type":"file","path":"piq.json"}],"#);
-    assert_eq!(
-        project.query(|c| c.env("PIQ_CACHE_DIR", "/dev/null/cache")),
-        1
-    );
+    // A directory cannot be created inside a file
+    let unusable = project.path("runs.log").join("cache");
+    assert_eq!(project.query(|c| c.env("PIQ_CACHE_DIR", &unusable)), 1);
 
     assert_eq!(project.query(|c| c), 2);
     for entry in fs::read_dir(project.path("cache")).unwrap() {
@@ -213,7 +240,12 @@ fn what_a_generator_prints_does_not_mix_with_results() {
 
 #[test]
 fn explains_generator_failures() {
-    assert!(Project::new("exit 3").error().contains("exit status: 3"));
+    let status = if cfg!(windows) {
+        "exit code: 3"
+    } else {
+        "exit status: 3"
+    };
+    assert!(Project::new("exit 3").error().contains(status));
     assert!(Project::new("")
         .error()
         .contains("did not write any output"));
@@ -399,15 +431,20 @@ fn writes_everything_to_a_slow_reader() {
         )
         .unwrap();
     }
-    let Output { stdout, .. } = Command::new("sh")
-        .args([
-            "-c",
-            r#""$0" docs --select file.path --raw | (sleep 0.3; cat)"#,
-        ])
-        .arg(env!("CARGO_BIN_EXE_piq"))
-        .current_dir(project.dir.path())
-        .output()
+    let mut child = project
+        .piq(&["docs", "--select", "file.path", "--raw"])
+        .stdout(Stdio::piped())
+        .spawn()
         .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let mut stdout = vec![];
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_end(&mut stdout)
+        .unwrap();
+    assert!(child.wait().unwrap().success());
     assert!(stdout.len() > 64 * 1024);
     assert_eq!(text(&stdout).lines().count(), 2001);
 }
