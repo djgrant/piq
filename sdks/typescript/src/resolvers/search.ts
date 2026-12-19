@@ -1,8 +1,9 @@
 /**
  * Text Search
  *
- * The TypeScript version of the "Search" section of `spec/README.md`, for
- * resolvers that do not use the Rust engine.
+ * The TypeScript version of the "Search" section of `spec/README.md`. Every query
+ * checks its search here. Only resolvers that do not use the Rust engine also
+ * match documents here.
  */
 
 import { readField, readNamespace, splitPath } from "../record.js"

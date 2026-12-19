@@ -4,8 +4,8 @@ use crate::unicode::{compose, contains_word};
 use crate::value::is_js_space;
 use crate::Value;
 
-/// The words and phrases of a search, which a document has to contain. A search
-/// without any terms is in every document.
+/// The words and phrases of a search, which a document has to contain. The
+/// default has no terms, and matches every document.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Search {
     terms: Vec<Term>,
@@ -15,7 +15,7 @@ pub(crate) struct Search {
 #[derive(Debug, Clone, PartialEq)]
 struct Term {
     text: String,
-    /// The same with composed accents, as params have
+    /// The same text with its accents in NFC, to compare with params
     composed: String,
 }
 
@@ -111,12 +111,14 @@ impl Missing<'_> {
         }
     }
 
+    /// Removes the terms that are in a text. `form` returns the form of a term to
+    /// look for.
     fn remove(&mut self, text: &str, form: impl Fn(&Term) -> &str) {
         if self.is_empty() {
             return;
         }
         let mut text = text.to_lowercase();
-        // Words are the same in both texts, so only phrases need this
+        // This cannot change whether a single word matches, so only phrases need it
         if self.0.iter().any(|term| term.has_spaces()) {
             text = join_spaces(&text);
         }

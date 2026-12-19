@@ -1,7 +1,7 @@
 //! A second engine, written from `spec/README.md`.
 //!
-//! It looks at every document, then filters, searches and sorts, and then applies the
-//! offset and the limit. It does the same for the records of a custom resolver.
+//! It looks at every document, then filters, searches and sorts, and then applies
+//! the offset and the limit. It does the same for the records of a custom resolver.
 //! It must stay simple enough to check by reading, and must not use the real
 //! engine.
 
@@ -44,8 +44,8 @@ pub fn documents(collection: &Collection) -> Vec<Row> {
     documents
 }
 
-/// Applies the scan, the filter, the search and the sort. Documents that tie keep their
-/// order.
+/// Applies the scan, the filter, the search and the sort. Documents that tie
+/// keep their order.
 pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
     documents.retain(|document| {
         let scan = accepts(&query["scan"], &|name, c| {

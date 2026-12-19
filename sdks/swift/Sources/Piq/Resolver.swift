@@ -1,8 +1,8 @@
 /// Fetches the records for a query from a database, an API or any other place.
 ///
 /// The resolver fetches the records, and piq does the rest. Piq applies every
-/// scan, filter and search, sorts, applies the offset and the limit, and selects. This
-/// resolver is therefore complete:
+/// scan, filter and search, sorts, applies the offset and the limit, and selects.
+/// This resolver is therefore complete:
 ///
 /// ```swift
 /// struct MailResolver: Resolver {
@@ -60,7 +60,8 @@ extension Resolver {
 
 /// What a query asks a ``Resolver`` for. A resolver can use any part of it to
 /// fetch fewer records, and can ignore the rest, as piq applies all of it again.
-/// Piq only leaves out the search, when ``Resolver/searches`` is true.
+/// The exception is the search, which piq leaves out when ``Resolver/searches`` is
+/// true.
 public struct ResolverQuery: Equatable, Sendable {
     /// The fields that each record needs, because the query selects, filters or
     /// sorts by them, or because piq searches them, such as `body.raw`.

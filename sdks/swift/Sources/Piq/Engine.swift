@@ -20,7 +20,7 @@ enum Engine {
 
     /// Queries the records of a resolver.
     ///
-    /// - Parameter fields: The fields that the query needs.
+    /// - Parameter fields: The fields to send, which ``prepare(_:)`` returned.
     static func query<Row: Decodable>(
         _ records: [ResolverRecord], fields: [String], _ request: RecordsRequest
     ) throws -> [Row] {
@@ -95,6 +95,7 @@ private struct FilesRequest: Encodable {
 struct RecordsRequest: Encodable {
     /// Every field that the resolver has.
     let fields: [String]
+    /// Whether the resolver does its own search.
     let searches: Bool
     let query: DocumentQuery.Options
     let keys: String

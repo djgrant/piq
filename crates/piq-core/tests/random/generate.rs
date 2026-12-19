@@ -211,7 +211,8 @@ pub fn scenario() -> impl Strategy<Value = Scenario> {
             prop::bool::weighted(0.2),
         )
             .prop_map(move |(mut documents, mut queries, threads, has_plain)| {
-                // Other queries on a file without frontmatter are errors
+                // A file without frontmatter is an error when anything other than
+                // the search needs the frontmatter
                 match has_plain {
                     true => queries.iter_mut().for_each(remove_frontmatter),
                     false => documents.iter_mut().for_each(|d| d.is_plain = false),
@@ -319,7 +320,7 @@ fn body() -> impl Strategy<Value = String> {
     ]
 }
 
-/// Words and phrases, which can touch each other as in `a"b c"`.
+/// Words and phrases, which can touch each other as in `"a b"c`.
 fn search() -> impl Strategy<Value = String> {
     let term = select(
         &[
