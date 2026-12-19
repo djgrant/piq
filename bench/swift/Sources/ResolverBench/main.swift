@@ -7,11 +7,12 @@ import Piq
 let arguments = CommandLine.arguments.dropFirst().compactMap { Int($0) }
 let count = arguments.first ?? 50_000
 let runs = arguments.dropFirst().first ?? 15
+let bodyBytes = arguments.dropFirst(2).first ?? 2_000
 
 struct MemoryResolver: Resolver {
     let fields = [
         "params.id", "frontmatter.from", "frontmatter.subject", "frontmatter.date",
-        "frontmatter.size", "frontmatter.to",
+        "frontmatter.size", "frontmatter.to", "body.raw",
     ]
     let records: [ResolverRecord]
 
@@ -30,6 +31,24 @@ func frontmatter(_ i: Int) -> [String: DocumentValue] {
     ]
 }
 
+/// Lines of about 80 characters. The text of each body starts at another word.
+func body(_ i: Int) -> String {
+    let words = "the quarterly report covers shipping delays and new pricing for every region"
+        .split(separator: " ")
+    var body = ""
+    var lineLength = 0
+    var next = i
+    while body.utf8.count < bodyBytes {
+        let word = words[next % words.count]
+        body += word
+        lineLength += word.utf8.count + 1
+        body += lineLength > 72 ? "\n" : " "
+        if lineLength > 72 { lineLength = 0 }
+        next += 1
+    }
+    return body
+}
+
 let directory = FileManager.default.temporaryDirectory
     .appendingPathComponent("piq-bench-\(UUID().uuidString)")
 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -40,12 +59,14 @@ for i in 0..<count {
     // The same width for every name, as files are in the order of their paths
     let id = "m\(1_000_000 + i)"
     let values = frontmatter(i)
-    records.append(ResolverRecord(params: ["id": .string(id)], frontmatter: values))
+    let text = body(i)
+    records.append(
+        ResolverRecord(params: ["id": .string(id)], frontmatter: values, body: ["raw": .string(text)]))
     // JSON is also YAML
     let lines = try values.map { name, value in
         "\(name): \(String(decoding: try JSONEncoder().encode(value), as: UTF8.self))\n"
     }
-    try Data("---\n\(lines.joined())---\n".utf8)
+    try Data("---\n\(lines.joined())---\n\(text)".utf8)
         .write(to: directory.appendingPathComponent("\(id).md"))
 }
 
@@ -68,10 +89,22 @@ let queries: [(String, (DocumentQuery) -> DocumentQuery)] = [
                 .sort("params.id").select("params.id", "frontmatter.subject")
         }
     ),
-    ("every field of every record", { $0.select("params.id").select(MemoryResolver(records: []).fields) }),
+    (
+        "every field except the body",
+        { $0.select(MemoryResolver(records: []).fields.filter { $0 != "body.raw" }) }
+    ),
+    ("search, no match", { $0.search("absent").select("params.id") }),
+    ("search, words in every body", { $0.search("shipping delays").select("params.id") }),
+    (
+        "search, latest 10",
+        {
+            $0.search("shipping delays").sort("params.id", .descending).limit(10)
+                .select("params.id")
+        }
+    ),
 ]
 
-print("\(count) records, median of \(runs) runs\n")
+print("\(count) records, \(bodyBytes) byte bodies, median of \(runs) runs\n")
 for (name, change) in queries {
     var results: [[[String: DocumentValue]]] = []
     for (source, query) in sources {
@@ -85,7 +118,7 @@ for (name, change) in queries {
             times.append(ContinuousClock.now - start)
         }
         let median = times.sorted()[runs / 2]
-        let milliseconds = String(format: "%.0f", Double(median.components.attoseconds) / 1e15
+        let milliseconds = String(format: "%.1f", Double(median.components.attoseconds) / 1e15
             + Double(median.components.seconds) * 1e3)
         print("\(name) | \(source) | \(milliseconds) ms | \(results.last!.count) rows")
     }
