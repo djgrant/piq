@@ -163,10 +163,7 @@ function compileNamed(name: string, constraint: unknown, target: Target): Matche
   try {
     return compile(constraint, target)
   } catch (error) {
-    // Unlike JSON, String() accepts every primitive value
-    const text =
-      typeof constraint === "object" ? JSON.stringify(constraint) : String(constraint)
-    throw new Error(`Invalid constraint for '${name}': ${text}. ${(error as Error).message}.`)
+    throw new Error(`Invalid constraint for '${name}': ${(error as Error).message}.`)
   }
 }
 
@@ -175,8 +172,9 @@ function matchAll(
 ): (record: Record<string, unknown>) => boolean {
   return (record) =>
     matchers.every(([name, matches]) =>
-      // Every object inherits names such as `constructor`
-      matches(Object.hasOwn(record, name) ? record[name] : undefined)
+      // Every object inherits names such as `constructor`. Other inherited
+      // names can be fields, such as the getters of a class
+      matches(name in Object.prototype && !Object.hasOwn(record, name) ? undefined : record[name])
     )
 }
 

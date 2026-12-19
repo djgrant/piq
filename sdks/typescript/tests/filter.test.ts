@@ -6,6 +6,9 @@
 import { describe, test, expect } from "bun:test"
 import { checkConstraints, compileFilter, compileScan } from "../src/resolvers/filter.js"
 
+const circular: Record<string, unknown> = {}
+circular.equals = circular
+
 describe("values that JSON does not have are errors", () => {
   test.each([
     ["NaN", NaN],
@@ -18,6 +21,9 @@ describe("values that JSON does not have are errors", () => {
     ["a gap in a list", { in: new Array(1) }],
     ["a symbol", Symbol("a")],
     ["a function", () => true],
+    ["a BigInt", 1n],
+    ["a BigInt to equal", { equals: 1n }],
+    ["an object that contains itself", circular],
   ])("%s", (_, constraint) => {
     expect(() => compileFilter({ v: constraint })).toThrow("Invalid constraint for 'v'")
     expect(() => compileScan({ v: constraint })).toThrow("Invalid constraint for 'v'")
@@ -46,7 +52,7 @@ describe("undefined", () => {
 
 test("errors name the field and the problem", () => {
   expect(() => checkConstraints(undefined, { subject: { contain: "x" } })).toThrow(
-    "Invalid constraint for 'subject': {\"contain\":\"x\"}. `contain` is not a test."
+    "Invalid constraint for 'subject': `contain` is not a test."
   )
   expect(() => checkConstraints({ year: { equals: null, ignoreCase: "yes" } }, undefined)).toThrow(
     "Invalid constraint for 'year'"
@@ -56,6 +62,17 @@ test("errors name the field and the problem", () => {
 test("names that every object inherits are missing fields", () => {
   expect(compileFilter({ constructor: { exists: true } })({})).toBe(false)
   expect(compileScan({ toString: { exists: false } })({})).toBe(true)
+})
+
+test("getters of a class are fields", () => {
+  class Post {
+    get status() {
+      return "draft"
+    }
+  }
+  const post = new Post() as unknown as Record<string, unknown>
+  expect(compileFilter({ status: "draft" })(post)).toBe(true)
+  expect(compileFilter({ constructor: { exists: true } })(post)).toBe(false)
 })
 
 test("scans match params in either Unicode form", () => {
