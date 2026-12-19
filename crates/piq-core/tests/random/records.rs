@@ -75,8 +75,8 @@ proptest! {
             let plan = RecordPlan::new(&fields, &serde_json::from_value::<Query>(query.clone()).unwrap());
             let plan = plan.unwrap();
 
-            // A resolver can do no work, or stop at the limit after it has
-            // applied the filters and the sort itself
+            // A resolver can return every record. It can also apply the filters
+            // and the sort itself, and then stop at the limit
             let mut enough = reference::matching(all.clone(), query);
             let expected = reference::select(enough.clone(), query);
             enough.truncate(plan.resolver_limit().unwrap_or(usize::MAX));

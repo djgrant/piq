@@ -34,8 +34,8 @@ struct RecordsRequest<'a> {
     query: Query,
     #[serde(default)]
     keys: Keys,
-    // The plan says which values to read from the records, and it can come after
-    // them in the request. This keeps their text until the plan is ready
+    // Which values to read depends on the query, which can come after the records
+    // in the request. The records stay as text until the query has been read
     #[serde(borrow)]
     records: &'a RawValue,
 }

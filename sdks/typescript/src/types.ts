@@ -312,7 +312,7 @@ export interface ResolverQuery<TRecord = unknown> {
   /**
    * The number of rows that the query needs after filtering and sorting. This
    * includes the rows that the query's offset leaves out, which piq removes
-   * afterwards.
+   * afterwards. It is undefined when the query needs every row.
    *
    * A resolver can only stop at the limit when it has applied every constraint
    * and the sort exactly as piq does.
@@ -336,7 +336,7 @@ export interface Resolved<TRecord> {
   warnings?: readonly string[]
 }
 
-/** A record without the fields that the query does not need. */
+/** A record in which every field can be missing or null. */
 type PartialRecord<TRecord> = {
   [Namespace in keyof TRecord]?:
     | { [Field in keyof TRecord[Namespace]]?: TRecord[Namespace][Field] | null }
@@ -373,8 +373,9 @@ export interface Resolver<TRecord> {
 }
 
 /**
- * A property of the `resolve` function of every {@link BuiltInResolver}, so that
- * a custom resolver without `fields` does not compile as one.
+ * A property of the `resolve` function of every {@link BuiltInResolver}. Without
+ * it, TypeScript would accept a custom resolver that has no `fields`, as it could
+ * be a built-in one.
  */
 export interface BuiltInMark {
   readonly runsWholeQuery: true
@@ -398,7 +399,8 @@ export interface BuiltInResolver<
    * @returns Rows with their values grouped by namespace
    */
   resolve: BuiltInMark & {
-    // A method, as a function property would not fit `AnyResolver`
+    // TypeScript checks the parameters of a method less strictly than those of a
+    // function property. Otherwise, resolvers would not be assignable to `AnyResolver`
     bivarianceHack(
       spec: QuerySpec<
         Infer<TScanSchema>,

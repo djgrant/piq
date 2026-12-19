@@ -17,7 +17,7 @@ export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolv
 }
 
 /**
- * Returns whether piq returns the resolver's rows as they are.
+ * Returns whether a resolver is part of piq, and so runs the whole query itself.
  *
  * @throws Error when the resolver has no `resolve` function
  */

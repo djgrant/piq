@@ -64,7 +64,8 @@ private struct Rows<Row: Decodable>: Decodable {
     let rows: [Row]
 }
 
-/// Throws the engine's error when there is one.
+/// A response from the engine. Decoding it throws the engine's error when there
+/// is one.
 private struct Answer<Response: Decodable>: Decodable {
     struct Failure: Decodable {
         let message: String
