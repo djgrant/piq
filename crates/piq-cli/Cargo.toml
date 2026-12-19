@@ -11,7 +11,6 @@ name = "piq"
 path = "src/main.rs"
 
 [dependencies]
-indexmap = "2"
 lexopt = "0.3"
 piq-config = { path = "../piq-config" }
 piq-core = { path = "../piq-core" }

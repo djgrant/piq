@@ -410,7 +410,6 @@ dependencies = [
 name = "piq-cli"
 version = "0.0.0"
 dependencies = [
- "indexmap",
  "lexopt",
  "piq-config",
  "piq-core",

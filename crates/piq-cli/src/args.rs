@@ -1,6 +1,5 @@
 use crate::output::Format;
 use crate::Result;
-use indexmap::IndexMap;
 use lexopt::prelude::*;
 use piq_core::{js_number, Bound, Conditions, Constraint, Direction, Query, Range, SortKey, Value};
 use std::ffi::OsString;
@@ -36,7 +35,6 @@ impl Args {
     pub fn parse(args: &[OsString]) -> Result<Self> {
         let mut parser = lexopt::Parser::from_args(args);
         let mut query = Query::default();
-        let (mut scan, mut filter) = (IndexMap::new(), IndexMap::new());
         let mut positional: Option<String> = None;
         let mut select: Option<String> = None;
         let mut formats: Vec<(String, Format)> = vec![];
@@ -46,24 +44,22 @@ impl Args {
         while let Some(arg) = parser.next()? {
             match arg {
                 Long("scan") => {
-                    let (field, constraint) =
-                        parse_constraint(&parser.value()?.string()?, "scan", |text| {
-                            Value::String(text.to_owned())
-                        })?;
-                    add_constraint(&mut scan, field, constraint);
+                    let text = parser.value()?.string()?;
+                    query.add_scan(parse_conditions(&text, "scan", |value| {
+                        Value::String(value.to_owned())
+                    })?);
                 }
                 Long("filter") => {
-                    let (field, constraint) =
-                        parse_constraint(&parser.value()?.string()?, "filter", parse_scalar)?;
-                    add_constraint(&mut filter, field, constraint);
+                    let text = parser.value()?.string()?;
+                    query.add_filter(parse_conditions(&text, "filter", parse_scalar)?);
                 }
                 Long("select") => select = Some(parser.value()?.string()?),
                 Long("sort") => query.sort.push(parse_sort(&parser.value()?.string()?)?),
+                Long("offset") => {
+                    query.offset = Some(parse_count(&parser.value()?.string()?, "offset")?)
+                }
                 Long("limit") => {
-                    let text = parser.value()?.string()?;
-                    query.limit = Some(text.parse().map_err(|_| {
-                        format!("--limit must be a non-negative integer, got: {text}")
-                    })?);
+                    query.limit = Some(parse_count(&parser.value()?.string()?, "limit")?)
                 }
                 Long("json") => formats.push(("--json".into(), Format::Json)),
                 Long("table") => formats.push(("--table".into(), Format::Table)),
@@ -122,8 +118,6 @@ impl Args {
                 "--select is required. Run 'piq {collection} --schema' to see selectable paths."
             )
         })?;
-        query.scan = Conditions::Fields(scan);
-        query.filter = Conditions::Fields(filter);
         query.select = select
             .split(',')
             .map(str::trim)
@@ -151,22 +145,18 @@ impl Args {
     }
 }
 
-/// Adds a constraint, which replaces an earlier one on the same field. Bounds
-/// only replace a bound on the same side, so that two flags can make a range.
-fn add_constraint(
-    constraints: &mut IndexMap<String, Constraint>,
-    field: String,
-    constraint: Constraint,
-) {
-    match (constraints.get_mut(&field), constraint) {
-        (Some(Constraint::Range(range)), Constraint::Range(Range { lower, upper })) => {
-            range.lower = lower.or(range.lower.take());
-            range.upper = upper.or(range.upper.take());
-        }
-        (_, constraint) => {
-            constraints.insert(field, constraint);
-        }
+/// Parses a JSON object, or `field[:not][:op]=value` as in [`parse_constraint`].
+fn parse_conditions(
+    input: &str,
+    flag: &str,
+    parse_value: impl Fn(&str) -> Value,
+) -> Result<Conditions> {
+    if input.trim_start().starts_with('{') {
+        return serde_json::from_str(input)
+            .map_err(|e| format!("--{flag} {input} is not valid: {e}").into());
     }
+    let (field, constraint) = parse_constraint(input, flag, parse_value)?;
+    Ok(Conditions::field(field, constraint))
 }
 
 /// Parses `field[:not][:op]=value`. `parse_value` converts the text of values
@@ -176,7 +166,7 @@ fn parse_constraint(
     flag: &str,
     parse_value: impl Fn(&str) -> Value,
 ) -> Result<(String, Constraint)> {
-    let malformed = || format!("--{flag} expects field[:op]=value, got: {input}");
+    let malformed = || format!("--{flag} expects field[:op]=value or a JSON object, got: {input}");
     let (left, text) = input.split_once('=').ok_or_else(malformed)?;
     if let Some(field) = left.strip_suffix('~') {
         return Err(format!(
@@ -291,6 +281,11 @@ fn parse_decimal(text: &str) -> Option<Value> {
         .then(|| js_number(text))
         .flatten()
         .map(Value::Number)
+}
+
+fn parse_count(text: &str, flag: &str) -> Result<usize> {
+    text.parse()
+        .map_err(|_| format!("--{flag} must be a non-negative integer, got: {text}").into())
 }
 
 fn parse_sort(input: &str) -> Result<SortKey> {

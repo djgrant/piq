@@ -32,7 +32,9 @@
     ],
     "stdoutContains": [
       "--filter k[:op]=v",
-      "icontains"
+      "icontains",
+      "--offset n",
+      "{\"any\": "
     ]
   },
   {
@@ -469,7 +471,7 @@
     "stdout": "second-note\nthird-note\n"
   },
   {
-    "name": "two bounds on a filter make a range",
+    "name": "two bounds in filters both apply",
     "args": [
       "notes",
       "--filter",
@@ -485,7 +487,7 @@
     "stdout": "first-note\n"
   },
   {
-    "name": "two bounds on a scan make a range in any order",
+    "name": "two bounds in scans both apply",
     "args": [
       "notes",
       "--scan",
@@ -515,13 +517,11 @@
     "stdout": "third-note\n"
   },
   {
-    "name": "a second lower bound replaces the first and keeps the upper bound",
+    "name": "a second lower bound does not replace the first",
     "args": [
       "notes",
       "--filter",
       "priority:gte=3",
-      "--filter",
-      "priority:lte=2",
       "--filter",
       "priority:gte=2",
       "--sort",
@@ -530,10 +530,10 @@
       "params.slug",
       "--raw"
     ],
-    "stdout": "first-note\n"
+    "stdout": "third-note\n"
   },
   {
-    "name": "a bound replaces a filter that is not a range",
+    "name": "a bound and an exact filter both apply",
     "args": [
       "notes",
       "--filter",
@@ -546,41 +546,71 @@
       "params.slug",
       "--raw"
     ],
-    "stdout": "first-note\nsecond-note\n"
+    "stdout": ""
   },
   {
-    "name": "another filter replaces a range",
+    "name": "filters with not for the same field all apply",
     "args": [
       "notes",
       "--filter",
-      "priority:gt=2",
+      "priority:not=1",
       "--filter",
-      "priority:lt=9",
-      "--filter",
-      "priority=1",
+      "priority:not=3",
       "--sort",
       "params.slug",
       "--select",
       "params.slug",
       "--raw"
     ],
-    "stdout": "second-note\n"
+    "stdout": "first-note\n"
   },
   {
-    "name": "a repeated filter replaces the first",
+    "name": "repeated filters can match different items of a list",
     "args": [
       "notes",
       "--filter",
-      "status=draft",
+      "tags=alpha",
       "--filter",
-      "status:not=draft",
+      "tags=beta",
       "--sort",
       "params.slug",
       "--select",
       "params.slug",
       "--raw"
     ],
-    "stdout": "first-note\nthird-note\n"
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "repeated bounds can match different items of a list",
+    "args": [
+      "notes",
+      "--filter",
+      "tags:gt=b",
+      "--filter",
+      "tags:lt=b",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "repeated scans for the same param all apply",
+    "args": [
+      "notes",
+      "--scan",
+      "year=2024",
+      "--scan",
+      "year=2025",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
   },
   {
     "name": "a range does not combine scan with filter",
@@ -599,13 +629,232 @@
     "stdout": ""
   },
   {
-    "name": "bounds of a range have the same type",
+    "name": "bounds in two filters can have different types",
     "args": [
       "notes",
       "--filter",
       "priority:gte=1",
       "--filter",
       "priority:lt=b",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "a filter takes a JSON object of fields",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"status\": \"published\", \"priority\": {\"gte\": 3}}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "a scan takes a JSON object of params",
+    "args": [
+      "notes",
+      "--scan",
+      "{\"year\": 2024, \"slug\": {\"contains\": \"FIRST\", \"ignoreCase\": true}}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "a filter takes a group",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"any\": [{\"status\": \"draft\"}, {\"tags\": \"beta\"}]}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\nthird-note\n"
+  },
+  {
+    "name": "a scan takes a group",
+    "args": [
+      "notes",
+      "--scan",
+      "{\"any\": [{\"year\": \"2025\"}, {\"slug\": {\"word\": \"first\"}}]}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "groups can be nested",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"any\": [{\"all\": [{\"priority\": {\"gt\": 1}}, {\"priority\": {\"lt\": 3}}]}, {\"tags\": \"beta\"}]}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "an object, a group and a plain filter all apply",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"status\": \"published\"}",
+      "--filter",
+      "{\"any\": [{\"priority\": 1}, {\"priority\": 2}, {\"priority\": 3}]}",
+      "--filter",
+      "status:contains=pub",
+      "--filter",
+      "priority:not=3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "a JSON range has to match one item of a list",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"tags\": {\"gt\": \"b\", \"lt\": \"b\"}}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "a JSON range can be negated",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"priority\": {\"not\": {\"gte\": 2, \"lt\": 3}}}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\nthird-note\n"
+  },
+  {
+    "name": "JSON values are not converted",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"priority\": \"2\"}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "a JSON bound can be text that looks like a number",
+    "args": [
+      "notes",
+      "--scan",
+      "{\"slug\": {\"gte\": \"2024\"}, \"year\": {\"lt\": \"2025\"}}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\n"
+  },
+  {
+    "name": "a JSON object can start after whitespace",
+    "args": [
+      "notes",
+      "--filter",
+      "\n  {\"priority\": 2}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "an empty JSON object places no constraint",
+    "args": [
+      "notes",
+      "--filter",
+      "{}",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\nthird-note\n"
+  },
+  {
+    "name": "text that is not valid JSON is an error",
+    "args": [
+      "notes",
+      "--filter",
+      "{priority: 2}",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter {priority: 2} is not valid",
+      "line 1 column 2"
+    ]
+  },
+  {
+    "name": "an operator of the command is not a JSON test",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"priority\": {\"eq\": 2}}",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "`eq` is not a test"
+    ]
+  },
+  {
+    "name": "JSON bounds of a range have the same type",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"priority\": {\"gte\": 1, \"lt\": \"b\"}}",
       "--select",
       "params.slug"
     ],
@@ -613,6 +862,53 @@
     "stdout": "",
     "stderrContains": [
       "both a number and text"
+    ]
+  },
+  {
+    "name": "a group without items is an error",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"all\": []}",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "`all` needs at least one item"
+    ]
+  },
+  {
+    "name": "another filter does not hide a group without items",
+    "args": [
+      "notes",
+      "--filter",
+      "{\"all\": []}",
+      "--filter",
+      "priority=2",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "`all` needs at least one item"
+    ]
+  },
+  {
+    "name": "a param that does not exist is an error in a group",
+    "args": [
+      "notes",
+      "--scan",
+      "{\"any\": [{\"year\": 2024}, {\"form\": \"x\"}]}",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown scan param 'form'. Valid params: year, slug"
     ]
   },
   {
@@ -1191,6 +1487,64 @@
     "stdout": "",
     "stderrContains": [
       "--sort direction must be asc or desc"
+    ]
+  },
+  {
+    "name": "an offset comes after sorting and before the limit",
+    "args": [
+      "notes",
+      "--sort",
+      "params.slug:desc",
+      "--offset",
+      "1",
+      "--limit",
+      "1",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "an offset works without a limit",
+    "args": [
+      "notes",
+      "--offset",
+      "2",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "an offset past the last row returns no rows",
+    "args": [
+      "notes",
+      "--offset",
+      "9",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "an offset must be a whole number",
+    "args": [
+      "notes",
+      "--offset=-1",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--offset must be a non-negative integer, got: -1"
     ]
   },
   {
