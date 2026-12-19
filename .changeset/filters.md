@@ -15,7 +15,7 @@ The `piq` command has them too, such as `--filter date:gte=2026-10-01` and `--fi
 Breaking changes:
 
 - A scan on a param that the path does not have is an error, in `fileMarkdown`, the `piq` command and Swift. Before, it returned no rows. `staticContent` still treats the param as missing.
-- Every filter matches a list when it matches any of the items. Before, only `contains` did.
+- Every filter matches a list when it matches any of the items, except `not` and `exists`. Before, only `contains` did. `{ not: 'a' }` leaves out every list that contains `a`.
 - A list, an object, a `Date`, `NaN` or infinity as a value to match is an error.
 - An undefined test beside another one, such as `{ equals: 'a', contains: undefined }`, is an error. It was ignored before.
 - Types only accept filters that suit the field. For example, `contains` needs text or a list of text, and a `Date` field takes text, as piq reads dates as text.
