@@ -111,8 +111,10 @@ struct RecordWriter {
             for (index, byte) in utf8.enumerated()
             where byte < 0x20 || byte == quote || byte == UInt8(ascii: "\\") {
                 bytes += utf8[start..<index]
-                let hex = String(byte, radix: 16)
-                bytes += "\\u\(String(repeating: "0", count: 4 - hex.count))\(hex)".utf8
+                // Bodies have many line breaks, so this does not create a `String`
+                bytes += escapePrefix
+                bytes.append(hexDigits[Int(byte >> 4)])
+                bytes.append(hexDigits[Int(byte & 0xf)])
                 start = index + 1
             }
             bytes += utf8[start...]
@@ -120,3 +122,6 @@ struct RecordWriter {
         bytes.append(quote)
     }
 }
+
+private let escapePrefix = Array("\\u00".utf8)
+private let hexDigits = Array("0123456789abcdef".utf8)
