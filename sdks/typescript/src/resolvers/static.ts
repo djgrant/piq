@@ -169,7 +169,7 @@ export function staticContent<T extends object>(
     },
 
     async resolve(spec): Promise<Partial<T>[]> {
-      // Compiled first, so that an invalid filter is an error without any data
+      // Compile both first, so that an invalid filter throws even without any data
       const matchesScan = compileScan(spec.scan)
       const matchesFilter = compileFilter(spec.filter)
       const results = data.filter(

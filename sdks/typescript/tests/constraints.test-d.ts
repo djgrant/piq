@@ -77,10 +77,10 @@ from(resolver)
 // @ts-expect-error - equals must match the field's type
 from(resolver).filter({ priority: { equals: "3" } })
 
-// @ts-expect-error - so must the values of in
+// @ts-expect-error - the values of in have the field's type
 from(resolver).filter({ priority: { in: ["3"] } })
 
-// @ts-expect-error - and a value inside not
+// @ts-expect-error - a value inside not has the field's type
 from(resolver).filter({ priority: { not: "3" } })
 
 // @ts-expect-error - literal types only equal their own values

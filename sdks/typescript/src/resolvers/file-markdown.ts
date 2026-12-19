@@ -227,7 +227,8 @@ export function fileMarkdown<
 
     async resolve(spec) {
       const filter = (spec.filter ?? {}) as Record<string, unknown>
-      // JSON drops undefined values, and turns NaN into null and dates into text
+      // The engine cannot find these mistakes, as it receives JSON, which drops
+      // undefined values, and turns NaN into null and dates into text
       checkConstraints(spec.scan, filter)
 
       const rows = await engine.query(root, collection, {

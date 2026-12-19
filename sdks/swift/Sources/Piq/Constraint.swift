@@ -36,7 +36,8 @@ extension Constraint {
         Self("equals", value._documentValue)
     }
 
-    // Without the attribute, `.in([])` does not compile, as it is also a list of text
+    // Without `@_disfavoredOverload`, `.in([])` does not compile, as an empty list
+    // also fits the overload for text
 
     /// Matches what `equals` matches for any of the values. An empty list
     /// matches nothing.

@@ -63,7 +63,7 @@ fn queries_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!(stats.opened, rows);
 
-    // So does every other test of a param
+    // Scans with the other tests also open only the files they accept
     for (constraint, expected) in [
         (json!({ "in": ["001", "002"] }), 2 * YEARS),
         (json!({ "gte": 190 }), 10 * YEARS),
