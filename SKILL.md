@@ -64,9 +64,25 @@ piq messages --scan from:ieq=alice@example.com --select params.subject,file.path
 piq posts --sort params.date:desc --limit 5 --select params.slug,frontmatter.title --table
 ```
 
-`--scan` and `--filter` take `field=value` for an exact match, or `field:op=value` where `op` is `eq`, `ieq`, `contains` or `icontains`. The `i` operators ignore case. Each operator applies only to its own flag. These forms need no shell quoting unless the value has spaces.
+`--scan` and `--filter` take `field=value` for an exact match, or `field:op=value` where `op` is one of these:
 
-`--scan`, `--filter`, and `--sort` are repeatable. `--filter` coerces `eq` and `ieq` values of `true`, `false`, `null`, and numbers. Raw output requires exactly one selected scalar path.
+| Operator | Matches |
+| --- | --- |
+| `eq`, `contains`, `word` | The same value, text inside the value, or a whole word or phrase |
+| `in` | Any value of a list, such as `status:in=draft,review`. Use a JSON list when a value contains a comma |
+| `ieq`, `icontains`, `iword`, `iin` | The same, ignoring case |
+| `gt`, `gte`, `lt`, `lte` | Numbers or text after or before a bound |
+| `exists` | `true` for any value, `false` for a missing field, null or an empty list |
+| `not` | What another operator does not match, such as `from:not:contains=noreply`. `status:not=draft` excludes a plain value. Also matches documents without the field |
+
+```bash
+# A lower and an upper bound on the same field make a range
+piq messages --filter date:gte=2026-10-01 --filter date:lt=2026-12-16 --select file.path
+```
+
+These forms need no shell quoting unless the value has spaces or other characters that the shell interprets.
+
+`--scan`, `--filter`, and `--sort` are repeatable. Apart from the two bounds of a range, a second `--scan` or `--filter` on the same field replaces the first. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. Raw output requires exactly one selected scalar path.
 
 **Full docs:** [CLI](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md)
 

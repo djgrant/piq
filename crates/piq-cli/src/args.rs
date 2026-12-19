@@ -1,7 +1,8 @@
 use crate::output::Format;
 use crate::Result;
+use indexmap::IndexMap;
 use lexopt::prelude::*;
-use piq_core::{js_number, Constraint, Direction, Query, SortKey, Value};
+use piq_core::{js_number, Bound, Constraint, Direction, Query, Range, SortKey, Value};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -28,7 +29,8 @@ pub enum Request {
     },
 }
 
-const OPERATORS: [&str; 4] = ["eq", "ieq", "contains", "icontains"];
+const OPERATORS: &str = "eq, ieq, contains, icontains, word, iword, in, iin, gt, gte, lt, lte, \
+                         exists. Put not: in front to exclude what one matches";
 
 impl Args {
     pub fn parse(args: &[OsString]) -> Result<Self> {
@@ -47,12 +49,12 @@ impl Args {
                         parse_constraint(&parser.value()?.string()?, "scan", |text| {
                             Value::String(text.to_owned())
                         })?;
-                    query.scan.insert(field, constraint);
+                    add_constraint(&mut query.scan, field, constraint);
                 }
                 Long("filter") => {
                     let (field, constraint) =
                         parse_constraint(&parser.value()?.string()?, "filter", parse_scalar)?;
-                    query.filter.insert(field, constraint);
+                    add_constraint(&mut query.filter, field, constraint);
                 }
                 Long("select") => select = Some(parser.value()?.string()?),
                 Long("sort") => query.sort.push(parse_sort(&parser.value()?.string()?)?),
@@ -146,7 +148,25 @@ impl Args {
     }
 }
 
-/// Parses `field[:op]=value`.
+/// Adds a constraint, which replaces an earlier one on the same field. Bounds
+/// only replace a bound on the same side, so that two flags can make a range.
+fn add_constraint(
+    constraints: &mut IndexMap<String, Constraint>,
+    field: String,
+    constraint: Constraint,
+) {
+    match (constraints.get_mut(&field), constraint) {
+        (Some(Constraint::Range(range)), Constraint::Range(Range { lower, upper })) => {
+            range.lower = lower.or(range.lower.take());
+            range.upper = upper.or(range.upper.take());
+        }
+        (_, constraint) => {
+            constraints.insert(field, constraint);
+        }
+    }
+}
+
+/// Parses `field[:not][:op]=value`. `parse_value` reads a value to equal.
 fn parse_constraint(
     input: &str,
     flag: &str,
@@ -164,44 +184,104 @@ fn parse_constraint(
     if field.is_empty() {
         return Err(malformed().into());
     }
-    let ignore_case = operator.starts_with('i');
+    let (negated, operator) = match operator.strip_prefix("not") {
+        Some("") => (true, "eq"),
+        Some(rest) if rest.starts_with(':') => (true, &rest[1..]),
+        _ => (false, operator),
+    };
+    let bound = |inclusive| {
+        Some(Bound {
+            value: parse_decimal(text).unwrap_or_else(|| Value::String(text.to_owned())),
+            inclusive,
+        })
+    };
+    let lower = |inclusive| {
+        Constraint::Range(Range {
+            lower: bound(inclusive),
+            upper: None,
+        })
+    };
+    let upper = |inclusive| {
+        Constraint::Range(Range {
+            lower: None,
+            upper: bound(inclusive),
+        })
+    };
     let constraint = match operator {
         "eq" | "ieq" => Constraint::Equals {
             value: parse_value(text),
-            ignore_case,
+            ignore_case: operator == "ieq",
         },
         "contains" | "icontains" => Constraint::Contains {
             text: text.to_owned(),
-            ignore_case,
+            ignore_case: operator == "icontains",
         },
+        "word" | "iword" => Constraint::Word {
+            text: text.to_owned(),
+            ignore_case: operator == "iword",
+        },
+        "in" | "iin" => Constraint::In {
+            values: parse_list(text, parse_value)
+                .map_err(|e| format!("--{flag} {input} is not a valid JSON list: {e}"))?,
+            ignore_case: operator == "iin",
+        },
+        "gt" => lower(false),
+        "gte" => lower(true),
+        "lt" => upper(false),
+        "lte" => upper(true),
+        "exists" => Constraint::Exists(
+            text.parse()
+                .map_err(|_| format!("exists must be true or false in --{flag} {input}"))?,
+        ),
         _ => {
             return Err(format!(
-                "Unknown operator '{operator}' in --{flag} {input}. Use one of: {}",
-                OPERATORS.join(", ")
+                "Unknown operator '{operator}' in --{flag} {input}. Use one of: {OPERATORS}"
             )
             .into())
         }
     };
+    let constraint = match negated {
+        true => Constraint::Not(Box::new(constraint)),
+        false => constraint,
+    };
     Ok((field.to_owned(), constraint))
+}
+
+/// Reads values separated by commas. Text that starts with `[` is a JSON list,
+/// whose values can contain commas.
+fn parse_list(
+    text: &str,
+    parse_value: impl Fn(&str) -> Value,
+) -> std::result::Result<Vec<Value>, serde_json::Error> {
+    if text.trim_start().starts_with('[') {
+        let values: Vec<serde_json::Value> = serde_json::from_str(text)?;
+        return Ok(values.into_iter().map(Value::from).collect());
+    }
+    Ok(text.split(',').map(|v| parse_value(v.trim())).collect())
 }
 
 /// Reads booleans, null and plain decimal numbers. Other text stays text.
 fn parse_scalar(text: &str) -> Value {
-    let is_decimal = || {
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-        let unsigned = text.strip_prefix('-').unwrap_or(text);
-        match unsigned.split_once('.') {
-            Some((whole, fraction)) => digits(whole) && digits(fraction),
-            None => digits(unsigned),
-        }
-    };
     match text {
         "true" => Value::Bool(true),
         "false" => Value::Bool(false),
         "null" => Value::Null,
-        _ if is_decimal() => js_number(text).map_or(Value::Null, Value::Number),
-        _ => Value::String(text.to_owned()),
+        _ => parse_decimal(text).unwrap_or_else(|| Value::String(text.to_owned())),
     }
+}
+
+/// Reads a plain decimal number, such as `-1.5`.
+fn parse_decimal(text: &str) -> Option<Value> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let is_decimal = match unsigned.split_once('.') {
+        Some((whole, fraction)) => digits(whole) && digits(fraction),
+        None => digits(unsigned),
+    };
+    is_decimal
+        .then(|| js_number(text))
+        .flatten()
+        .map(Value::Number)
 }
 
 fn parse_sort(input: &str) -> Result<SortKey> {
