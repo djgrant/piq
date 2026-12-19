@@ -1928,7 +1928,7 @@
     ]
   },
   {
-    "name": "a list never equals another",
+    "name": "rejects a list as the value to equal",
     "files": {
       "a.md": "---\ntags: [x]\n---\n"
     },
@@ -1947,6 +1947,6 @@
         "params.id"
       ]
     },
-    "rows": []
+    "error": {}
   }
 ]

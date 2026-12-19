@@ -42,6 +42,7 @@ Some rules apply to every case:
 - A field that a document lacks is absent from the row. A field that is null is `null`.
 - A repeated frontmatter key keeps its first value.
 - Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
+- `scan` and `filter` follow the rules in [Filters](#filters).
 - A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
 - Accented letters in paths can be one character, or a letter and an accent. Both forms match each other, and params are always returned in the first form (NFC). `file.path` is unchanged.
 - `$BASE` in an expected value stands for the collection's base.
@@ -49,6 +50,76 @@ Some rules apply to every case:
 - A file that is deleted while a query runs is left out, as if it was never there.
 - Symbolic links to files and directories are followed. Broken links are left out.
 - A query with a `limit` may stop before it reads a malformed file, so cases must not depend on whether that file causes an error.
+
+### Filters
+
+`scan` tests params and `filter` tests frontmatter fields. Both are objects from a name to a filter, and every filter has to match. A filter is a plain value (text, number, boolean or null), which means `equals`, or an object with exactly one of these tests. A range counts as one test, and can have a lower bound (`gt` or `gte`), an upper bound (`lt` or `lte`) or both.
+
+| Test | Value | Matches |
+| --- | --- | --- |
+| `equals` | Text, number, boolean or null | The same value |
+| `contains` | Text | Text that contains it. The empty text is in every text |
+| `word` | Text | Text that contains it as a [whole word or phrase](#whole-words) |
+| `in` | A list of the values that `equals` takes | What `equals` would match for any of them. An empty list matches nothing |
+| `gt`, `gte`, `lt`, `lte` | Number or text | `gt` matches values after the bound, and `lt` values before it. `gte` and `lte` also match the bound itself |
+| `not` | A plain value or any filter object, also another `not` | Exactly what that filter does not match |
+| `exists` | `true` or `false` | `true` matches when there is a value, and `false` when there is not |
+
+**Invalid filters are errors**, even when no file matches the query. Everything that the table does not allow is invalid:
+
+- An unknown name, two tests, or no test.
+- A list or an object as a value to equal. This also applies inside `in` and `not`.
+- A `word` that is empty, or that only has whitespace as defined by JavaScript's `trim()`.
+- A range with two lower bounds (`gt` and `gte`) or two upper bounds (`lt` and `lte`), or with a number for one bound and text for the other. A range where no value fits between the bounds is valid, and matches nothing.
+- `ignoreCase` beside `not`, `exists` or a range, even when it is `false`, or with a value that is not a boolean.
+
+**Types are not converted** in a `filter`. `equals` does not match the number 10 to the text `"10"`. `contains` and `word` only match text. Ranges compare numbers with numbers, and text with text by UTF-16 code unit, and never match other values.
+
+**`ignoreCase: true`** works beside `equals`, `contains`, `word` and `in`. It puts both texts in lower case, as JavaScript's `toLowerCase()` does, and then compares them. It does not affect other values.
+
+**A missing field** only matches `exists: false` and some uses of `not`. A field that is null also matches `equals: null`, and does not match a range.
+
+**A list** matches when any of its items does:
+
+- An item that is a list or an object never matches.
+- One item has to be within both bounds of a range. The list `[1, 9]` does not match `{ "gt": 3, "lt": 6 }`.
+- `not` reverses the result for the whole list. `{ "not": "sam" }` does not match `[sam, alex]`, and matches an empty list.
+- `exists` tests the list itself. It is `false` when the field is missing, null or an empty list, and `true` for everything else, such as empty text, an empty object and `[null]`.
+
+**An object** only matches `exists: true` and some uses of `not`.
+
+#### Params
+
+Params are always text, or missing when the path lacks an optional segment. A scan therefore differs from a filter in these ways:
+
+- `equals` and `in` compare numbers and booleans as the text that JavaScript's `String()` gives. `2024` matches the param `2024`, and does not match `02024`.
+- When a bound is a number, the param is read as a number, in the same forms as frontmatter numbers. `9`, `09` and `0x9` are all less than 10. A param in any other form does not match, which includes the empty text, text with spaces around a number, and infinity. Text bounds compare with the param as text.
+- A scan that is `null` or `{ "equals": null }` places no constraint. It also returns files that lack the param.
+- Inside `in` and `not`, null is a value that no param has. `{ "not": null }` matches every file, and `{ "in": [null] }` matches none.
+- Accents in every text of the filter are put in NFC first, as params are. A `filter` does not do this.
+- A param that the pattern does not have is missing from every file. `{ "exists": false }` then matches all files, and `{ "equals": "x" }` matches none.
+
+Scans are tested before files are opened. A file that a scan rules out is never opened.
+
+#### Whole words
+
+`word` looks for the text exactly as written, including its spaces and punctuation. Both the start and the end of the text it finds must be at a word boundary. When one occurrence is not, later ones still count, including those that overlap it.
+
+The start and the end of the whole text are boundaries. Between two characters (code points, not UTF-16 code units) there is a boundary unless both of them:
+
+- are a letter, a number or a combining mark, which are the Unicode categories `L`, `N` and `M`
+- and are not in a script that is written without spaces, which are those with `Han`, `Hiragana`, `Katakana` or `Thai` in their `Script_Extensions`
+
+| Text | `word` | Matches | Why |
+| --- | --- | --- | --- |
+| `party art` | `art` | Yes | The second occurrence is a word |
+| `snake_art` | `art` | Yes | `_` is not a letter or a number |
+| `art2` | `art` | No | `2` is a number |
+| `日本語` | `本` | Yes | Any position beside a Han character is a boundary |
+| `日本art` | `art` | Yes | The same, as one of the two characters is enough |
+| `a+` | `+` | Yes | Positions beside punctuation are always boundaries |
+
+With `ignoreCase`, the boundaries are those of the texts in lower case.
 
 ### Other tests
 
