@@ -60,3 +60,13 @@ export function commitOf(name: string): string {
     encoding: "utf8",
   }).trim()
 }
+
+/** Returns whether a program exits without an error. */
+export function succeeds(program: string, args: string[]): boolean {
+  try {
+    execFileSync(program, args, { cwd: root, stdio: "ignore" })
+    return true
+  } catch {
+    return false
+  }
+}

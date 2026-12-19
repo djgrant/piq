@@ -38,14 +38,16 @@ On Linux, `pok build swift` needs Rust's musl target:
 rustup target add "$(uname -m)-unknown-linux-musl"
 ```
 
-Swift apps download the engine from a GitHub release that is named after a commit, such as `engine-97a556aed9a2`. `Package.swift` contains its checksum, so the engine has to be published before a version is tagged. When the engine has changed, `pok version` stops and asks for this:
+Swift apps download the engine from a GitHub release that is named after a commit, such as `engine-97a556aed9a2`. `Package.swift` contains its checksum, so the engine has to be published before a version is tagged. When the engine has changed, `pok version` publishes it first. It asks before it does, and waits for CI.
+
+To release a version from `main`:
 
 ```bash
-pok swift release   # on main, after CI passes
-pok version
-pok publish
-pok cli release
+pok version   # the engine for Swift, then the new version and its tag
+pok publish   # the npm packages, then the command on GitHub Releases
 ```
+
+When the last step of `pok publish` fails, run `pok post:publish` to try it again.
 
 To test:
 
