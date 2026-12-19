@@ -1,6 +1,7 @@
 //! A second engine, written from `spec/README.md`.
 //!
-//! It looks at every document, and then filters, sorts and limits. It must
+//! It looks at every document, then filters and sorts, and then applies the
+//! offset and the limit. It must
 //! stay simple enough to check by reading, and must not use the real engine.
 
 use crate::generate::Collection;
@@ -34,15 +35,15 @@ pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
     }
 
     documents.retain(|document| {
-        let scan = query["scan"].as_object().unwrap().iter().all(|(name, c)| {
+        let scan = accepts(&query["scan"], &|name, c| {
             // Params are never null, so a scan for null places no constraint
             let is_null = c.is_null() || c.get("equals").is_some_and(Value::is_null);
             is_null || matches(c, document.get(&format!("params.{name}")), true)
         });
-        let filter = query["filter"].as_object().unwrap();
+        let filter = accepts(&query["filter"], &|name, c| {
+            matches(c, document.get(&format!("frontmatter.{name}")), false)
+        });
         scan && filter
-            .iter()
-            .all(|(name, c)| matches(c, document.get(&format!("frontmatter.{name}")), false))
     });
 
     documents.sort_by(|a, b| {
@@ -55,6 +56,8 @@ pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
         }
         compare_text(a["file.path"].as_str(), b["file.path"].as_str())
     });
+    let offset = query["offset"].as_u64().unwrap_or(0);
+    documents = documents.split_off(documents.len().min(usize::try_from(offset).unwrap()));
     let limit = query["limit"].as_u64().unwrap_or(u64::MAX);
     documents.truncate(usize::try_from(limit).unwrap());
 
@@ -87,6 +90,18 @@ pub fn normalise(value: &mut Value) {
 /// Puts accents in the form that params have. No other name needs this.
 fn composed(text: &str) -> String {
     text.replace("n\u{303}", "ñ")
+}
+
+/// Evaluates an object of fields or a group, with `test` for each field.
+fn accepts(conditions: &Value, test: &dyn Fn(&str, &Value) -> bool) -> bool {
+    if let Some(Value::Array(items)) = conditions.get("any") {
+        return items.iter().any(|item| accepts(item, test));
+    }
+    if let Some(Value::Array(items)) = conditions.get("all") {
+        return items.iter().all(|item| accepts(item, test));
+    }
+    let mut fields = conditions.as_object().unwrap().iter();
+    fields.all(|(name, constraint)| test(name, constraint))
 }
 
 /// Tests a param or a field, which is `None` when the document lacks it.

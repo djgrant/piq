@@ -1,0 +1,501 @@
+[
+  {
+    "name": "an offset leaves out the first rows",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "an offset of zero leaves out no rows",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "an offset comes before the limit",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "an offset comes after sorting",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "offset": 1,
+      "limit": 3,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "an offset reaches rows with missing values last",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "offset": 3,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "an offset comes after filtering",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "n": {
+          "gte": 1
+        }
+      },
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "an offset comes after scanning",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "id": {
+          "not": "a"
+        }
+      },
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "an offset and a limit can end after the last row",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 4,
+      "limit": 10,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "an offset of all rows returns no rows",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 5,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "an offset past the end returns no rows",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 9007199254740991,
+      "limit": 9007199254740991,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a limit of zero with an offset returns no rows",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 1,
+      "limit": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "an offset reads frontmatter only for the rows it keeps",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id",
+          "direction": "desc"
+        }
+      ],
+      "offset": 3,
+      "limit": 1,
+      "select": [
+        "frontmatter.n"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.n": 1
+      }
+    ]
+  },
+  {
+    "name": "an offset works with bodies",
+    "files": {
+      "a.md": "---\n---\none",
+      "b.md": "---\n---\ntwo",
+      "c.md": "---\n---\nthree"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "offset": 1,
+      "limit": 1,
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "two"
+      }
+    ]
+  },
+  {
+    "name": "an offset on directories in sort order continues in older directories",
+    "files": {
+      "2023/a.md": "",
+      "2023/b.md": "",
+      "2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        }
+      ],
+      "offset": 2,
+      "limit": 2,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/2024/b.md"
+      },
+      {
+        "file.path": "$BASE/2023/a.md"
+      }
+    ]
+  },
+  {
+    "name": "an offset finishes a tied path group",
+    "files": {
+      "2024/a.md": "---\nn: 3\n---\n",
+      "2024/b.md": "---\nn: 1\n---\n",
+      "2023/c.md": "---\nn: 0\n---\n"
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        },
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "offset": 1,
+      "limit": 1,
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      }
+    ]
+  },
+  {
+    "name": "rejects a negative offset",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": -1,
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an offset with a fraction",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": 1.5,
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an offset that is text",
+    "files": {
+      "a.md": "---\nn: 3\n---\n",
+      "b.md": "---\nn: 1\n---\n",
+      "c.md": "---\nn: null\n---\n",
+      "d.md": "---\nn: 2\n---\n",
+      "e.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "offset": "1",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  }
+]

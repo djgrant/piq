@@ -7,6 +7,9 @@
 //! - With a limit, and when the leading sort keys come from the path, files
 //!   are read in sort order and reading stops once the result is complete.
 //!
+//! An offset counts towards the limit in both rules. Files that it leaves out
+//! are not opened when the path is enough to find them.
+//!
 //! When the first sort key is a directory name, such as `{year}`, directories
 //! are also listed in that order, and only until the result is complete.
 
@@ -102,7 +105,10 @@ impl Plan {
 
             self.read_documents(&mut candidates, start, &mut documents, &mut stats)?;
             stats.read_time += lap();
-            if self.limit.is_some_and(|limit| documents.len() >= limit) {
+            if self
+                .needed()
+                .is_some_and(|needed| documents.len() >= needed)
+            {
                 // Documents in later directories sort after all of these
                 break;
             }
@@ -110,7 +116,8 @@ impl Plan {
         }
         // Without sort keys, this puts documents in path order
         documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));
-        documents.truncate(self.limit.unwrap_or(usize::MAX));
+        documents.truncate(self.needed().unwrap_or(usize::MAX));
+        documents.drain(..self.offset.min(documents.len()));
         if self.defers_bodies() {
             let bodies = parallel_map(&documents, self.threads, 8, Vec::new, |buffer, document| {
                 let body = self.read_body(&candidates[document.candidate], buffer);
@@ -155,7 +162,9 @@ impl Plan {
         let mut required = vec![false; self.pattern.params.len()];
         for (index, constraint) in &self.scan {
             required[*index] |= !constraint.matches_param(None);
-            exact[*index] = constraint.exact_str().map(str::to_owned);
+            if let Some(value) = constraint.exact_str() {
+                exact[*index] = Some(value.to_owned());
+            }
         }
         let variants = self.pattern.variants(&exact, &required);
 
@@ -243,6 +252,10 @@ impl Plan {
         self.scan
             .iter()
             .all(|(i, constraint)| constraint.matches_param(candidate.param(*i)))
+            .then_some(())?;
+        self.scan_groups
+            .iter()
+            .all(|group| group.matches(&|i, c| c.matches_param(candidate.param(i))))
             .then_some(candidate)
     }
 
@@ -257,15 +270,24 @@ impl Plan {
     ) -> Result<(), Error> {
         let path_keys = self.leading_path_keys();
         let can_stop_early = path_keys > 0 || self.sort.is_empty();
-        let mut size = match self.limit {
+        let needed = self.needed();
+        let mut size = match needed {
             Some(0) => return Ok(()),
-            Some(limit) if can_stop_early => limit.max(FIRST_BATCH),
+            Some(needed) if can_stop_early => {
+                needed.saturating_sub(documents.len()).max(FIRST_BATCH)
+            }
             _ => candidates.len(),
+        };
+        // Without a filter, the path decides which rows the offset leaves out
+        let unread = match path_keys == self.sort.len() && !self.has_filter() {
+            true => self.offset,
+            false => 0,
         };
 
         while start < candidates.len() {
             let end = start.saturating_add(size).min(candidates.len());
-            if self.limit.is_some() && can_stop_early {
+            let skipped = unread.saturating_sub(documents.len()).min(end - start);
+            if (needed.is_some() && can_stop_early) || skipped > 0 {
                 // Only the next batch has to be in order, so the rest is not
                 // sorted
                 let order = |a: &Candidate, b: &Candidate| {
@@ -279,8 +301,16 @@ impl Plan {
                 rest[..end - start].sort_unstable_by(order);
             }
 
-            let batch = &candidates[start..end];
-            if self.reads_files() {
+            let read_from = match self.reads_files() {
+                true => start + skipped,
+                false => end,
+            };
+            documents.extend((start..read_from).map(|candidate| Document {
+                candidate,
+                contents: Contents::default(),
+            }));
+            let batch = &candidates[read_from..end];
+            if !batch.is_empty() {
                 stats.opened += batch.len();
                 let read = parallel_map(batch, self.threads, 16, Vec::new, |buffer, candidate| {
                     let contents = self.read(candidate, buffer);
@@ -290,25 +320,17 @@ impl Plan {
                     stats.bytes_read += bytes;
                     if let Some(contents) = contents? {
                         documents.push(Document {
-                            candidate: start + i,
+                            candidate: read_from + i,
                             contents,
                         });
                     }
                 }
-            } else {
-                documents.extend((start..end).map(|candidate| Document {
-                    candidate,
-                    contents: Contents::default(),
-                }));
             }
 
-            if let Some(limit) = self
-                .limit
-                .filter(|l| can_stop_early && documents.len() >= *l)
-            {
+            if let Some(needed) = needed.filter(|n| can_stop_early && documents.len() >= *n) {
                 // Later sort keys can still reorder files that tie on the path
                 // keys, so the whole tied group must be read
-                let last_kept = &candidates[documents[limit - 1].candidate];
+                let last_kept = &candidates[documents[needed - 1].candidate];
                 let group_done = path_keys == self.sort.len()
                     || self
                         .compare_path_keys(last_kept, &candidates[end - 1], path_keys)
@@ -321,6 +343,19 @@ impl Plan {
             size = size.saturating_mul(4);
         }
         Ok(())
+    }
+
+    /// Returns how many rows complete the result, which includes those that the
+    /// offset leaves out. `None` means every row.
+    fn needed(&self) -> Option<usize> {
+        match self.limit? {
+            0 => Some(0),
+            limit => Some(limit.saturating_add(self.offset)),
+        }
+    }
+
+    fn has_filter(&self) -> bool {
+        !self.filter_groups.is_empty() || self.keys.iter().any(|(_, tests)| !tests.is_empty())
     }
 
     fn selects_body(&self) -> bool {

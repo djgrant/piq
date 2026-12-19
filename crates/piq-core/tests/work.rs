@@ -120,3 +120,91 @@ fn queries_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (0, 0));
 }
+
+#[test]
+fn scans_in_groups_rule_out_files_before_they_are_opened() {
+    let dir = archive();
+    for (scan, listed, expected) in [
+        (
+            json!({ "any": [{ "id": "001" }, { "id": { "gte": 198 } }] }),
+            ALL,
+            3 * YEARS,
+        ),
+        (
+            json!({ "any": [{ "year": 2020, "id": "001" }, { "year": 2021, "id": { "lt": 2 } }] }),
+            ALL,
+            3,
+        ),
+        // Exact scans that always have to match limit what is listed
+        (
+            json!({ "all": [{ "year": 2022 }, { "any": [{ "id": "001" }, { "id": "002" }] }] }),
+            FILES_PER_YEAR,
+            2,
+        ),
+        (
+            json!({ "all": [{ "id": "001" }, { "all": [{ "year": 2022 }, { "year": { "gt": 0 } }] }] }),
+            1,
+            1,
+        ),
+        (json!({ "any": [{ "year": 2022, "id": "001" }] }), 1, 1),
+    ] {
+        let query = json!({ "select": ["frontmatter.n"], "scan": scan });
+        let (rows, stats) = run(&dir, query);
+        let actual = (rows, stats.listed, stats.opened);
+        assert_eq!(actual, (expected, listed, expected), "{scan}");
+    }
+}
+
+#[test]
+fn offsets_do_no_more_work_than_they_need() {
+    let dir = archive();
+    let newest = json!([
+        { "path": "params.year", "direction": "desc" },
+        { "path": "params.id", "direction": "desc" },
+    ]);
+
+    // The path is enough to find the rows that are left out
+    let query = json!({ "select": ["frontmatter.n"], "sort": newest, "offset": 50, "limit": 50 });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.listed, stats.opened), (50, FILES_PER_YEAR, 50));
+
+    // Rows that are left out can fill whole folders
+    let query = json!({ "select": ["frontmatter.n"], "sort": newest, "offset": 250, "limit": 50 });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (50, 50));
+
+    // The same without a limit, and past the end
+    let query = json!({ "select": ["frontmatter.n"], "offset": ALL - 10 });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (10, 10));
+    let query = json!({ "select": ["frontmatter.n"], "offset": ALL });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (0, 0));
+
+    // With a filter, reading stops at the same file as for a limit of 5
+    let query = json!({
+        "select": ["params.id"], "filter": { "kind": "invoice" }, "sort": newest,
+        "offset": 3, "limit": 2,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (2, FIRST_BATCH + 4 * FIRST_BATCH));
+
+    // Rows that are left out do not read their bodies, whether or not their
+    // files have to be opened
+    let query = json!({
+        "select": ["body.raw"],
+        "sort": [{ "path": "frontmatter.n", "direction": "desc" }],
+        "offset": 40, "limit": 3,
+    });
+    let (_, stats) = run(&dir, query);
+    assert_eq!(stats.opened, ALL + 3);
+    assert!(stats.bytes_read < ALL * FIRST_READ + 3 * (BODY + 100));
+    let query = json!({ "select": ["body.raw"], "offset": 40, "limit": 3 });
+    let (_, stats) = run(&dir, query);
+    assert_eq!(stats.opened, 3);
+
+    // A limit of zero still needs no files
+    let query = json!({ "select": ["frontmatter.n"], "offset": 5, "limit": 0 });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (0, 0));
+}

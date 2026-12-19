@@ -367,8 +367,35 @@ fn range(bound: impl Strategy<Value = Value> + Clone) -> impl Strategy<Value = V
     ]
 }
 
-fn object(entries: Vec<(&'static str, Value)>) -> Value {
-    Value::Object(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())
+/// Returns an object of fields, or a group in which each item has a constraint.
+fn conditions(
+    names: &'static [&'static str],
+    constraint: impl Strategy<Value = Value> + 'static,
+    max_fields: usize,
+) -> impl Strategy<Value = Value> {
+    let entry = (select(names), constraint).boxed();
+    let fields = |entries: Vec<(&'static str, Value)>| -> Map<String, Value> {
+        entries.into_iter().map(|(k, v)| (k.into(), v)).collect()
+    };
+    // Null places no constraint in a scan, which is an error in a group
+    let is_null = |c: &Value| c.is_null() || c.get("equals").is_some_and(Value::is_null);
+    let item = vec(entry.clone(), 1..3).prop_map(move |entries| {
+        let mut item = fields(entries);
+        if item.values().all(is_null) {
+            for constraint in item.values_mut() {
+                *constraint = json!({ "not": null });
+            }
+        }
+        Value::Object(item)
+    });
+    let group = item.prop_recursive(2, 8, 3, |item| {
+        (select(&["any", "all"][..]), vec(item, 1..4))
+            .prop_map(|(name, items)| json!({ name: items }))
+    });
+    prop_oneof![
+        2 => vec(entry, 0..=max_fields).prop_map(move |entries| Value::Object(fields(entries))),
+        1 => group,
+    ]
 }
 
 fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
@@ -395,14 +422,8 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
         .collect();
     let some = 1..selectable.len();
     (
-        vec((select(params), constraint(param_value.boxed())), 0..3),
-        vec(
-            (
-                select(FIELDS),
-                constraint(scalar().prop_map(|(v, _)| v).boxed()),
-            ),
-            0..2,
-        ),
+        conditions(params, constraint(param_value.boxed()), 2),
+        conditions(FIELDS, constraint(scalar().prop_map(|(v, _)| v).boxed()), 1),
         subsequence(selectable, some),
         vec((sort_path, select(&["asc", "desc"][..])), 0..4),
         prop_oneof![
@@ -411,20 +432,29 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
             2 => (6usize..40).prop_map(Some),
             1 => Just(Some(usize::MAX)),
         ],
+        prop_oneof![
+            4 => Just(None),
+            4 => (0usize..6).prop_map(Some),
+            2 => (6usize..40).prop_map(Some),
+            1 => Just(Some(usize::MAX)),
+        ],
     )
-        .prop_map(|(scan, filter, select, sort, limit)| {
+        .prop_map(|(scan, filter, select, sort, limit, offset)| {
             let sort: Vec<Value> = sort
                 .into_iter()
                 .map(|(path, direction)| json!({ "path": path, "direction": direction }))
                 .collect();
             let mut query = json!({
-                "scan": object(scan),
-                "filter": object(filter),
+                "scan": scan,
+                "filter": filter,
                 "select": select,
                 "sort": sort,
             });
             if let Some(limit) = limit {
                 query["limit"] = json!(limit);
+            }
+            if let Some(offset) = offset {
+                query["offset"] = json!(offset);
             }
             query
         })

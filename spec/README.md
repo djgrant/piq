@@ -42,18 +42,21 @@ Some rules apply to every case:
 - A field that a document lacks is absent from the row. A field that is null is `null`.
 - A repeated frontmatter key keeps its first value.
 - Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
-- `scan` and `filter` follow the rules in [Filters](#filters).
+- `scan` and `filter` follow the rules in [Filters](#filters) and [Groups](#groups).
+- `offset` and `limit` follow the rules in [Offset and limit](#offset-and-limit).
 - A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
 - Accented letters in paths can be one character, or a letter and an accent. Both forms match each other, and params are always returned in the first form (NFC). `file.path` is unchanged.
 - `$BASE` in an expected value stands for the collection's base.
 - `file.path` uses `/` on every platform, including Windows.
 - A file that is deleted while a query runs is left out, as if it was never there.
 - Symbolic links to files and directories are followed. Broken links are left out.
-- A query with a `limit` may stop before it reads a malformed file, so cases must not depend on whether that file causes an error.
+- A query with a `limit` or an `offset` may not read every file, so cases must not depend on whether a malformed file causes an error in such a query.
 
 ### Filters
 
-`scan` tests params and `filter` tests frontmatter fields. Both are objects from a name to a filter, and every filter has to match. A filter is a plain value (text, number, boolean or null), which means `equals`, or an object with exactly one of these tests. A range counts as one test, and can have a lower bound (`gt` or `gte`), an upper bound (`lt` or `lte`) or both.
+`scan` tests params and `filter` tests frontmatter fields. Each of them is an object from a name to a filter, or a [group](#groups). Every filter in an object has to match. An object without names places no constraint.
+
+A filter is a plain value (text, number, boolean or null), which means `equals`, or an object with exactly one of these tests. A range counts as one test, and can have a lower bound (`gt` or `gte`), an upper bound (`lt` or `lte`) or both.
 
 | Test | Value | Matches |
 | --- | --- | --- |
@@ -124,13 +127,79 @@ A combining mark, which is the category `M`, belongs to the nearest character be
 
 With `ignoreCase`, the boundaries are those of the texts in lower case.
 
+### Groups
+
+A group combines objects of filters. `scan` and `filter` can each be a group:
+
+```json
+{
+  "scan": { "all": [{ "year": { "gte": 2024 } }, { "year": { "not": 2025 } }] },
+  "filter": { "any": [
+    { "from": { "contains": "acme" } },
+    { "from": "sam", "subject": { "word": "invoice" } }
+  ] }
+}
+```
+
+| Group | Matches |
+| --- | --- |
+| `any` | When at least one item matches |
+| `all` | When every item matches |
+
+Each item is an object of filters, or another group. In a `scan`, every name in the group is a param. In a `filter`, every name is a frontmatter field.
+
+**An object is a group when the value of `any` or `all` is a list.** With any other value, these names are a param or a field like every other name, because a filter is never a list. `{ "any": "x" }` and `{ "any": { "in": ["x"] } }` test a field that is called `any`.
+
+**Each item tests a list in a field by itself**, so different items of the group can match different values in that list. `{ "all": [{ "n": { "gt": 3 } }, { "n": { "lt": 6 } }] }` matches the list `[1, 9]`, and `{ "n": { "gt": 3, "lt": 6 } }` does not.
+
+**Invalid groups are errors**, even when no file matches the query:
+
+- A group without items.
+- A group with any other key. This includes `any` beside `all`, whatever their values are.
+- An item that is not an object, such as text, null or a list.
+- An item that places no constraint, as it would make an `any` match everything. This is an empty object or, in a `scan`, an object in which every filter is `null` or `{ "equals": null }`, with or without `ignoreCase`. It is also an error in `all`. An object with another filter beside the null is valid. So is `{ "not": null }`, although it matches every file.
+- An invalid filter in any item, also when the other items already decide the result. In a `scan`, this includes a param that the pattern does not have, even when its filter is null.
+
+Files that a group in `scan` rules out are never opened.
+
+#### Repeated filters
+
+An API or a command can let people add to `scan` or `filter` several times. All of these calls have to match, as if they were the items of an `all` group. A later call never replaces an earlier one, also when both test the same name. A call can be an object of filters or a group.
+
+- For a list in a field, each call can match a different item. Two calls with one bound each are two filters, and not one range.
+- A call that places no constraint, such as an empty object, has no effect on the other calls.
+
+A query only has one `scan` and one `filter`, so the calls have to be combined:
+
+1. Calls that are objects with different names can become one object.
+2. Other calls become the items of an `all` group. Leave out those that place no constraint, as the group would be invalid with them. When just one call is left, use it without a group.
+
+Combining must not hide an error. For example, adding an item to an `all` group without items would make it valid.
+
+### Offset and limit
+
+`offset` is the number of rows to leave out from the start, and `limit` is the largest number of rows to return. Both are integers of 0 or more, and any other number or type is an error. Both are optional, and each works without the other. Null means the same as leaving them out.
+
+A query does these steps in this order:
+
+1. Apply `scan` and `filter`.
+2. Sort, with the file path to order rows that tie.
+3. Leave out the first `offset` rows.
+4. Return the first `limit` of the rows that remain.
+
+An offset past the last row returns no rows, and is not an error. A limit of 0 always returns no rows.
+
+The sum of the offset and the limit can be larger than the largest integer of a language, so adding them must not overflow. Cases use values up to 2<sup>53</sup> − 1.
+
+With both, the engine stops once it has enough rows for the two together. It does not read the bodies of the rows that it leaves out, unless the query sorts by the body. Without a filter, and when every sort key comes from the path, it does not open their files either.
+
 ### Other tests
 
 Cases only cover what someone thought of, so other tests run random queries on random documents, or check what rows cannot show:
 
 | Test | Checks |
 | --- | --- |
-| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. A limit returns the first rows of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
 | `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
@@ -202,12 +271,15 @@ To query such a collection, piq runs the generator again with `PIQ_QUERY` set:
     "filter": { "url": { "contains": "docs" } },
     "select": ["params.id"],
     "sort": [{ "path": "params.id", "direction": "asc" }],
+    "offset": null,
     "limit": null
   }
 }
 ```
 
-The generator must filter, sort and limit, and then write documents to `PIQ_OUTPUT` with their values grouped by namespace:
+`scan` and `filter` can be [groups](#groups). `offset` and `limit` are null when the query does not have them.
+
+The generator must follow the same rules as the engine. An invalid filter or group is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the sort, the offset and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
 
 ```json
 { "rows": [{ "params": { "id": "docs" } }] }
