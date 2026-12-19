@@ -2,7 +2,7 @@ import { conditionNames } from "./conditions.js"
 import { compileSelect, readNamespace, readValue, splitPath } from "./record.js"
 import { compileFilter, compileScan } from "./resolvers/filter.js"
 import { createRowComparator } from "./sort.js"
-import type { AnyResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
+import type { AnyResolver, BuiltInResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
 
 type Spec = QuerySpec<any, any, string>
 
@@ -20,6 +20,11 @@ export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolv
   return Object.assign(resolve, { [RUNS_WHOLE_QUERY]: true })
 }
 
+/** Returns whether piq returns the resolver's rows as they are. */
+export function isBuiltIn(resolver: AnyResolver): resolver is BuiltInResolver<any, any, any> {
+  return RUNS_WHOLE_QUERY in resolver.resolve
+}
+
 /**
  * Runs a query.
  *
@@ -27,7 +32,7 @@ export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolv
  * @throws Error when the query is invalid, before a custom resolver is called
  */
 export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryResult<object>> {
-  if (RUNS_WHOLE_QUERY in resolver.resolve) {
+  if (isBuiltIn(resolver)) {
     return { rows: (await resolver.resolve(spec as never)) as object[], warnings: [] }
   }
 
@@ -35,7 +40,8 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
   const run = compileQuery(spec)
   const { query, select } = planFields((resolver as { fields?: unknown }).fields, spec)
   const { records, warnings = [] } = checkResolved(await resolver.resolve(query as never))
-  return { rows: run(records).map(compileSelect(select)), warnings: [...warnings] }
+  // Untyped JavaScript can give text in place of a list, which counts as one warning
+  return { rows: run(records).map(compileSelect(select)), warnings: [warnings].flat() }
 }
 
 /**
@@ -111,9 +117,10 @@ function planFields(
     select: selected,
     query: {
       fields: [...used],
-      scan,
-      filter,
-      // A copy, as the resolver must not change the order that piq applies
+      // Copies, as the resolver must not change what piq applies, now or in the
+      // next run of the same query
+      scan: structuredClone(scan),
+      filter: structuredClone(filter),
       sort: [...sort],
       limit: Number.isSafeInteger(end) ? end : undefined,
     },

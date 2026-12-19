@@ -49,6 +49,23 @@ describe("createManifest", () => {
     })
   })
 
+  test("does not read the files of a copy that has its own resolve()", async () => {
+    await using project = await createProject({
+      "piq.config.ts": `${IMPORTS}
+        const posts = fileMarkdown({ base: "posts", path: "{slug}.md", frontmatter })
+        const resolve = async () => ({ records: [] })
+        export default defineConfig({ collections: {
+          mine: { ...posts, fields: ["params.slug"], resolve },
+          invalid: { ...posts, resolve },
+        } })`,
+    })
+    const host = "Its resolver runs in JavaScript"
+    expect((await createManifest(project.config)).collections).toEqual({
+      mine: { host, scan: ["slug"], filter: [], select: ["params.slug"] },
+      invalid: { host },
+    })
+  })
+
   test("tracks the files the config imports, and the lockfile", async () => {
     await using project = await createProject({
       "piq.config.ts": `${IMPORTS}
