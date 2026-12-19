@@ -58,16 +58,17 @@ export async function buildLibrary(r: Runner): Promise<string> {
  * Creates the package that Swift on macOS downloads.
  *
  * @param library - Contains the code for every processor
+ * @param dir - Where to create it
  */
-export async function createFramework(r: Runner, library: string) {
-  const output = path.join(swiftDir, "PiqEngine.xcframework")
+export async function createFramework(r: Runner, library: string, dir = swiftDir) {
+  const output = path.join(dir, "PiqEngine.xcframework")
   const include = path.join(root, "target/swift/include")
   rmSync(output, { recursive: true, force: true })
   rmSync(include, { recursive: true, force: true })
   // Xcode copies the headers of every framework into the same directory, so
   // module.modulemap needs a directory of its own
   writeHeaders(path.join(include, "CPiq"))
-  mkdirSync(swiftDir, { recursive: true })
+  mkdirSync(dir, { recursive: true })
   await r.exec([
     "xcodebuild", "-create-xcframework", "-library", library, "-headers", include, "-output", output,
   ])
@@ -77,10 +78,11 @@ export async function createFramework(r: Runner, library: string) {
  * Creates the package that Swift on Linux downloads.
  *
  * @param libraries - Paths by processor, such as `x86_64`
+ * @param dir - Where to create it
  * @see https://github.com/swiftlang/swift-evolution/blob/main/proposals/0482-swiftpm-static-library-binary-target-non-apple-platforms.md
  */
-export function createArtifactBundle(libraries: Record<string, string>) {
-  const output = path.join(swiftDir, "PiqEngine.artifactbundle")
+export function createArtifactBundle(libraries: Record<string, string>, dir = swiftDir) {
+  const output = path.join(dir, "PiqEngine.artifactbundle")
   rmSync(output, { recursive: true, force: true })
   writeHeaders(path.join(output, "include"))
   const variants = Object.entries(libraries).map(([arch, library]) => {
