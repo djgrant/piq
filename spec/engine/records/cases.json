@@ -1743,5 +1743,1073 @@
       ]
     },
     "error": {}
+  },
+  {
+    "name": "piq searches the params, the frontmatter and the body of records",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "The door"
+        },
+        "body": {
+          "raw": "A code"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "Other"
+        },
+        "body": {
+          "raw": "The door code"
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "subject": "The door"
+        },
+        "body": {
+          "raw": "Other"
+        }
+      },
+      {
+        "params": {
+          "id": "door"
+        },
+        "frontmatter": {
+          "subject": "Code"
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "door code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.subject",
+        "frontmatter.n",
+        "body.raw"
+      ],
+      "searchedFields": [
+        "params.id"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "door"
+      }
+    ]
+  },
+  {
+    "name": "a search of records that the resolver has already searched",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "The door"
+        },
+        "body": {
+          "raw": "A code"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "Other"
+        },
+        "body": {
+          "raw": "The door code"
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "subject": "The door"
+        },
+        "body": {
+          "raw": "Other"
+        }
+      },
+      {
+        "params": {
+          "id": "door"
+        },
+        "frontmatter": {
+          "subject": "Code"
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "door code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "searched": true,
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.subject",
+        "frontmatter.n",
+        "body.raw"
+      ],
+      "searchedFields": [
+        "params.id"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "door"
+      }
+    ]
+  },
+  {
+    "name": "the other steps apply to records that the resolver has searched",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "x"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "y"
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "subject": "x"
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "subject": "x"
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "subject": "x"
+      },
+      "search": "door",
+      "offset": 1,
+      "limit": 1,
+      "select": [
+        "params.id"
+      ]
+    },
+    "searched": true,
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.subject",
+        "frontmatter.n",
+        "body.raw"
+      ],
+      "searchedFields": [
+        "params.id",
+        "frontmatter.subject"
+      ],
+      "limit": 2
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "records that the resolver has searched do not need a body",
+    "fields": [
+      "params.id"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "searched": true,
+    "resolver": {
+      "fields": [
+        "params.id"
+      ],
+      "searchedFields": [
+        "params.id"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a search is the same when the resolver says that it has not searched",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "The door"
+        },
+        "body": {
+          "raw": "A code"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "Other"
+        },
+        "body": {
+          "raw": "The door code"
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "subject": "The door"
+        },
+        "body": {
+          "raw": "Other"
+        }
+      },
+      {
+        "params": {
+          "id": "door"
+        },
+        "frontmatter": {
+          "subject": "Code"
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "door code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "searched": false,
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "door"
+      }
+    ]
+  },
+  {
+    "name": "a search comes before the limit of records",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "x"
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "door"
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "subject": "door"
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "limit": 1,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.subject",
+        "frontmatter.n",
+        "body.raw"
+      ],
+      "searchedFields": [
+        "params.id"
+      ],
+      "limit": 1
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search ignores fields that the resolver does not list",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a",
+          "x": "door"
+        },
+        "frontmatter": {
+          "y": "door"
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "door"
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search does not look in the other fields of body and file",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "body": {
+          "raw": "",
+          "html": "door"
+        },
+        "file": {
+          "path": "door"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "body": {
+          "raw": "door"
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search reads params as text",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": 2024
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "2025"
+        },
+        "frontmatter": {
+          "n": 2024
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": null
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "2024",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": 2024
+      }
+    ]
+  },
+  {
+    "name": "a search for null does not find a param that is null",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": null
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "null",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "accents in the params of records match in both forms in a search",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "café"
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "body": {
+          "raw": "café"
+        }
+      }
+    ],
+    "query": {
+      "search": "café",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "café"
+      }
+    ]
+  },
+  {
+    "name": "a search looks in each text of a list in a record",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": [
+            "sam",
+            "alex"
+          ]
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": [
+            [
+              "alex"
+            ]
+          ]
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "alex",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a record that the filter leaves out does not need a body",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "x"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "y"
+        },
+        "body": {
+          "raw": "door"
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "subject": "y"
+      },
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a record that the scan leaves out does not need a body",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "y"
+        },
+        "body": {
+          "raw": "door"
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "id": "b"
+      },
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "records without a search do not need a body",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        }
+      }
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a resolver that has searched without a search in the query",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        }
+      }
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "searched": true,
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "rejects a search of records without a body field",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "body.html"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "door"
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search without a body field when there are no records",
+    "fields": [
+      "params.id"
+    ],
+    "records": [],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search of a record without a body",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "x"
+        },
+        "body": {
+          "raw": "door"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search of a record without a body when its fields have every word",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "door"
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search of a record with a body that is null",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "body": {
+          "raw": null
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search of a record with a body that is not text",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "body": {
+          "raw": [
+            "door"
+          ]
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search without a body even when the limit is zero",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "limit": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an empty search",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "query": {
+      "search": "",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a search with a quote that is not closed",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "query": {
+      "search": "\"door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
   }
 ]

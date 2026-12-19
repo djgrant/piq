@@ -7,6 +7,7 @@ use crate::document::frontmatter::{
 };
 use crate::document::markdown::{body_part, body_text};
 use crate::plan::{Field, Key, Plan};
+use crate::search::Missing;
 use crate::{BodyPart, Constraint, Error, Value};
 use std::fs::File;
 use std::io::{self, Read};
@@ -70,8 +71,8 @@ pub fn body_value(part: BodyPart, contents: &Contents) -> Value {
 }
 
 impl Plan {
-    /// Reads one document. Returns `None` when the filter rejects it, or when it
-    /// was deleted after it was listed.
+    /// Reads one document. Returns `None` when the filter or the search rejects
+    /// it, or when it was deleted after it was listed.
     pub(super) fn read(
         &self,
         candidate: &Candidate,
@@ -82,6 +83,7 @@ impl Plan {
             return Ok(None);
         };
         let mut contents = Contents::default();
+        let mut missing = self.search.start();
         if self.reads_frontmatter() {
             let (start, end) = self.read_frontmatter(candidate, &mut file, buffer)?;
             let yaml = String::from_utf8_lossy(&buffer[start..end]);
@@ -89,13 +91,50 @@ impl Plan {
                 Some((values, all)) => (contents.values, contents.all) = (values, all),
                 None => return Ok(None),
             }
+            self.search_values(candidate, &yaml, &contents.all, &mut missing);
         }
-        if self.selects_body() && !self.defers_bodies() {
+        let keeps_body = self.selects_body() && !self.defers_bodies();
+        if keeps_body || !missing.is_empty() {
             file.read_to_end(buffer)
                 .map_err(|e| self.error(candidate, e))?;
-            contents.body = body_text(buffer);
+            let body = body_text(buffer);
+            missing.look_in(&body);
+            if !missing.is_empty() {
+                return Ok(None);
+            }
+            if keeps_body {
+                contents.body = body.into_owned();
+            }
         }
         Ok(Some(contents))
+    }
+
+    /// Searches the params and the frontmatter. `all` has every frontmatter field
+    /// when the query selects them.
+    fn search_values(
+        &self,
+        candidate: &Candidate,
+        yaml: &str,
+        all: &[(String, Value)],
+        missing: &mut Missing,
+    ) {
+        for param in (0..self.pattern.params.len()).filter_map(|i| candidate.param(i)) {
+            missing.look_in_param(param);
+        }
+        if missing.is_empty() {
+            return;
+        }
+        let mut parsed = AllKeys::default();
+        let fields = match self.select.contains(&Field::AllFrontmatter) {
+            true => all,
+            false => {
+                frontmatter::parse(yaml, &mut parsed);
+                &parsed.0
+            }
+        };
+        for (_, value) in fields {
+            missing.look_in_value(value);
+        }
     }
 
     pub(super) fn read_body(
@@ -109,7 +148,7 @@ impl Plan {
         };
         file.read_to_end(buffer)
             .map_err(|e| self.error(candidate, e))?;
-        Ok(Some(body_text(buffer)))
+        Ok(Some(body_text(buffer).into_owned()))
     }
 
     /// Returns the values of the plan's keys, and all fields if the query

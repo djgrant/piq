@@ -1,0 +1,1314 @@
+[
+  {
+    "name": "a search finds every word in any order",
+    "files": {
+      "a.md": "---\n---\nThe door code is 1234\n",
+      "b.md": "---\n---\nThe code for the door\n",
+      "c.md": "---\n---\nThe door is open\n",
+      "d.md": "---\n---\nNo match\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a phrase in double quotes has to be exact",
+    "files": {
+      "a.md": "---\n---\nThe door code is 1234\n",
+      "b.md": "---\n---\nThe code for the door\n",
+      "c.md": "---\n---\nThe door is open\n",
+      "d.md": "---\n---\nNo match\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a search always ignores case",
+    "files": {
+      "a.md": "---\n---\nThe door code is 1234\n",
+      "b.md": "---\n---\nThe code for the door\n",
+      "c.md": "---\n---\nThe door is open\n",
+      "d.md": "---\n---\nNo match\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "DOOR \"the CODE\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search matches whole words",
+    "files": {
+      "a.md": "---\n---\nModern art.\n",
+      "b.md": "---\n---\nA party\n",
+      "c.md": "---\n---\nart2\n",
+      "d.md": "---\n---\nsnake_art\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "art",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "every phrase and word has to match",
+    "files": {
+      "a.md": "---\n---\nThe door code is 1234\n",
+      "b.md": "---\n---\nThe code for the door\n",
+      "c.md": "---\n---\nThe door is open\n",
+      "d.md": "---\n---\nNo match\n",
+      "e.md": "---\n---\nThe door code changed\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\" 1234",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "the same word twice is the same as once",
+    "files": {
+      "a.md": "---\n---\nThe door code is 1234\n",
+      "b.md": "---\n---\nThe code for the door\n",
+      "c.md": "---\n---\nThe door is open\n",
+      "d.md": "---\n---\nNo match\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "words can be in a param, the frontmatter and the body",
+    "files": {
+      "door.md": "---\n---\nA code\n",
+      "b.md": "---\nsubject: The door\n---\nA code\n",
+      "c.md": "---\nsubject: The code\n---\nA door\n",
+      "d.md": "---\nsubject: The door code\n---\nNeither\n",
+      "e.md": "---\nsubject: Other\n---\nA door\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door code",
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "door"
+      }
+    ]
+  },
+  {
+    "name": "a phrase cannot continue in another place",
+    "files": {
+      "a.md": "---\nsubject: door\n---\ncode\n",
+      "b.md": "---\nx: door\ny: code\n---\n\n",
+      "c.md": "---\n---\ndoor code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a search looks in fields that the query does not use",
+    "files": {
+      "a.md": "---\nfrom: sales@acme.com\n---\n\n",
+      "b.md": "---\nfrom: sam\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "acme",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a search looks in each text of a list",
+    "files": {
+      "a.md": "---\nto: [sam, alex]\n---\n\n",
+      "b.md": "---\nto: [sam]\n---\n\n",
+      "c.md": "---\nto: []\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "alex",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a phrase has to be in one item of a list",
+    "files": {
+      "a.md": "---\nto: [sam, alex]\n---\n\n",
+      "b.md": "---\nto: [sam alex, kim]\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"sam alex\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search does not look in lists and objects inside a value",
+    "files": {
+      "a.md": "---\nto: [[alex]]\n---\n\n",
+      "b.md": "---\nto: { name: alex }\n---\n\n",
+      "c.md": "---\nto: [{ name: alex }]\n---\n\n",
+      "d.md": "---\nto: alex\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "alex",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "a search does not look in numbers, booleans or null",
+    "files": {
+      "a.md": "---\nn: 10\n---\n\n",
+      "b.md": "---\nn: '10'\n---\n\n",
+      "c.md": "---\nn: [10]\n---\n\n",
+      "d.md": "---\n---\n10\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "10",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "a search for true does not find a boolean",
+    "files": {
+      "a.md": "---\nn: true\n---\n\n",
+      "b.md": "---\nn: 'true'\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "true",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search does not look at the names of fields",
+    "files": {
+      "a.md": "---\nsubject: door\n---\n\n",
+      "b.md": "---\nx: subject\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "subject",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a repeated key only has its first value",
+    "files": {
+      "a.md": "---\nx: door\nx: code\n---\n",
+      "b.md": "---\nx: code\nx: door\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search looks in params",
+    "files": {
+      "2024/a.md": "---\n---\n",
+      "2025/b.md": "---\n---\n"
+    },
+    "collection": {
+      "path": "{year}/{id}.md"
+    },
+    "query": {
+      "search": "2024",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a search does not look in the rest of the path",
+    "files": {
+      "posts/a.md": "---\n---\n",
+      "posts/posts-1.md": "---\n---\n"
+    },
+    "collection": {
+      "path": "posts/{id}.md"
+    },
+    "query": {
+      "search": "posts",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "posts-1"
+      }
+    ]
+  },
+  {
+    "name": "a param that the path lacks contains nothing",
+    "files": {
+      "a.md": "---\n---\n",
+      "2024/b.md": "---\n---\n"
+    },
+    "collection": {
+      "path": "<{year}/>{id}.md"
+    },
+    "query": {
+      "search": "undefined null",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "formatting splits a phrase but not words",
+    "files": {
+      "a.md": "---\n---\nThe **door** code\n",
+      "b.md": "---\n---\nThe door code\n",
+      "c.md": "---\n---\nThe [door](x) code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a phrase does not match text with formatting in it",
+    "files": {
+      "a.md": "---\n---\nThe **door** code\n",
+      "b.md": "---\n---\nThe **door code**\n",
+      "c.md": "---\n---\nThe [door](x) code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a search looks at the source of the Markdown",
+    "files": {
+      "a.md": "---\n---\nA [link](https://example.com/x)\n",
+      "b.md": "---\n---\nA link\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "example.com",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a phrase matches spaces and line breaks exactly",
+    "files": {
+      "a.md": "---\n---\ndoor\ncode\n",
+      "b.md": "---\n---\ndoor  code\n",
+      "c.md": "---\n---\ndoor code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a phrase can contain a line break",
+    "files": {
+      "a.md": "---\n---\ndoor\ncode\n",
+      "b.md": "---\n---\ndoor code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door\ncode\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a phrase keeps the spaces at its ends",
+    "files": {
+      "a.md": "---\n---\ndoor code\n",
+      "b.md": "---\n---\ncode door\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\" code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "the body starts after its blank lines",
+    "files": {
+      "a.md": "---\n---\n\n\ndoor\n",
+      "b.md": "---\n---\n\n\nThe\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"\ndoor\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "punctuation is part of a word",
+    "files": {
+      "a.md": "---\n---\ncode, then a+\n",
+      "b.md": "---\n---\ncode then a+\n",
+      "c.md": "---\n---\ncode, then a\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "code, a+",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a word can be punctuation",
+    "files": {
+      "a.md": "---\n---\ndoor - code\n",
+      "b.md": "---\n---\ndoor code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "-",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "quotes end a word",
+    "files": {
+      "a.md": "---\n---\ndoor open a code\n",
+      "b.md": "---\n---\ndoor\"a code\"open\n",
+      "c.md": "---\n---\ndoor open code a\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door\"a code\"open",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "only straight double quotes make a phrase",
+    "files": {
+      "a.md": "---\n---\nThe “door” and “code”\n",
+      "b.md": "---\n---\nA door code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "“door code”",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a single quote is part of a word",
+    "files": {
+      "a.md": "---\n---\nIt's open\n",
+      "b.md": "---\n---\nit s open\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "it's",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "whitespace of every kind separates words",
+    "files": {
+      "a.md": "---\n---\nThe door code is 1234\n",
+      "b.md": "---\n---\nThe code for the door\n",
+      "c.md": "---\n---\nThe door is open\n",
+      "d.md": "---\n---\nNo match\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\tdoor ﻿\n code ",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "U+0085 does not separate words",
+    "files": {
+      "a.md": "---\n---\ndoor code\n",
+      "b.md": "---\n---\ndoorcode\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "doorcode",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "words in scripts without spaces can start anywhere",
+    "files": {
+      "a.md": "---\n---\n日本語\n",
+      "b.md": "---\n---\n日曜日\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "本",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "each word gets its own lower case",
+    "files": {
+      "a.md": "---\n---\nοδος αβ\n",
+      "b.md": "---\n---\nοδοσ αβ\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "ΟΔΟΣ ΑΒ",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "accents in params match in both forms",
+    "files": {
+      "café.md": "---\n---\n",
+      "b.md": "---\n---\ncafé\n",
+      "c.md": "---\n---\ncafé\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "café",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "café"
+      }
+    ]
+  },
+  {
+    "name": "accents in frontmatter match in the same form",
+    "files": {
+      "a.md": "---\nx: café\n---\n",
+      "b.md": "---\nx: café\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "café",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a scan, a filter and a search all have to match",
+    "files": {
+      "2024/a.md": "---\nn: 1\n---\ndoor\n",
+      "2024/b.md": "---\nn: 2\n---\ndoor\n",
+      "2025/c.md": "---\nn: 1\n---\ndoor\n",
+      "2024/d.md": "---\nn: 1\n---\nother\n"
+    },
+    "collection": {
+      "path": "{year}/{id}.md"
+    },
+    "query": {
+      "scan": {
+        "year": 2024
+      },
+      "filter": {
+        "n": 1
+      },
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a filter on a field that also has the word",
+    "files": {
+      "a.md": "---\nx: door\n---\n\n",
+      "b.md": "---\nx: door code\n---\n\n",
+      "c.md": "---\nx: other\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "x": "door"
+      },
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a search comes before the sort, the offset and the limit",
+    "files": {
+      "1.md": "---\nn: 9\n---\ndoor\n",
+      "2.md": "---\nn: 8\n---\ncode\n",
+      "3.md": "---\nn: 7\n---\ndoor\n",
+      "4.md": "---\nn: 6\n---\ncode\n",
+      "5.md": "---\nn: 5\n---\ndoor\n",
+      "6.md": "---\nn: 4\n---\ncode\n",
+      "7.md": "---\nn: 3\n---\ndoor\n",
+      "8.md": "---\nn: 2\n---\ncode\n",
+      "9.md": "---\nn: 1\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door",
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "7"
+      },
+      {
+        "params.id": "5"
+      }
+    ]
+  },
+  {
+    "name": "an offset and a limit without a sort count the rows of a search",
+    "files": {
+      "1.md": "---\nn: 9\n---\ndoor\n",
+      "2.md": "---\nn: 8\n---\ncode\n",
+      "3.md": "---\nn: 7\n---\ndoor\n",
+      "4.md": "---\nn: 6\n---\ncode\n",
+      "5.md": "---\nn: 5\n---\ndoor\n",
+      "6.md": "---\nn: 4\n---\ncode\n",
+      "7.md": "---\nn: 3\n---\ndoor\n",
+      "8.md": "---\nn: 2\n---\ncode\n",
+      "9.md": "---\nn: 1\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door",
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "3"
+      },
+      {
+        "params.id": "5"
+      }
+    ]
+  },
+  {
+    "name": "a search with a sort on params and a limit",
+    "files": {
+      "1.md": "---\nn: 9\n---\ndoor\n",
+      "2.md": "---\nn: 8\n---\ncode\n",
+      "3.md": "---\nn: 7\n---\ndoor\n",
+      "4.md": "---\nn: 6\n---\ncode\n",
+      "5.md": "---\nn: 5\n---\ndoor\n",
+      "6.md": "---\nn: 4\n---\ncode\n",
+      "7.md": "---\nn: 3\n---\ndoor\n",
+      "8.md": "---\nn: 2\n---\ncode\n",
+      "9.md": "---\nn: 1\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door",
+      "sort": [
+        {
+          "path": "params.id",
+          "direction": "desc"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "9"
+      },
+      {
+        "params.id": "7"
+      }
+    ]
+  },
+  {
+    "name": "an offset without a limit leaves out rows of a search",
+    "files": {
+      "1.md": "---\nn: 9\n---\ndoor\n",
+      "2.md": "---\nn: 8\n---\ncode\n",
+      "3.md": "---\nn: 7\n---\ndoor\n",
+      "4.md": "---\nn: 6\n---\ncode\n",
+      "5.md": "---\nn: 5\n---\ndoor\n",
+      "6.md": "---\nn: 4\n---\ncode\n",
+      "7.md": "---\nn: 3\n---\ndoor\n",
+      "8.md": "---\nn: 2\n---\ncode\n",
+      "9.md": "---\nn: 1\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door",
+      "offset": 3,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "7"
+      },
+      {
+        "params.id": "9"
+      }
+    ]
+  },
+  {
+    "name": "a search returns bodies and every field",
+    "files": {
+      "a.md": "---\nn: 1\n---\nThe door\n",
+      "b.md": "---\nn: 2\n---\n\n"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "search": "door",
+      "select": [
+        "frontmatter.*",
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.n": 1,
+        "body.raw": "The door\n"
+      }
+    ]
+  },
+  {
+    "name": "a search returns the bodies of the limited rows",
+    "files": {
+      "a.md": "---\ns: code\n---\nx\n",
+      "b.md": "---\n---\ncode\n",
+      "c.md": "---\n---\ncode\n"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "search": "code",
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.id",
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a",
+        "body.raw": "x\n"
+      },
+      {
+        "params.id": "b",
+        "body.raw": "code\n"
+      }
+    ]
+  },
+  {
+    "name": "rejects an empty search",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search with only whitespace",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": " \n ",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a phrase without text",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a phrase with only whitespace beside a word",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "door \" \"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a quote that is not closed",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a quote after a number",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "5\" pipe",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search that is null",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": null,
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search that is a number",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": 10,
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search that is a list",
+    "files": {
+      "a.md": "---\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": [
+        "door"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid search even when no file matches",
+    "files": {},
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a search in a group",
+    "files": {
+      "a.md": "---\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "x": 1
+          }
+        ],
+        "search": "door"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a field can be called search",
+    "files": {
+      "a.md": "---\nsearch: x\n---\ndoor\n",
+      "b.md": "---\nsearch: y\n---\ndoor\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "search": "x"
+      },
+      "search": "door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  }
+]

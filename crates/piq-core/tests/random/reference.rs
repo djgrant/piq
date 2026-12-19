@@ -1,6 +1,6 @@
 //! A second engine, written from `spec/README.md`.
 //!
-//! It looks at every document, then filters and sorts, and then applies the
+//! It looks at every document, then filters, searches and sorts, and then applies the
 //! offset and the limit. It does the same for the records of a custom resolver.
 //! It must stay simple enough to check by reading, and must not use the real
 //! engine.
@@ -44,7 +44,7 @@ pub fn documents(collection: &Collection) -> Vec<Row> {
     documents
 }
 
-/// Applies the scan, the filter and the sort. Documents that tie keep their
+/// Applies the scan, the filter, the search and the sort. Documents that tie keep their
 /// order.
 pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
     documents.retain(|document| {
@@ -60,7 +60,7 @@ pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
         let filter = accepts(&query["filter"], &|name, c| {
             matches(c, document.get(&format!("frontmatter.{name}")), false)
         });
-        scan && filter
+        scan && filter && contains_search(document, &query["search"])
     });
 
     documents.sort_by(|a, b| {
@@ -74,6 +74,28 @@ pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
         Ordering::Equal
     });
     documents
+}
+
+/// Looks for every word and phrase in each value of a document.
+fn contains_search(document: &Row, search: &Value) -> bool {
+    let Some(search) = search.as_str() else {
+        return true;
+    };
+    let term = Regex::new(r#""([^"]*)"|([^\s"]+)"#).unwrap();
+    let mut terms = term.captures_iter(search);
+    terms.all(|found| {
+        let word = found.get(1).or(found.get(2)).unwrap().as_str();
+        let test = json!({ "word": word, "ignoreCase": true });
+        document.iter().any(|(path, value)| {
+            let namespace = path.split('.').next().unwrap();
+            match namespace {
+                "params" if value.is_null() => false,
+                "params" => matches(&test, Some(&json!(composed(&text(value)))), true),
+                "frontmatter" | "body" => matches(&test, Some(value), false),
+                _ => false,
+            }
+        })
+    })
 }
 
 /// Applies the offset and the limit, and selects.
@@ -109,9 +131,12 @@ pub fn normalise(value: &mut Value) {
     }
 }
 
-/// Puts accents in the form that params have. No other name needs this.
+/// Puts accents in the form that params have. The random names, filters and
+/// searches have no other accents that need this.
 fn composed(text: &str) -> String {
     text.replace("n\u{303}", "ñ")
+        .replace("N\u{303}", "Ñ")
+        .replace("e\u{301}", "é")
 }
 
 /// Evaluates an object of fields or a group, with `test` for each field.

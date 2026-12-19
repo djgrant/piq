@@ -888,6 +888,78 @@
     }
   },
   {
+    "name": "rejects a file without frontmatter in a search",
+    "files": {
+      "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "text",
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
+    "name": "rejects a file without frontmatter in a search that its params match",
+    "files": {
+      "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "bad",
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
+    "name": "rejects a file without frontmatter in a search",
+    "files": {
+      "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "text",
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
+    "name": "rejects a file without frontmatter in a search that its params match",
+    "files": {
+      "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "bad",
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
     "name": "rejects frontmatter that does not start the file",
     "files": {
       "bad.md": "\n---\na: 1\n---\n"

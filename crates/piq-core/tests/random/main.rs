@@ -111,7 +111,7 @@ proptest! {
     }
 
     #[test]
-    fn scans_and_filters_only_remove_rows(scenario in generate::scenario()) {
+    fn scans_filters_and_searches_only_remove_rows(scenario in generate::scenario()) {
         let Scenario { collection, queries, threads } = scenario;
         let dir = collection.write();
         for mut query in queries {
@@ -120,9 +120,9 @@ proptest! {
             query.as_object_mut().unwrap().remove("limit");
             query["select"].as_array_mut().unwrap().push(json!("file.path"));
             let some = run(&query);
-            for stage in ["scan", "filter"] {
+            for stage in ["scan", "filter", "search"] {
                 let mut wider = query.clone();
-                wider[stage] = json!({});
+                wider.as_object_mut().unwrap().remove(stage);
                 let all = run(&wider);
                 // Rows keep their order, so each must come after the one before
                 let is_subset = match (&some, &all) {

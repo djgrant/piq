@@ -4,6 +4,7 @@
 //! save names in the second form, while people type the first. Both look the
 //! same, so paths are matched in the first (NFC) form.
 
+use memchr::memmem::Finder;
 use regex::Regex;
 use std::borrow::Cow;
 use std::sync::LazyLock;
@@ -24,12 +25,20 @@ pub fn compose(text: &str) -> Cow<'_, str> {
 /// Reports whether the text contains a word or phrase that does not start or
 /// end inside another word.
 pub fn contains_word(text: &str, word: &str) -> bool {
-    // Unlike `match_indices`, this also finds occurrences that overlap
-    text.char_indices().any(|(start, _)| {
-        text[start..].starts_with(word)
-            && is_word_boundary(text, start)
-            && is_word_boundary(text, start + word.len())
-    })
+    let Some(first) = word.chars().next() else {
+        return false;
+    };
+    let finder = Finder::new(word);
+    let mut from = 0;
+    while let Some(at) = finder.find(&text.as_bytes()[from..]) {
+        let start = from + at;
+        if is_word_boundary(text, start) && is_word_boundary(text, start + word.len()) {
+            return true;
+        }
+        // The next occurrence can overlap this one
+        from = start + first.len_utf8();
+    }
+    false
 }
 
 fn is_word_boundary(text: &str, at: usize) -> bool {

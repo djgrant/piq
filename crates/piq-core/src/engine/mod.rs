@@ -47,7 +47,7 @@ pub struct Stats {
     pub finish_time: Duration,
 }
 
-/// A document that passed the filter.
+/// A document that passed the filter and the search.
 struct Document {
     /// Index into the candidates
     candidate: usize,
@@ -262,7 +262,8 @@ impl Plan {
     }
 
     /// Reads the candidates from `start` onwards, and adds those that pass the
-    /// filter to `documents`. This reorders the candidates that it reads.
+    /// filter and the search to `documents`. This reorders the candidates that it
+    /// reads.
     fn read_documents(
         &self,
         candidates: &mut [Candidate],
@@ -280,9 +281,10 @@ impl Plan {
             }
             _ => candidates.len(),
         };
-        // When there is no filter and every sort key comes from the path, the
-        // rows that the offset leaves out are known without opening their files
-        let unread = match path_keys == self.sort.len() && !self.has_filter() {
+        // When there is no filter or search, and every sort key comes from the
+        // path, the rows that the offset leaves out are known without opening
+        // their files
+        let unread = match path_keys == self.sort.len() && !self.can_reject_documents() {
             true => self.offset,
             false => 0,
         };
@@ -357,8 +359,11 @@ impl Plan {
         }
     }
 
-    fn has_filter(&self) -> bool {
-        !self.filter_groups.is_empty() || self.keys.iter().any(|(_, tests)| !tests.is_empty())
+    /// Returns whether a file has to be read to know that it matches.
+    fn can_reject_documents(&self) -> bool {
+        !self.search.is_empty()
+            || !self.filter_groups.is_empty()
+            || self.keys.iter().any(|(_, tests)| !tests.is_empty())
     }
 
     fn selects_body(&self) -> bool {
@@ -378,7 +383,9 @@ impl Plan {
     }
 
     fn reads_frontmatter(&self) -> bool {
-        !self.keys.is_empty() || self.select.contains(&Field::AllFrontmatter)
+        !self.keys.is_empty()
+            || !self.search.is_empty()
+            || self.select.contains(&Field::AllFrontmatter)
     }
 
     fn reads_files(&self) -> bool {
