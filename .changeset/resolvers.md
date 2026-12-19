@@ -5,8 +5,12 @@
 In TypeScript, a custom resolver only has to fetch records. piq applies the scan, the filter, the sort, the offset and the limit, and then selects:
 
 ```ts
-const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
-  schema: { scanParams: params, filterParams: frontmatter, result: record },
+interface MailRecord {
+  params: { id: string }
+  frontmatter: { from: string; date: string }
+}
+
+const mail: Resolver<MailRecord> = {
   fields: ['params.id', 'frontmatter.from', 'frontmatter.date'],
   resolve: async (query) => ({ records: await fetchEmails(), warnings: [] }),
 }
@@ -26,6 +30,7 @@ For authors of custom resolvers:
 
 A resolver that has not been updated does not compile. In plain JavaScript, its first query is an error.
 
+- **Use the record type:** `Resolver` takes the type of a whole record in place of three schemas. Write `Resolver<MailRecord>`, or `Resolver<z.infer<typeof record>>` if you have a schema, and remove the `schema` property. `scan()` takes the `params` of this type, and `filter()` the `frontmatter`.
 - **List the fields:** add `fields` with the path of every field that the records can have. A query that uses any other field is an error. `fields` also replaces `meta`.
 - **Return an object:** return `{ records }` in place of a list. You can add `warnings`, which is a list of text.
 - **Return every field in `query.fields`:** this list replaces `select`. It also has the fields that the query filters and sorts by, and it has no wildcards. piq now filters the records itself, so a record without one of these fields counts as a record with a missing value, and the query can return the wrong rows.

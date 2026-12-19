@@ -64,7 +64,7 @@ export type {
   ValidateSelect
 } from "./select-types.js"
 
-import type { SelectablePaths } from "./select-types.js"
+import type { FieldPaths, SelectablePaths } from "./select-types.js"
 
 // =============================================================================
 // Scan and Filter Constraints
@@ -287,7 +287,7 @@ interface ResolverSchema<
  * it and return every record, or use parts of it to fetch fewer records. piq
  * has checked that the query is valid.
  */
-export interface ResolverQuery<TScan = unknown, TFilter = unknown> {
+export interface ResolverQuery<TRecord = unknown> {
   /**
    * The path of each field that the query selects, filters or sorts by, such as
    * `frontmatter.title`. The records need all of them. There are no wildcards.
@@ -298,13 +298,13 @@ export interface ResolverQuery<TScan = unknown, TFilter = unknown> {
    * Constraints on params. This is an empty object when there are none. It can
    * be a group, so use `isGroup` before you read a param from it.
    */
-  scan: ScanConditions<TScan>
+  scan: ScanConditions<FieldsOf<TRecord, "params">>
 
   /**
    * Constraints on frontmatter fields. This is an empty object when there are
    * none. It can be a group, so use `isGroup` before you read a field from it.
    */
-  filter: FilterConditions<TFilter>
+  filter: FilterConditions<FieldsOf<TRecord, "frontmatter">>
 
   /** Empty when the query does not sort */
   sort: SortKey[]
@@ -319,6 +319,11 @@ export interface ResolverQuery<TScan = unknown, TFilter = unknown> {
    */
   limit?: number
 }
+
+/** The fields of a record in a namespace, or no fields when it lacks the namespace. */
+export type FieldsOf<TRecord, Namespace extends string> = Namespace extends keyof TRecord
+  ? NonNullable<TRecord[Namespace]>
+  : {}
 
 /** What a custom resolver returns. */
 export interface Resolved<TRecord> {
@@ -341,22 +346,30 @@ type PartialRecord<TRecord> = {
 /**
  * A custom resolver, which fetches records from a place such as a database or
  * an API. piq then filters, sorts and selects.
+ *
+ * `TRecord` is the type of a whole record, with its values grouped by
+ * namespace. `scan()` tests its `params`, and `filter()` its `frontmatter`. piq
+ * does not check the records against this type when a query runs.
+ *
+ * @example
+ * interface MailRecord {
+ *   params: { id: string }
+ *   frontmatter: { from: string; date: string }
+ * }
+ * const mail: Resolver<MailRecord> = {
+ *   fields: ['params.id', 'frontmatter.from', 'frontmatter.date'],
+ *   resolve: async () => ({ records: await fetchEmails() }),
+ * }
  */
-export interface Resolver<
-  TScanSchema extends StandardSchema,
-  TFilterSchema extends StandardSchema,
-  TResultSchema extends StandardSchema
-> {
+export interface Resolver<TRecord> {
   /**
    * The full path of every field that the records can have, such as
-   * `frontmatter.title`. A query that uses another field is an error.
+   * `frontmatter.title`. A query that uses another field is an error, so list
+   * every field of `TRecord`. TypeScript does not report fields that you leave out.
    */
-  fields: readonly string[]
-  schema: ResolverSchema<TScanSchema, TFilterSchema, TResultSchema>
+  fields: readonly FieldPaths<TRecord>[]
   /** Fetches every record that might match the query. */
-  resolve(
-    query: ResolverQuery<Infer<TScanSchema>, Infer<TFilterSchema>>
-  ): Promise<Resolved<Infer<TResultSchema>>>
+  resolve(query: ResolverQuery<TRecord>): Promise<Resolved<TRecord>>
 }
 
 /**
@@ -398,5 +411,5 @@ export interface BuiltInResolver<
 
 /** Any resolver that a query can start from. */
 export type AnyResolver =
-  | Resolver<StandardSchema, StandardSchema, StandardSchema>
+  | Resolver<any>
   | BuiltInResolver<StandardSchema, StandardSchema, StandardSchema>

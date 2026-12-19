@@ -11,30 +11,12 @@ import {
   undotWithAliases,
   expandWildcards,
   type Resolver,
-  type StandardSchema,
 } from "../src/index.js"
-
-// =============================================================================
-// Mock Schema Helper
-// =============================================================================
-
-/** Create a simple StandardSchema for testing */
-function createSchema<T>(): StandardSchema<T> {
-  return {
-    "~standard": {
-      version: 1,
-      vendor: "test",
-      validate: (value) => ({ value: value as T }),
-    },
-  }
-}
 
 // =============================================================================
 // Mock Resolver
 // =============================================================================
 
-type MockScan = { pattern: string }
-type MockFilter = { draft?: boolean }
 type MockResult = {
   params: { slug: string; year: string }
   frontmatter: { title: string; draft: boolean; tags: string[] }
@@ -59,11 +41,7 @@ const mockData: MockResult[] = [
   },
 ]
 
-function createMockResolver(): Resolver<
-  StandardSchema<MockScan>,
-  StandardSchema<MockFilter>,
-  StandardSchema<MockResult>
-> {
+function createMockResolver(): Resolver<MockResult> {
   return {
     fields: [
       "params.slug",
@@ -73,12 +51,7 @@ function createMockResolver(): Resolver<
       "frontmatter.tags",
       "body.content",
     ],
-    schema: {
-      scanParams: createSchema<MockScan>(),
-      filterParams: createSchema<MockFilter>(),
-      result: createSchema<MockResult>(),
-    },
-    // Piq has to do everything else
+    // Ignores the query, so piq has to filter, sort and select
     async resolve() {
       return { records: mockData }
     },
@@ -266,17 +239,8 @@ describe("QueryBuilder", () => {
 
   test("single returns undefined for empty results", async () => {
     // Create resolver that returns empty array
-    const emptyResolver: Resolver<
-      StandardSchema<{}>,
-      StandardSchema<{}>,
-      StandardSchema<{ params: { slug: string } }>
-    > = {
+    const emptyResolver: Resolver<{ params: { slug: string } }> = {
       fields: ["params.slug"],
-      schema: {
-        scanParams: createSchema<{}>(),
-        filterParams: createSchema<{}>(),
-        result: createSchema<{ params: { slug: string } }>(),
-      },
       async resolve() {
         return { records: [] }
       },
@@ -291,17 +255,8 @@ describe("QueryBuilder", () => {
   })
 
   test("single().execOrThrow throws for empty results", async () => {
-    const emptyResolver: Resolver<
-      StandardSchema<{}>,
-      StandardSchema<{}>,
-      StandardSchema<{ params: { slug: string } }>
-    > = {
+    const emptyResolver: Resolver<{ params: { slug: string } }> = {
       fields: ["params.slug"],
-      schema: {
-        scanParams: createSchema<{}>(),
-        filterParams: createSchema<{}>(),
-        result: createSchema<{ params: { slug: string } }>(),
-      },
       async resolve() {
         return { records: [] }
       },
@@ -500,17 +455,8 @@ describe("Error handling", () => {
 describe("filter constraints", () => {
   test("operator objects pass through to the resolver spec unchanged", async () => {
     let receivedFilter: unknown
-    const resolver: Resolver<
-      StandardSchema<{}>,
-      StandardSchema<{ title: string }>,
-      StandardSchema<{ params: { slug: string } }>
-    > = {
+    const resolver: Resolver<{ params: { slug: string }; frontmatter: { title: string } }> = {
       fields: ["params.slug", "frontmatter.title"],
-      schema: {
-        scanParams: createSchema<{}>(),
-        filterParams: createSchema<{ title: string }>(),
-        result: createSchema<{ params: { slug: string } }>(),
-      },
       async resolve(spec) {
         receivedFilter = spec.filter
         return { records: [] }
@@ -527,17 +473,8 @@ describe("filter constraints", () => {
 
   test("scan and filter operators with ignoreCase pass through unchanged", async () => {
     let received: { scan?: unknown; filter?: unknown } = {}
-    const resolver: Resolver<
-      StandardSchema<{ from: string }>,
-      StandardSchema<{ subject: string }>,
-      StandardSchema<{ params: { from: string } }>
-    > = {
+    const resolver: Resolver<{ params: { from: string }; frontmatter: { subject: string } }> = {
       fields: ["params.from", "frontmatter.subject"],
-      schema: {
-        scanParams: createSchema<{ from: string }>(),
-        filterParams: createSchema<{ subject: string }>(),
-        result: createSchema<{ params: { from: string } }>(),
-      },
       async resolve(spec) {
         received = { scan: spec.scan, filter: spec.filter }
         return { records: [] }
@@ -557,17 +494,8 @@ describe("filter constraints", () => {
   })
 
   test("invalid constraints are errors before the resolver runs", async () => {
-    const resolver: Resolver<
-      StandardSchema<{ from: string }>,
-      StandardSchema<{ subject: string }>,
-      StandardSchema<{ params: { from: string } }>
-    > = {
+    const resolver: Resolver<{ params: { from: string }; frontmatter: { subject: string } }> = {
       fields: ["params.from", "frontmatter.subject"],
-      schema: {
-        scanParams: createSchema<{ from: string }>(),
-        filterParams: createSchema<{ subject: string }>(),
-        result: createSchema<{ params: { from: string } }>(),
-      },
       async resolve() {
         throw new Error("The resolver ran")
       },
@@ -585,17 +513,8 @@ describe("repeated and grouped constraints", () => {
   /** Returns the scan and the filter that a resolver receives. */
   async function received(build: (query: any) => any) {
     const specs: Array<{ scan?: unknown; filter?: unknown }> = []
-    const resolver: Resolver<
-      StandardSchema<Fields>,
-      StandardSchema<Fields>,
-      StandardSchema<{ params: Fields }>
-    > = {
-      fields: ["a", "b", "any"].flatMap((name) => [`params.${name}`, `frontmatter.${name}`]),
-      schema: {
-        scanParams: createSchema<Fields>(),
-        filterParams: createSchema<Fields>(),
-        result: createSchema<{ params: Fields }>(),
-      },
+    const resolver: Resolver<{ params: Fields; frontmatter: Fields }> = {
+      fields: (["a", "b", "any"] as const).flatMap((name) => [`params.${name}`, `frontmatter.${name}`] as const),
       async resolve({ scan, filter }) {
         specs.push({ scan, filter })
         return { records: [] }
@@ -625,7 +544,6 @@ describe("repeated and grouped constraints", () => {
   test("each method returns a copy, so queries can share a start", async () => {
     const specs: any[] = []
     const base = from({
-      schema: {} as any,
       fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c", "frontmatter.d"],
       resolve: async (spec: unknown) => (specs.push(spec), { records: [] }),
     } as any) as any

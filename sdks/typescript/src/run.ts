@@ -79,7 +79,7 @@ const NAMESPACES = ["params", "frontmatter", "body", "file"]
 function planFields(
   fields: unknown,
   { scan = {}, filter = {}, select, sort = [], offset = 0, limit }: Spec
-): { query: ResolverQuery<any, any>; select: string[] } {
+): { query: ResolverQuery<any>; select: string[] } {
   if (!Array.isArray(fields)) {
     throw new Error(
       "A custom resolver needs `fields`, which lists the path of every field that it has, " +

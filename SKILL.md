@@ -288,13 +288,13 @@ Write a custom resolver for records in another place, such as a database. The re
 ```ts
 import type { Resolver } from 'piqit'
 
-const params = z.object({ id: z.string() })
-const frontmatter = z.object({ from: z.string(), date: z.string() })
-const record = z.object({ params, frontmatter })
+interface MailRecord {
+  params: { id: string } // scan() tests these
+  frontmatter: { from: string; date: string } // filter() tests these
+}
 
-const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
-  schema: { scanParams: params, filterParams: frontmatter, result: record },
-  // Every field that the records can have. Other fields in a query are errors
+const mail: Resolver<MailRecord> = {
+  // Every field of MailRecord. A query that uses a field that is not here fails
   fields: ['params.id', 'frontmatter.from', 'frontmatter.date'],
   async resolve(query) {
     const emails = await fetchEmails()
@@ -306,6 +306,7 @@ const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
 }
 ```
 
+- If you have a Zod schema of the record, use `Resolver<z.infer<typeof schema>>`.
 - `query` has `fields`, `scan`, `filter`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
 - Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them. In SQLite, `LIKE` and `lower()` only ignore the case of A to Z, so leave `ignoreCase` to piq. Only pass on a `not` when the database applies the test inside it exactly as piq does, and an `any` group when it can test every item.
 - `scan` and `filter` can be a group. Check with `isGroup` from `piqit` before you read a field from them.

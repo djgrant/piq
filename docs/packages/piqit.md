@@ -64,13 +64,12 @@ const rows = await piq
 
 ## Custom resolvers
 
-`Resolver` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, sorts and selects them.
+`Resolver<TRecord>` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, sorts and selects them. `TRecord` is the type of a record, such as `{ params: { id: string }; frontmatter: { title: string } }`.
 
 | Property | Value |
 | --- | --- |
-| `schema` | The types of the params, the frontmatter and the whole record |
 | `fields` | The path of every field that the records can have, such as `frontmatter.title` |
-| `resolve(query)` | Returns a promise of `{ records, warnings? }`. `query` is a `ResolverQuery` with `fields`, `scan`, `filter`, `sort` and `limit` |
+| `resolve(query)` | Returns a promise of `{ records, warnings? }`. `query` is a `ResolverQuery<TRecord>` with `fields`, `scan`, `filter`, `sort` and `limit` |
 
 `fileMarkdown` and `staticContent` return a `BuiltInResolver`. You can call its `resolve()` yourself, with a `QuerySpec` such as `{ select: ['params.*'] }`, to get rows that keep their namespaces.
 
