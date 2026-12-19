@@ -138,6 +138,8 @@ const NUMBERS: &[(f64, &str)] = &[
 #[derive(Debug, Clone)]
 pub struct Document {
     pub path: String,
+    /// Whether the file has no frontmatter block
+    is_plain: bool,
     /// Names may repeat. A field without a value is `None`
     pub fields: Vec<(&'static str, Option<Value>, String)>,
     /// The length of an extra field, which moves the others in the file
@@ -150,14 +152,17 @@ pub struct Document {
 
 impl Document {
     pub fn text(&self) -> String {
-        let mut yaml = String::from("---\n");
-        if let Some(length) = self.padding {
-            yaml += &format!("padding: {}\n", "é".repeat(length / 2));
+        let mut yaml = String::new();
+        if !self.is_plain {
+            yaml += "---\n";
+            if let Some(length) = self.padding {
+                yaml += &format!("padding: {}\n", "é".repeat(length / 2));
+            }
+            for (name, _, text) in &self.fields {
+                yaml += &format!("{name}:{text}\n");
+            }
+            yaml += "---\n";
         }
-        for (name, _, text) in &self.fields {
-            yaml += &format!("{name}:{text}\n");
-        }
-        yaml += "---\n";
         yaml += &"\n".repeat(self.blank_lines);
         if self.crlf {
             yaml = yaml.replace('\n', "\r\n");
@@ -169,6 +174,9 @@ impl Document {
     /// Returns the frontmatter as the spec defines it.
     pub fn frontmatter(&self) -> Map<String, Value> {
         let mut found = Map::new();
+        if self.is_plain {
+            return found;
+        }
         if let Some(length) = self.padding {
             found.insert("padding".into(), json!("é".repeat(length / 2)));
         }
@@ -200,16 +208,33 @@ pub fn scenario() -> impl Strategy<Value = Scenario> {
             vec(document(template), 0..60),
             vec(query(template.params), 1..8),
             select(vec![1, 4]),
+            prop::bool::weighted(0.2),
         )
-            .prop_map(move |(documents, queries, threads)| Scenario {
-                collection: Collection {
-                    template,
-                    documents: without_conflicts(documents),
-                },
-                queries,
-                threads,
+            .prop_map(move |(mut documents, mut queries, threads, has_plain)| {
+                // Other queries on a file without frontmatter are errors
+                match has_plain {
+                    true => queries.iter_mut().for_each(remove_frontmatter),
+                    false => documents.iter_mut().for_each(|d| d.is_plain = false),
+                }
+                Scenario {
+                    collection: Collection {
+                        template,
+                        documents: without_conflicts(documents),
+                    },
+                    queries,
+                    threads,
+                }
             })
     })
+}
+
+/// Leaves only the search to look in the frontmatter.
+fn remove_frontmatter(query: &mut Value) {
+    let is_kept = |path: &Value| !path.as_str().unwrap().starts_with("frontmatter.");
+    query["filter"] = json!({});
+    query["select"].as_array_mut().unwrap().retain(is_kept);
+    let sort = query["sort"].as_array_mut().unwrap();
+    sort.retain(|key| is_kept(&key["path"]));
 }
 
 /// Drops documents that some file systems cannot store beside the others,
@@ -262,10 +287,13 @@ fn document(template: &'static Template) -> impl Strategy<Value = Document> {
         any::<(bool, bool)>(),
         0usize..3,
         body(),
+        any::<bool>(),
     )
         .prop_map(
-            |(path, fields, padding, (crlf, mark), blank_lines, body)| Document {
+            |(path, fields, padding, (crlf, mark), blank_lines, body, is_plain)| Document {
                 path,
+                // A body that starts with a fence would be read as frontmatter
+                is_plain: is_plain && !body.trim_start_matches('\n').starts_with("---"),
                 fields: fields
                     .into_iter()
                     .map(|(name, (v, t))| (name, v, t))
@@ -308,6 +336,8 @@ fn search() -> impl Strategy<Value = String> {
             "a\nb",
             "a \n b",
             " a",
+            "a ",
+            "\na b ",
             "x y",
             "é",
             "É",

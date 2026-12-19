@@ -11,7 +11,7 @@ pub(crate) struct Search {
     terms: Vec<Term>,
 }
 
-/// A word or phrase in lower case, with a single space for each run of whitespace.
+/// A word or phrase in lower case, with a single space between its words.
 #[derive(Debug, Clone, PartialEq)]
 struct Term {
     text: String,
@@ -68,12 +68,12 @@ impl Term {
     }
 }
 
-/// Replaces each run of whitespace with a single space, so that a phrase also
-/// matches where a line is wrapped.
+/// Puts a single space between the words of a text, so that a phrase also matches
+/// where a line is wrapped. Whitespace at the ends is left out.
 fn join_spaces(text: &str) -> String {
     let mut joined = String::with_capacity(text.len());
-    for (i, word) in text.split(is_js_space).enumerate() {
-        if i > 0 && !joined.ends_with(' ') {
+    for word in text.split(is_js_space).filter(|word| !word.is_empty()) {
+        if !joined.is_empty() {
             joined.push(' ');
         }
         joined.push_str(word);
@@ -134,9 +134,9 @@ mod tests {
             ("door code", vec!["door", "code"]),
             (" Door\u{a0}\n\u{feff}CODE ", vec!["door", "code"]),
             ("\"Door  code\"", vec!["door code"]),
-            ("\"\ndoor\u{a0}\t code \"", vec![" door code "]),
+            ("\"\ndoor\u{a0}\t code \"", vec!["door code"]),
             ("a\"b c\"d", vec!["a", "b c", "d"]),
-            ("\" a \"", vec![" a "]),
+            ("\" a \"", vec!["a"]),
             // Not whitespace in JavaScript
             ("a\u{85}b", vec!["a\u{85}b"]),
         ] {
