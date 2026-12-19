@@ -34,6 +34,9 @@ struct RecordsRequest<'a> {
     query: Query,
     #[serde(default)]
     keys: Keys,
+    /// Whether the resolver has already searched the text
+    #[serde(default)]
+    searched: bool,
     // Which values to read depends on the query, which can come after the records
     // in the request. The records stay as text until the query has been read
     #[serde(borrow)]
@@ -64,7 +67,11 @@ fn prepare_records(request: &[u8]) -> Result<String, Error> {
     } = parse(request)?;
     check_names(&query.select, keys)?;
     let plan = RecordPlan::new(&fields, &query)?;
-    let prepared = serde_json::json!({ "fields": plan.fields(), "limit": plan.resolver_limit() });
+    let prepared = serde_json::json!({
+        "fields": plan.fields(),
+        "searchedFields": plan.searched_fields(),
+        "limit": plan.resolver_limit(),
+    });
     Ok(prepared.to_string())
 }
 
@@ -73,10 +80,12 @@ fn query_records(request: &[u8]) -> Result<String, Error> {
         fields,
         query,
         keys,
+        searched,
         records,
     } = parse(request)?;
     check_names(&query.select, keys)?;
-    let rows = RecordPlan::new(&fields, &query)?.run(records.get())?;
+    let plan = RecordPlan::new(&fields, &query)?.searched(searched);
+    let rows = plan.run(records.get())?;
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
 }
 
@@ -239,7 +248,7 @@ mod tests {
             "query":{"filter":{"n":{"gt":1}},"select":["params.id"],"offset":1,"limit":2}"#;
         assert_eq!(
             call_function(piq_prepare_records, &format!("{{{query}}}")),
-            r#"{"fields":["params.id","frontmatter.n"],"limit":3}"#
+            r#"{"fields":["params.id","frontmatter.n"],"searchedFields":["params.id","frontmatter.n"],"limit":3}"#
         );
         // Encoders can write the records before the query
         let records = [3, 1, 2].map(|n| {
@@ -269,11 +278,36 @@ mod tests {
                 r#"{"select":["params.id","frontmatter.id"]}"#,
                 "can have the same name",
             ),
-            (r#"{"search":"a"}"#, "unknown field `search`"),
+            (r#"{"search":" "}"#, "needs at least one word"),
+            (r#"{"search":null}"#, "expected a string"),
+            (r#"{"serch":"a"}"#, "unknown field `serch`"),
         ] {
             let response = prepare(query);
             assert!(response.contains(expected), "{query} gave {response}");
         }
-        assert_eq!(prepare("{}"), r#"{"fields":[],"limit":null}"#);
+        assert_eq!(
+            prepare("{}"),
+            r#"{"fields":[],"searchedFields":[],"limit":null}"#
+        );
+    }
+
+    #[test]
+    fn searches_records_unless_the_resolver_has() {
+        let query = r#""fields":["params.id","frontmatter.to","body.raw","file.path"],
+            "query":{"search":"door","select":["params.id"]}"#;
+        assert_eq!(
+            call_function(piq_prepare_records, &format!("{{{query}}}")),
+            r#"{"fields":["params.id","frontmatter.to","body.raw"],"searchedFields":["params.id"],"limit":null}"#
+        );
+        let run =
+            |request: &str| call_function(piq_query_records, &format!("{{{query},{request}}}"));
+        let records = r#""records":[{"params":{"id":1},"body":{"raw":"The door"}},
+            {"params":{"id":2},"body":{"raw":""}}]"#;
+        assert_eq!(run(records), r#"{"rows":[{"params.id":1}]}"#);
+        assert_eq!(
+            run(&format!(r#""searched":true,{records}"#)),
+            r#"{"rows":[{"params.id":1},{"params.id":2}]}"#
+        );
+        assert!(run(r#""records":[{"params":{"id":1}}]"#).contains("without text in 'body.raw'"));
     }
 }
