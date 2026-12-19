@@ -455,6 +455,9 @@ describe("QueryBuilder", () => {
     expect(rows).toEqual([{ slug: "second-post" }])
     expect(specs).toEqual([expect.objectContaining({ limit: 2 })])
     expect(specs[0]).not.toHaveProperty("offset")
+
+    expect(await from(stopsEarly).offset(1000).limit(0).select("params.slug").exec()).toEqual([])
+    expect(specs[1]).toEqual(expect.objectContaining({ limit: 0 }))
   })
 
   test("select creates new builder for immutability", async () => {
