@@ -3,7 +3,7 @@ import { buildSwift } from "./build.swift"
 import { root } from "./lib/native"
 
 // On Linux this uses the oldest Swift that can install the engine
-const container = [
+export const container = [
   "docker", "run", "--rm", "--volume", `${root}:/piq:ro`, "--workdir", "/piq", "swift:6.2-jammy",
 ]
 
