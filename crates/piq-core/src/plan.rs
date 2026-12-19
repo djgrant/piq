@@ -26,8 +26,9 @@ pub(crate) enum Field {
 /// A frontmatter key to read, and its constraints, which all have to match.
 pub(crate) type Key = (String, Vec<Constraint>);
 
-/// [`Conditions`] with indexes instead of names. These are indexes into
-/// [`PathPattern::params`] in a scan, and into [`Plan::keys`] in a filter.
+/// [`Conditions`] with indexes instead of names. In a [`Plan`], these are
+/// indexes into [`PathPattern::params`] in a scan, and into [`Plan::keys`] in a
+/// filter.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Condition {
     Test(usize, Constraint),
@@ -78,9 +79,7 @@ impl Plan {
     /// Prepares a query. A relative `base` starts at `root`.
     pub fn new(root: &Path, collection: &Collection, query: &Query) -> Result<Self, Error> {
         let pattern = PathPattern::parse(&collection.path)?;
-        for (stage, conditions) in [(Stage::Scan, &query.scan), (Stage::Filter, &query.filter)] {
-            conditions.check(stage).map_err(Error::new)?;
-        }
+        check_constraints(query)?;
 
         let mut scan = flatten(&query.scan, &mut |name, constraint| {
             // With `not`, a typo in the name would match every file
@@ -119,12 +118,9 @@ impl Plan {
         let sort = query
             .sort
             .iter()
-            .map(|key| match resolve(&key.path, &pattern, &mut keys) {
-                _ if key.path.ends_with(".*") => Err(Error::new(format!(
-                    "Cannot sort by a wildcard: {}",
-                    key.path
-                ))),
-                field => Ok((field, key.direction)),
+            .map(|key| match wildcard_sort(&key.path) {
+                Some(error) => Err(error),
+                None => Ok((resolve(&key.path, &pattern, &mut keys), key.direction)),
             })
             .collect::<Result<_, _>>()?;
 
@@ -153,13 +149,30 @@ impl Plan {
     }
 }
 
+/// Checks the rules for constraints and groups that the types do not enforce.
+pub(crate) fn check_constraints(query: &Query) -> Result<(), Error> {
+    for (stage, conditions) in [(Stage::Scan, &query.scan), (Stage::Filter, &query.filter)] {
+        conditions.check(stage).map_err(Error::new)?;
+    }
+    Ok(())
+}
+
+/// Returns an error if a sort key is a wildcard.
+pub(crate) fn wildcard_sort(path: &str) -> Option<Error> {
+    path.ends_with(".*")
+        .then(|| Error::new(format!("Cannot sort by a wildcard: {path}")))
+}
+
 /// Turns a name and a constraint into a test. Returns `None` when there is
 /// nothing to test.
-type Prepare<'a> = dyn FnMut(&str, &Constraint) -> Result<Option<Condition>, Error> + 'a;
+pub(crate) type Prepare<'a> = dyn FnMut(&str, &Constraint) -> Result<Option<Condition>, Error> + 'a;
 
 /// Converts conditions to a list in which every item has to match. A test that
 /// always has to match is an item of this list, and never inside a group.
-fn flatten(conditions: &Conditions, prepare: &mut Prepare) -> Result<Vec<Condition>, Error> {
+pub(crate) fn flatten(
+    conditions: &Conditions,
+    prepare: &mut Prepare,
+) -> Result<Vec<Condition>, Error> {
     let mut found = vec![];
     match conditions {
         Conditions::Fields(fields) => {

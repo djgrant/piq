@@ -1,7 +1,8 @@
 //! A second engine, written from `spec/README.md`.
 //!
 //! It looks at every document, then filters and sorts, and then applies the
-//! offset and the limit. It must stay simple enough to check by reading, and
+//! offset and the limit. Records from a custom resolver only differ in where
+//! the documents come from. It must stay simple enough to check by reading, and
 //! must not use the real engine.
 
 use crate::generate::Collection;
@@ -12,6 +13,12 @@ use std::cmp::Ordering;
 use std::sync::LazyLock;
 
 pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
+    select(matching(documents(collection), query), query)
+}
+
+/// Returns every value of each file that the path pattern matches, in the order
+/// of their paths.
+pub fn documents(collection: &Collection) -> Vec<Row> {
     let regex = Regex::new(collection.template.regex).unwrap();
     let mut documents: Vec<Row> = vec![];
     for document in &collection.documents {
@@ -33,12 +40,22 @@ pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
         values.insert("body.raw".into(), json!(document.body));
         documents.push(values);
     }
+    documents.sort_by(|a, b| compare_text(a["file.path"].as_str(), b["file.path"].as_str()));
+    documents
+}
 
+/// Applies the scan, the filter and the sort. Documents that tie keep their
+/// order.
+pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
     documents.retain(|document| {
         let scan = accepts(&query["scan"], &|name, c| {
             // Params are never null, so a scan for null places no constraint
             let is_null = c.is_null() || c.get("equals").is_some_and(Value::is_null);
-            is_null || matches(c, document.get(&format!("params.{name}")), true)
+            // The params of a record can be null, numbers, or have other accents
+            let param = document.get(&format!("params.{name}"));
+            let param = param.filter(|param| !param.is_null());
+            let param = param.map(|param| json!(composed(&text(param))));
+            is_null || matches(c, param.as_ref(), true)
         });
         let filter = accepts(&query["filter"], &|name, c| {
             matches(c, document.get(&format!("frontmatter.{name}")), false)
@@ -54,8 +71,13 @@ pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
                 return order;
             }
         }
-        compare_text(a["file.path"].as_str(), b["file.path"].as_str())
+        Ordering::Equal
     });
+    documents
+}
+
+/// Applies the offset and the limit, and selects.
+pub fn select(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
     let offset = query["offset"].as_u64().unwrap_or(0);
     documents = documents.split_off(documents.len().min(usize::try_from(offset).unwrap()));
     let limit = query["limit"].as_u64().unwrap_or(u64::MAX);

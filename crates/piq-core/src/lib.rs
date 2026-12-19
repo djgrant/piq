@@ -15,6 +15,9 @@
 //! # }
 //! ```
 //!
+//! A [`RecordPlan`] runs the same queries on records from somewhere else, such
+//! as a database.
+//!
 //! `spec/engine` defines the behaviour every engine must share.
 
 mod collection;
@@ -27,6 +30,7 @@ mod field;
 mod path_pattern;
 mod plan;
 mod query;
+mod records;
 mod rows;
 mod unicode;
 mod value;
@@ -40,5 +44,6 @@ pub use error::Error;
 pub use field::{Field, FieldType};
 pub use plan::Plan;
 pub use query::{Direction, Query, SortKey};
+pub use records::RecordPlan;
 pub use rows::{Entry, Keys, Rows};
 pub use value::{js_number, Value};

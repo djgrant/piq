@@ -8,6 +8,7 @@
 
 mod damaged;
 mod generate;
+mod records;
 mod reference;
 
 use generate::{Collection, Scenario};
