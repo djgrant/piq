@@ -306,6 +306,7 @@ fn search() -> impl Strategy<Value = String> {
             "a a",
             "a b",
             "a\nb",
+            "a \n b",
             " a",
             "x y",
             "é",

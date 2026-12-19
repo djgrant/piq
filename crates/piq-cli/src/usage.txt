@@ -43,8 +43,8 @@ JSON objects:
 
 Search:
   Finds documents that contain every word, in any order and in any place. It looks
-  for whole words and ignores case. Double quotes find an exact phrase, and have to
-  be inside the quotes of the shell.
+  for whole words and ignores case. Double quotes find a phrase, also over
+  several lines, and have to be inside the quotes of the shell.
 
   e.g. --search 'door code'
        --search '"door code" acme'

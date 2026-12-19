@@ -51,20 +51,20 @@ char *piq_query(const uint8_t *request, size_t length);
  * "fields" lists every field that the resolver has. "query" and "keys" are the
  * same as for piq_query. It is an error to use any other field in the query.
  *
+ * Add "searches": true when the resolver applies the "search" of a query itself.
+ * Piq then leaves the search out. Otherwise piq searches the records, and it is an
+ * error to use a "search" when "fields" does not have "body.raw".
+ *
  * The response is NUL-terminated UTF-8 JSON:
  *
  *   {
  *     "fields": ["params.id", "frontmatter.from"],
- *     "fieldsWithoutSearch": ["params.id", "frontmatter.from"],
  *     "limit": 150
  *   }
  *
- * "fields" lists the fields that each record needs, without wildcards. "limit" is
- * the limit to give to the resolver, or null when there is no limit to give.
- *
- * When the query has a "search", "fields" also has every field that piq searches.
- * "fieldsWithoutSearch" does not have them, as they are not needed when the resolver
- * searches the text itself. Without a "search", both lists are the same.
+ * "fields" lists the fields that each record needs, without wildcards. This includes
+ * every field that piq searches. "limit" is the limit to give to the resolver. It is
+ * null when there is no limit to give, such as when piq searches the records.
  */
 char *piq_prepare_records(const uint8_t *request, size_t length);
 
@@ -76,10 +76,8 @@ char *piq_prepare_records(const uint8_t *request, size_t length);
  *     { "params": { "id": "a" }, "frontmatter": { "from": "sales@acme.com" } }
  *   ]
  *
- * Add "searched": true when the resolver has already searched the text. Piq then
- * does not apply the "search" of the query. Otherwise, a query with a "search"
- * fails if "fields" does not have "body.raw", or if a record that the scan and the
- * filter match has no text in it.
+ * When piq searches the records, each record that the scan and the filter match
+ * needs text in "body.raw".
  *
  * The response has the same form as that of piq_query.
  */

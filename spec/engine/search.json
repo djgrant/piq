@@ -26,7 +26,7 @@
     ]
   },
   {
-    "name": "a phrase in double quotes has to be exact",
+    "name": "a phrase in double quotes keeps the order of its words",
     "files": {
       "a.md": "---\n---\nThe door code is 1234\n",
       "b.md": "---\n---\nThe code for the door\n",
@@ -517,11 +517,79 @@
     ]
   },
   {
-    "name": "a phrase matches spaces and line breaks exactly",
+    "name": "a space in a phrase matches any run of whitespace",
     "files": {
       "a.md": "---\n---\ndoor\ncode\n",
       "b.md": "---\n---\ndoor  code\n",
-      "c.md": "---\n---\ndoor code\n"
+      "c.md": "---\n---\ndoor code\n",
+      "d.md": "---\n---\ndoor \r\n\t code\n",
+      "e.md": "---\n---\ndoor\n\ncode\n",
+      "f.md": "---\n---\ndoor ﻿code\n",
+      "g.md": "---\n---\ndoorcode\n",
+      "h.md": "---\n---\ndoorcode\n",
+      "i.md": "---\n---\n> door\n> code\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "a phrase matches wrapped text in the frontmatter",
+    "files": {
+      "a.md": "---\nx: \"door\\ncode\"\n---\n",
+      "b.md": "---\nx: [code, \"door  code\"]\n---\n",
+      "c.md": "---\nx: [door, code]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a phrase matches whole words at each line break",
+    "files": {
+      "a.md": "---\n---\nindoor\ncode\n",
+      "b.md": "---\n---\ndoor\ncodes\n",
+      "c.md": "---\n---\nindoor\ncode, door\ncode\n"
     },
     "collection": {
       "path": "{id}.md"
@@ -539,7 +607,7 @@
     ]
   },
   {
-    "name": "a phrase can contain a line break",
+    "name": "any whitespace in a phrase is the same as a space",
     "files": {
       "a.md": "---\n---\ndoor\ncode\n",
       "b.md": "---\n---\ndoor code\n"
@@ -548,7 +616,7 @@
       "path": "{id}.md"
     },
     "query": {
-      "search": "\"door\ncode\"",
+      "search": "\"door \n\tcode\"",
       "select": [
         "params.id"
       ]
@@ -556,14 +624,18 @@
     "rows": [
       {
         "params.id": "a"
+      },
+      {
+        "params.id": "b"
       }
     ]
   },
   {
-    "name": "a phrase keeps the spaces at its ends",
+    "name": "a space at the end of a phrase matches any whitespace",
     "files": {
       "a.md": "---\n---\ndoor code\n",
-      "b.md": "---\n---\ncode door\n"
+      "b.md": "---\n---\ncode door\n",
+      "c.md": "---\n---\ndoor\ncode\n"
     },
     "collection": {
       "path": "{id}.md"
@@ -577,6 +649,9 @@
     "rows": [
       {
         "params.id": "a"
+      },
+      {
+        "params.id": "c"
       }
     ]
   },

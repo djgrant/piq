@@ -188,11 +188,13 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 
 **Words and phrases.** The text of a search is split into terms. Each term is a word or a phrase:
 
-- A double quote (`"`, U+0022) starts a phrase, and the next double quote ends it. Every character between the two quotes is part of the phrase, including spaces at its ends and line breaks.
+- A double quote (`"`, U+0022) starts a phrase, and the next double quote ends it. Every character between the two quotes is part of the phrase, including whitespace at its ends.
 - Outside quotes, whitespace as defined by JavaScript's `trim()` separates words. A double quote also ends the word before it, so `a"b c"d` has the terms `a`, `b c` and `d`.
 - Every other character is part of a word, including punctuation, single quotes and curly quotes. There is no way to search for a double quote.
 
 **A document matches when it contains every term.** The terms can be in any order, and each of them can be in a different place. A term matches a text in the same way as `{ "word": term, "ignoreCase": true }` does, with the [rules for whole words](#whole-words). Each term is put in lower case by itself.
+
+**Whitespace in a phrase** is the only difference from `word`. Each run of whitespace in a phrase matches any run of whitespace in the text, because lines in Markdown and emails are often wrapped. `"door code"` therefore matches `door`, a line break and `code`, and a phrase with a line break matches a space. Whitespace is what JavaScript's `trim()` removes. Both texts are put in lower case before their whitespace is compared.
 
 **The places** are these texts of a document:
 
@@ -211,7 +213,8 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 | --- | --- | --- | --- |
 | `door code` | `The **door** code` | Yes | Both words are in the text |
 | `"door code"` | `The **door** code` | No | Formatting is part of the text, so it splits the phrase |
-| `"door code"` | `door`, a line break, `code` | No | A phrase matches spaces and line breaks exactly |
+| `"door code"` | `door`, a line break, `code` | Yes | A space matches any run of whitespace |
+| `"door code"` | `doorcode` | No | The phrase needs whitespace |
 | `code,` | `The code` | No | The comma is part of the word |
 | `"door code"` | `Door code.` | Yes | Case is ignored, and punctuation ends a word |
 
@@ -264,25 +267,25 @@ A custom resolver is code that fetches records from somewhere other than Markdow
 | Field | Meaning |
 | --- | --- |
 | `fields` | Every field that the resolver has |
+| `searches` | `true` when the resolver [does its own search](#searching-records). The default is `false` |
 | `records` | What the resolver returns. A case with an `error` only has them when they cause the error |
-| `searched` | `true` when the resolver says that it has already searched the text. The default is `false` |
-| `resolver` | Optional. The `fields`, the `fieldsWithoutSearch` and the `limit` that piq must give to the resolver. The order of the fields does not matter to a resolver. A case without `fieldsWithoutSearch` expects the same list as in `fields` |
+| `resolver` | Optional. The `fields` and the `limit` that piq must give to the resolver. The order of the fields does not matter to a resolver |
 | `keys`, `rows`, `error` | The same as for files |
 
 A query runs in this order:
 
 1. Piq checks the query. When a case has an `error` and no `records`, the error has to occur here, before the resolver is called.
 2. The resolver receives the query, with the list of fields that it uses and without its offset. It returns every record that might match. It can return others too.
-3. Piq applies the steps in [Offset and limit](#offset-and-limit) to the records, also when the resolver has already filtered or sorted them. It only leaves out the search, and only when the resolver says that it has [already searched](#searching-records). It then selects.
+3. Piq applies the steps in [Offset and limit](#offset-and-limit) to the records, also when the resolver has already filtered or sorted them. It only leaves out the search, and only when the resolver [does its own search](#searching-records). It then selects.
 
 **Fields.** The resolver lists the full path of each of its fields, such as `frontmatter.from`. The namespaces are `params`, `frontmatter`, `body` and `file`. A path that ends in `.*` is an error in this list.
 
 - A query that uses any other field is an error, in `select`, `scan`, `filter` or `sort`. This includes a scan for null, and a wildcard for a namespace without fields.
 - Only a whole namespace has a wildcard, such as `frontmatter.*`. `frontmatter.a.*` is an unknown field.
 - A wildcard in `select` stands for the fields in the list. Values that the resolver does not list are ignored.
-- The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded. With a search, it also receives every field that piq searches.
+- The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded. It also receives every field that piq [searches](#searching-records).
 
-**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, or when the sum is larger than 2<sup>53</sup> − 1. A resolver can only stop at the limit when it has applied every filter, the search and the sort exactly as piq does. When it says that it has searched, its own search takes the place of piq's.
+**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, when the sum is larger than 2<sup>53</sup> − 1, or when piq has to search the records. In the last case, the resolver cannot know how many records piq needs, so this includes a limit of 0. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does, and its own search if it has one.
 
 **Records.** A record groups its values by namespace. A namespace can be missing or null when the record has no values in it.
 
@@ -292,27 +295,26 @@ A query runs in this order:
 
 #### Searching records
 
-The resolver receives the text of the `search` as the query has it, after repeated searches are joined. It can use a search of its own, such as Gmail's, which can follow other rules. It then returns `searched: true` beside its records. Piq does not search these records, as it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit.
+A resolver declares whether it does its own search, such as Gmail's. This is a property of the resolver, `searches`, which is false by default. Piq therefore knows who searches before it calls the resolver:
 
-A resolver decides this for each query. `searched` has no effect when the query has no search.
+| | Piq searches (`searches` is false) | The resolver searches (`searches` is true) |
+| --- | --- | --- |
+| `fields` for the resolver | Those that the query selects, filters or sorts by, and every field in the resolver's list that piq searches | Those that the query selects, filters or sorts by |
+| `limit` for the resolver | None | The sum of the offset and the limit |
+| `body.raw` | The resolver has to list it, and the records need it | Only needed when the query uses it |
 
-Otherwise, piq searches the fields that the resolver lists in `params` and `frontmatter`, and `body.raw`. The rules are those in [Search](#search). A param that is a number or a boolean is searched as the text that a scan tests.
+The property has no effect on a query without a search. An invalid search is an error in both cases.
 
-**The fields** that a resolver receives depend on who searches, so it receives two lists:
+**The resolver receives the text** of the `search` as the query has it, after repeated searches are joined. When piq searches, the resolver can ignore the text.
 
-| List | Fields |
-| --- | --- |
-| `fields` | Those that the query selects, filters or sorts by. With a search, also every field in the resolver's list that piq searches |
-| `fieldsWithoutSearch` | Those that the query selects, filters or sorts by. These are enough when the resolver returns `searched: true`, so it does not have to fetch bodies that nobody selects |
+**When piq searches,** it looks in the fields that the resolver lists in `params` and `frontmatter`, and in `body.raw`. The rules are those in [Search](#search). A param that is a number or a boolean is searched as the text that a scan tests.
 
-Without a search, both lists are the same.
+Piq would miss matches in records without a body, so these are errors:
 
-**Records without a body are an error** when piq has to search them, because piq would otherwise miss matches:
-
-- The resolver does not list `body.raw`. This is an error after every call that does not return `searched: true`, even when there are no records or the limit is 0.
+- The resolver does not list `body.raw`. This error occurs before the resolver is called.
 - A record that matches the scan and the filter has no text in `body.raw`. This includes null, and records in which the other fields contain every term. Empty text is valid, and is what a resolver returns for a document without a body.
 
-These errors can only occur after the resolver returns, as only its answer shows whether it has searched.
+**When the resolver searches,** its search can follow other rules. Piq does not search the records, as it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit.
 
 `staticContent` searches its items by the same rules. It has no list of fields, so it searches every param and every frontmatter field of an item, and each item that matches the scan and the filter needs text in `body.raw`.
 
@@ -322,7 +324,7 @@ Cases only cover what someone thought of, so other tests run random queries on r
 
 | Test | Checks |
 | --- | --- |
-| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans, filters and searches only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit or has already searched. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans, filters and searches only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit or does its own search. Damaged files and invalid patterns never cause a crash |
 | `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |

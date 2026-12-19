@@ -72,26 +72,31 @@ proptest! {
             .collect();
         let all = records(&collection, seed);
         for query in &queries {
-            let plan = RecordPlan::new(&fields, &serde_json::from_value::<Query>(query.clone()).unwrap());
-            let plan = plan.unwrap();
-
-            // A resolver can return every record. It can also apply the filters,
-            // the search and the sort itself, and then stop at the limit. Piq does
-            // not have to search again in that case
-            let mut enough = reference::matching(all.clone(), query);
-            let expected = reference::select(enough.clone(), query);
-            enough.truncate(plan.resolver_limit().unwrap_or(usize::MAX));
-            for (records, searched) in [(&all, false), (&enough, false), (&enough, true)] {
-                let plan = plan.clone().searched(searched);
-                let records = to_json(records, plan.fields());
-                let actual = run(&plan, &records);
-                if actual.as_ref() != Ok(&expected) {
-                    let records: Value = serde_json::from_str(&records).unwrap();
-                    let case = json!({
-                        "fields": fields, "records": records, "query": query, "searched": searched,
-                    });
-                    let problem = format!("expected {expected:?}\n     got {actual:?}");
-                    return Err(TestCaseError::fail(format!("{problem}\n\n{case:#}\n")));
+            let matching = reference::matching(all.clone(), query);
+            let expected = reference::select(matching.clone(), query);
+            for searches in [false, true] {
+                let parsed: Query = serde_json::from_value(query.clone()).unwrap();
+                let plan = RecordPlan::new(&fields, &parsed, searches).unwrap();
+                // A resolver can apply the filters, the search and the sort itself,
+                // and then stop at the limit
+                let limit = plan.resolver_limit().unwrap_or(usize::MAX);
+                let enough = &matching[..matching.len().min(limit)];
+                let mut answers = vec![enough];
+                if !searches {
+                    // It can also ignore the query, apart from its own search
+                    answers.push(&all);
+                }
+                for records in answers {
+                    let records = to_json(records, plan.fields());
+                    let actual = run(&plan, &records);
+                    if actual.as_ref() != Ok(&expected) {
+                        let records: Value = serde_json::from_str(&records).unwrap();
+                        let case = json!({
+                            "fields": fields, "records": records, "query": query, "searches": searches,
+                        });
+                        let problem = format!("expected {expected:?}\n     got {actual:?}");
+                        return Err(TestCaseError::fail(format!("{problem}\n\n{case:#}\n")));
+                    }
                 }
             }
         }
