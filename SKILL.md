@@ -283,7 +283,33 @@ const notes = fileMarkdown({
 
 Path patterns support named placeholders (`{slug}`), regex constraints (`{year:\d+}`), and non-nested optional segments (`<...>`).
 
-A custom resolver can receive a group as `scan` or `filter`. Check with `isGroup` from `piqit` before you read a field from them. It must not apply the offset, which piq applies to the rows that it returns. The `limit` that it receives already includes the offset.
+Write a custom resolver for records in another place, such as a database. The resolver fetches the records, and piq filters, sorts, limits and selects:
+
+```ts
+import type { Resolver } from 'piqit'
+
+const params = z.object({ id: z.string() })
+const frontmatter = z.object({ from: z.string(), date: z.string() })
+const record = z.object({ params, frontmatter })
+
+const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
+  schema: { scanParams: params, filterParams: frontmatter, result: record },
+  // Every field that the records can have. Other fields in a query are errors
+  fields: ['params.id', 'frontmatter.from', 'frontmatter.date'],
+  async resolve(query) {
+    const emails = await fetchEmails()
+    return {
+      records: emails.map(({ id, from, date }) => ({ params: { id }, frontmatter: { from, date } })),
+      warnings: [], // optional. result() returns them as { rows, warnings }, and exec() only rows
+    }
+  },
+}
+```
+
+- `query` has `fields`, `scan`, `filter`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
+- Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them.
+- `scan` and `filter` can be a group. Check with `isGroup` from `piqit` before you read a field from them.
+- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint and the sort exactly as piq does.
 
 Use `staticContent` for precompiled records in edge runtimes, Cloudflare Workers, or other environments without filesystem access:
 

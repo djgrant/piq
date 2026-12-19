@@ -281,6 +281,8 @@ An unknown operator is an error that lists the valid operators. `--filter title~
 
 Select and sort paths are validated against the collection's schema when the resolver exposes it; an unknown path errors and lists the valid paths.
 
+Warnings from a [custom resolver](./resolvers.md#warnings-and-errors) print to stderr, apart from the rows.
+
 Rows print as JSON lines by default, one object per line, so results pipe cleanly into `jq` or another process. `--json` prints a single array. `--table` prints aligned columns for reading in a terminal. `--raw` and `--raw0` print bare values.
 
 ```

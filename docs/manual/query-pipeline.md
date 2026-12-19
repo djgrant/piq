@@ -245,7 +245,7 @@ A group without items is an error, so check that a list which your code creates 
 
 With `fileMarkdown`, a scan on a param that the path pattern does not have is an error too. `staticContent` has no path pattern, so it treats the param as missing from every item.
 
-piq checks constraints before it calls the resolver, so custom resolvers only receive valid ones.
+piq checks constraints before it calls a [custom resolver](./resolvers.md#custom-resolvers), so the resolver only receives valid ones. A query that uses a field which the resolver does not list is an error too.
 
 ## Sorting, Offset and Limit
 
@@ -261,10 +261,10 @@ piq checks constraints before it calls the resolver, so custom resolvers only re
 
 - Direction is `'asc'` by default.
 - Chain `sort()` calls for multi-key sorts; earlier keys take precedence.
-- A sort key does not need to appear in the select. The resolver materialises it for ordering, then the row is flattened from the select paths alone.
+- A sort key does not need to appear in the select. The row only has the fields that you select.
 - Wildcard paths such as `frontmatter.*` are not valid sort keys.
 - Numbers come first and compare numerically. Everything else compares as strings. Missing and null values sort last in both directions.
-- With `fileMarkdown`, rows that tie on every sort key come back in file path order.
+- With `fileMarkdown`, rows that tie on every sort key come back in file path order. With other resolvers, they keep the order of the records.
 
 ### Pages of rows
 
@@ -304,5 +304,6 @@ A file with malformed frontmatter causes an error only if the query reads it. A 
 
 - `select()` is required before `exec()`. Missing select throws at runtime.
 - Repeated `scan()` and `filter()` calls all have to match, even those on the same field.
+- `result()` returns `{ rows, warnings }`, where `warnings` is a list of messages from a [custom resolver](./resolvers.md#warnings-and-errors). `exec()` returns only the rows.
 - `single().exec()` returns the first row after the offset, or `undefined`.
 - `single().execOrThrow()` throws if zero rows are returned.

@@ -33,7 +33,8 @@ import {
 Also exports type contracts/utilities including:
 
 - `StandardSchema`, `Infer`
-- `Resolver`, `QuerySpec`
+- `Resolver`, `ResolverQuery`, `Resolved`, `QueryResult`
+- `BuiltInResolver`, `QuerySpec`, `AnyResolver`
 - `FilterConditions`, `ScanConditions`, `Group`
 - `Constraints`, `ScanConstraints`, `ConstraintOperator`
 - `SelectablePaths`, `HasCollision`, `Undot`, `UndotWithAliases`
@@ -58,7 +59,20 @@ const rows = await piq
 - Repeated `scan()` and `filter()` calls all have to match, even those on the same field.
 - `sort(path, direction?)` orders rows. Then `offset(n)` leaves out the first rows, and `limit(n)` caps the rest.
 - `single()` wraps a query for access to the first row after the offset (`exec`, `execOrThrow`).
+- `result()` returns `{ rows, warnings }`. `exec()` returns only the rows.
 - `stream()` currently emits from an already-resolved result array.
+
+## Custom resolvers
+
+`Resolver` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, sorts and selects them.
+
+| Property | Value |
+| --- | --- |
+| `schema` | The types of the params, the frontmatter and the whole record |
+| `fields` | The path of every field that the records can have, such as `frontmatter.title` |
+| `resolve(query)` | Returns a promise of `{ records, warnings? }`. `query` is a `ResolverQuery` with `fields`, `scan`, `filter`, `sort` and `limit` |
+
+`fileMarkdown` and `staticContent` return a `BuiltInResolver`. You can call its `resolve()` yourself, with a `QuerySpec` such as `{ select: ['params.*'] }`, to get rows that keep their namespaces.
 
 ## `isGroup`
 

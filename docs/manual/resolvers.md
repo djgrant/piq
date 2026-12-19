@@ -5,58 +5,140 @@ description: How resolvers provide data to piq queries
 
 # Resolvers
 
-Resolvers are piq's data access layer. 
+A resolver fetches the records for a query. piq has two resolvers:
 
-A resolver defines where to locate records, which fields can be used to filter results, and how to materialise results.
+- [`fileMarkdown`](#filemarkdown) reads Markdown files.
+- [`staticContent`](#staticcontent) queries data in memory.
 
-## Resolver Contract
+You can write a [custom resolver](#custom-resolvers) for records in any other place, such as a database or an API.
 
-Every resolver exposes three schemas:
+## Records
 
-- **`scanParams`**: path-derived parameters that narrow the candidate set before any files are read.
-- **`filterParams`**: fields, usually frontmatter, that filters test after candidates are loaded.
-- **`result`**: the full data shape the resolver can produce, organized into namespaces such as `params`, `frontmatter`, and `body`.
+A record groups its values into namespaces. This is an email message:
 
-`piq` uses these schemas to type query methods and select paths. The resolver receives the final query spec and decides how to satisfy it. `piq` does not perform joins or hidden planning.
+```typescript
+{
+  params: { id: '42' },
+  frontmatter: { from: 'sam@acme.com', subject: 'Invoice', date: '2026-10-05' },
+}
+```
 
-A custom resolver applies `scan` and `filter` in its own code. `piq` checks that they are [valid](./query-pipeline.md#invalid-constraints) before it calls the resolver, but does not notice when the resolver ignores one. Throw an error for each [operator](./query-pipeline.md#constraint-operators) that your resolver does not support. Take care with `not`, which also matches records that lack the field. In SQL, `NOT LIKE` leaves those records out.
+| Namespace | Values |
+| --- | --- |
+| `params` | What `scan()` tests. `fileMarkdown` takes them from the file path |
+| `frontmatter` | What `filter()` tests |
+| `body` | The content, such as `body.html` |
+| `file` | Where the record came from, such as `file.path` |
+
+A query refers to a value by its path, such as `frontmatter.from`.
+
+## Custom resolvers
+
+**The resolver fetches the records, and piq does the rest.** This resolver reads messages from a database:
+
+```typescript
+import { piq, type Resolver } from 'piqit'
+import { z } from 'zod'
+
+const params = z.object({ id: z.string() })
+const frontmatter = z.object({ from: z.string(), subject: z.string(), date: z.string() })
+const record = z.object({ params, frontmatter })
+
+const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
+  schema: { scanParams: params, filterParams: frontmatter, result: record },
+  fields: ['params.id', 'frontmatter.from', 'frontmatter.subject', 'frontmatter.date'],
+
+  async resolve() {
+    const rows = await db.all('SELECT id, sender, subject, date FROM emails')
+    return {
+      records: rows.map((row) => ({
+        params: { id: row.id },
+        frontmatter: { from: row.sender, subject: row.subject, date: row.date },
+      })),
+    }
+  },
+}
+```
+
+- `schema` gives TypeScript the types of the params, the frontmatter and the whole record. piq does not check the records against it.
+- `fields` lists the path of every field that the records can have. A query that uses any other field is an error, and `frontmatter.*` selects the fields in this list.
+- `resolve` returns the records.
+
+The resolver ignores the query here, but every query still returns the right rows. piq applies the scan and the filter to the records, sorts them, applies the offset and the limit, and selects:
+
+```typescript
+const rows = await piq
+  .from(mail)
+  .filter({ from: { contains: 'acme' } })
+  .sort('frontmatter.date', 'desc')
+  .limit(10)
+  .select('frontmatter.subject')
+  .exec()
+```
+
+Filters do not convert types, and they compare dates as text. Return dates as text such as `'2026-10-05'`, because a `Date` object only matches `not` and `exists`.
+
+### Fetching fewer records
+
+Reading the whole table is slow when it is large. `resolve` receives the query, so that the database can do some of the work:
+
+| Property | Value |
+| --- | --- |
+| `fields` | The path of each field that the query selects, filters or sorts by. Each record needs all of them |
+| `scan`, `filter` | The [constraints](./query-pipeline.md#constraint-operators), or an empty object when there are none |
+| `sort` | A list of `{ path, direction }`, which is empty when the query does not sort |
+| `limit` | The number of rows that the query needs, or `undefined` |
+
+This version lets the database find the messages from one address:
+
+```typescript
+async resolve({ filter }) {
+  const from = isGroup(filter) ? undefined : filter.from
+  const rows =
+    typeof from === 'string'
+      ? await db.all('SELECT id, sender, subject, date FROM emails WHERE sender = ?', from)
+      : await db.all('SELECT id, sender, subject, date FROM emails')
+  // The rest is the same
+}
+```
+
+The resolver only reads the form of the filter that it knows, which is a plain value for `from`. It fetches every message for any other filter, and piq then filters them.
+
+**The resolver can return too many records, but must never leave out one that might match.** piq cannot notice a missing record. These mistakes are easy to make:
+
+- **`not` in SQL.** `sender NOT LIKE '%acme%'` leaves out the rows where `sender` is null. `{ not: { contains: 'acme' } }` matches them. Add `OR sender IS NULL`.
+- **Missing fields.** When the query uses a field in `fields` that a record does not return, piq treats the value as missing.
+- **The limit.** See below.
 
 ### Groups in a custom resolver
 
-`scan` and `filter` are either an object of fields or a [group](./query-pipeline.md#groups). TypeScript does not let a resolver read a field before it has checked which of them it received, because a resolver that ignores a group would return the wrong rows. `isGroup` from `piqit` checks this:
+`scan` and `filter` can be a [group](./query-pipeline.md#groups), such as `{ any: [...] }`. TypeScript does not let a resolver read a field before it has checked for a group with `isGroup`, which `piqit` exports.
 
-```typescript
-async resolve({ scan, select }) {
-  if (isGroup(scan)) throw new Error('This resolver does not support groups')
-  return fetchPosts({ year: scan?.year, select })
-}
-```
-
-To support groups, call the same function for each item, as an item can be a group too:
-
-```typescript
-import { isGroup, type Constraints, type FilterConditions } from 'piqit'
-
-function matches(filter: FilterConditions<Post>, post: Post): boolean {
-  if (!isGroup(filter)) return matchesFields(filter, post)
-  return filter.any
-    ? filter.any.some((item) => matches(item, post))
-    : filter.all.every((item) => matches(item, post))
-}
-
-// Tests each constraint of the object
-function matchesFields(fields: Constraints<Post>, post: Post): boolean
-```
-
-When a query calls `filter()` several times for different fields, the resolver receives one object with all of the fields. It receives an `all` group when several calls test the same field, or when one of them is a group and there are other constraints beside it. `scan()` works the same way.
+A resolver can ignore a group, because piq applies it. When a query calls `filter()` several times, the resolver receives one object if the calls test different fields. If they test the same field, or if one of them is a group, it receives an `all` group with the calls as its items. `scan()` works the same way.
 
 ### Offset and limit in a custom resolver
 
-piq sorts the rows that a resolver returns, and then applies the offset and the limit. A resolver can therefore ignore `sort` and `limit`.
+**A resolver must not apply the offset.** piq does this, so the resolver does not receive the offset. Its `limit` is the sum of the offset and the limit. For `.offset(100).limit(50)` it is 150, and piq then leaves out the first 100 rows.
 
-The resolver does not receive the offset, and must not apply it. For a query with an offset, the `limit` in the spec is the sum of the offset and the limit. `.offset(100).limit(50)` gives the resolver a `limit` of 150, and piq then leaves out the first 100 rows. A limit of 0 stays 0.
+A resolver can ignore `limit`. It can only stop at the limit when it has applied every constraint and the whole sort exactly as piq does. Otherwise, the records that it leaves out could be the ones that the query needs. For example, a database that ignores case when it sorts would return the wrong first 10 rows.
 
-A resolver can use `limit` to stop early, but only when it has already applied every filter and the sort.
+Records that tie on every sort key keep the order in which the resolver returned them. Without a sort, all of them do.
+
+### Warnings and errors
+
+A resolver can return warnings with its records, such as when it could not load some of them:
+
+```typescript
+return { records, warnings: ['3 emails could not be loaded'] }
+```
+
+`exec()` only returns the rows. Use `result()` to get the warnings too:
+
+```typescript
+const { rows, warnings } = await piq.from(mail).select('frontmatter.subject').result()
+```
+
+An error that `resolve` throws fails the query.
 
 ## Execution Model
 
