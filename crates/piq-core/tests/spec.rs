@@ -60,12 +60,12 @@ fn run_records(case: &Value) -> Result<Rows, Error> {
     if let Some(resolver) = case.get("resolver") {
         let actual = json!({
             "fields": plan.fields(),
-            "searchedFields": plan.searched_fields(),
+            "fieldsWithoutSearch": plan.fields_without_search(),
             "limit": plan.resolver_limit(),
         });
         let mut expected = resolver.clone();
-        if expected.get("searchedFields").is_none() {
-            expected["searchedFields"] = expected["fields"].clone();
+        if expected.get("fieldsWithoutSearch").is_none() {
+            expected["fieldsWithoutSearch"] = expected["fields"].clone();
         }
         assert_eq!(actual, expected, "{}", case["name"]);
     }

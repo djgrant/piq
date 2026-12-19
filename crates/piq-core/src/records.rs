@@ -156,7 +156,7 @@ impl RecordPlan {
 
     /// Returns the fields that the records need when the resolver has already
     /// searched them.
-    pub fn searched_fields(&self) -> &[String] {
+    pub fn fields_without_search(&self) -> &[String] {
         &self.fields[..self.without_search]
     }
 
