@@ -157,7 +157,7 @@ Each item is an object of filters, or another group. In a `scan`, every name in 
 - A group without items.
 - A group with any other key. This includes `any` beside `all`, whatever their values are.
 - An item that is not an object, such as text, null or a list.
-- An item that places no constraint, as it would make an `any` match everything. This is an empty object or, in a `scan`, an object in which every filter is `null` or `{ "equals": null }`, with or without `ignoreCase`. It is also an error in `all`. An object with another filter beside the null is valid. So is `{ "not": null }`, although it matches every file.
+- An item of `any` that places no constraint, as it would make the group match everything. This is an empty object or, in a `scan`, an object in which every filter is `null` or `{ "equals": null }`, with or without `ignoreCase`. It is also an `all` in which no item places a constraint. An object with another filter beside the null is valid. So is `{ "not": null }`, although it matches every file. As an item of `all`, such an object is valid and has no effect.
 - An invalid filter in any item, also when the other items already decide the result. In a `scan`, this includes a param that the pattern does not have, even when its filter is null.
 
 Files that a group in `scan` rules out are never opened.
@@ -167,12 +167,7 @@ Files that a group in `scan` rules out are never opened.
 An API or a command can let people add to `scan` or `filter` several times. All of these calls have to match, as if they were the items of an `all` group. A later call never replaces an earlier one, also when both test the same name. A call can be an object of filters or a group.
 
 - For a list in a field, each call can match a different item. Two calls with one bound each are two filters, and not one range.
-- A call that places no constraint, such as an empty object, has no effect on the other calls.
-
-A query only has one `scan` and one `filter`, so the calls have to be combined:
-
-1. Calls that are objects with different names can become one object.
-2. Other calls become the items of an `all` group. Leave out those that place no constraint, as the group would be invalid with them. When just one call is left, use it without a group.
+- A query only has one `scan` and one `filter`. Calls that are objects with different names become one object. Other calls become the items of an `all` group.
 
 Combining must not hide an error. For example, adding an item to an `all` group without items would make it valid.
 

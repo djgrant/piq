@@ -1,4 +1,3 @@
-use crate::conditions::Stage;
 use crate::{Conditions, Constraint};
 use serde::{Deserialize, Serialize};
 
@@ -61,12 +60,12 @@ impl Query {
 
     /// Like [`Query::scan`], for several params or a group.
     pub fn add_scan(&mut self, conditions: Conditions) {
-        self.scan.add(conditions, Stage::Scan);
+        self.scan.add(conditions);
     }
 
     /// Like [`Query::filter`], for several fields or a group.
     pub fn add_filter(&mut self, conditions: Conditions) {
-        self.filter.add(conditions, Stage::Filter);
+        self.filter.add(conditions);
     }
 
     pub fn sort(mut self, path: impl Into<String>, direction: Direction) -> Self {

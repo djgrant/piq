@@ -1454,9 +1454,38 @@
     "error": {}
   },
   {
-    "name": "rejects an empty object in all",
+    "name": "rejects all without a constraint inside any",
     "files": {
       "a.md": "---\nn: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {
+            "all": [
+              {},
+              {}
+            ]
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an empty object in all has no effect",
+    "files": {
+      "a.md": "---\nn: 1\n---\n",
+      "b.md": "---\nn: 2\n---\n"
     },
     "collection": {
       "path": "{id}.md"
@@ -1474,7 +1503,11 @@
         "params.id"
       ]
     },
-    "error": {}
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
   },
   {
     "name": "rejects a scan item with only null",
@@ -1502,9 +1535,10 @@
     "error": {}
   },
   {
-    "name": "rejects a scan item in all with only null",
+    "name": "a scan item in all with only null has no effect",
     "files": {
-      "a.md": "---\nn: 1\n---\n"
+      "a.md": "---\nn: 1\n---\n",
+      "b.md": "---\nn: 2\n---\n"
     },
     "collection": {
       "path": "{id}.md"
@@ -1526,7 +1560,11 @@
         "params.id"
       ]
     },
-    "error": {}
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
   },
   {
     "name": "rejects an item that is text",
