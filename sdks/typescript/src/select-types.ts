@@ -28,6 +28,9 @@ export type SelectablePaths<T> = T extends object
     }[keyof T & string]
   : never
 
+/** The paths of single fields, without wildcards. */
+export type FieldPaths<T> = Exclude<SelectablePaths<T>, `${string}.*`>
+
 // =============================================================================
 // GetFieldName - Extract the last segment of a dot-path
 // =============================================================================

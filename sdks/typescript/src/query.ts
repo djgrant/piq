@@ -7,6 +7,8 @@
 import type {
   AnyResolver,
   ConstraintOperator,
+  FieldsOf,
+  Resolver,
   StandardSchema,
   FilterConditions,
   ScanConditions,
@@ -18,6 +20,7 @@ import type {
   SortKey,
   QueryResult,
 } from "./types.js"
+import type { FieldPaths } from "./select-types.js"
 import { combineConditions, isPlainObject } from "./conditions.js"
 import { runSpec } from "./run.js"
 import { undot, undotWithAliases } from "./undot.js"
@@ -26,17 +29,25 @@ import { undot, undotWithAliases } from "./undot.js"
 // Type Helpers
 // =============================================================================
 
-/** Extract the result type from a resolver */
-type ResolverResult<R> = R extends { schema: { result: StandardSchema<infer T> } } ? T : never
+/** Extract the record type from a resolver */
+type ResolverResult<R> = R extends { schema: { result: StandardSchema<infer T> } }
+  ? T
+  : R extends Resolver<infer T>
+    ? T
+    : never
 
 /** Extract the scan params type from a resolver */
-type ResolverScan<R> = R extends { schema: { scanParams: StandardSchema<infer T> } } ? T : never
+type ResolverScan<R> = R extends { schema: { scanParams: StandardSchema<infer T> } }
+  ? T
+  : FieldsOf<ResolverResult<R>, "params">
 
 /** Extract the filter params type from a resolver */
-type ResolverFilter<R> = R extends { schema: { filterParams: StandardSchema<infer T> } } ? T : never
+type ResolverFilter<R> = R extends { schema: { filterParams: StandardSchema<infer T> } }
+  ? T
+  : FieldsOf<ResolverResult<R>, "frontmatter">
 
-/** Concrete (non-wildcard) selectable paths, usable as sort keys */
-type SortablePaths<R> = Exclude<SelectablePaths<ResolverResult<R>>, `${string}.*`>
+/** Paths that can be sort keys */
+type SortablePaths<R> = FieldPaths<ResolverResult<R>>
 
 /**
  * Copies conditions, so that a builder does not change when its caller changes

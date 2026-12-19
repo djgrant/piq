@@ -38,14 +38,13 @@ A query refers to a value by its path, such as `frontmatter.from`.
 
 ```typescript
 import { piq, type Resolver } from 'piqit'
-import { z } from 'zod'
 
-const params = z.object({ id: z.string() })
-const frontmatter = z.object({ from: z.string(), subject: z.string(), date: z.string() })
-const record = z.object({ params, frontmatter })
+interface MailRecord {
+  params: { id: string }
+  frontmatter: { from: string; subject: string; date: string }
+}
 
-const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
-  schema: { scanParams: params, filterParams: frontmatter, result: record },
+const mail: Resolver<MailRecord> = {
   fields: ['params.id', 'frontmatter.from', 'frontmatter.subject', 'frontmatter.date'],
 
   async resolve() {
@@ -60,8 +59,8 @@ const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
 }
 ```
 
-- `schema` gives TypeScript the types of the params, the frontmatter and the whole record. piq does not check the records against it.
-- `fields` lists the path of every field that the records can have. A query that uses any other field is an error, and `frontmatter.*` selects the fields in this list.
+- `MailRecord` gives TypeScript the type of a record, for the query and for `resolve`. If you already have a Zod schema of the record, use `Resolver<z.infer<typeof schema>>`. piq does not check the records against the type when a query runs.
+- `fields` lists the path of every field that the records can have, because types do not exist when a query runs. A query that uses any other field is an error, and `frontmatter.*` selects the fields in this list. TypeScript reports a path that is not in `MailRecord`, but not a field that is missing from the list.
 - `resolve` returns the records.
 
 The resolver ignores the query here, but every query still returns the right rows. piq applies the scan and the filter to the records, sorts them, applies the offset and the limit, and selects:

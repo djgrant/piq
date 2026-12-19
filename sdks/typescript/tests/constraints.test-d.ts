@@ -5,11 +5,11 @@
 import { isGroup } from "../src/conditions.js"
 import { from } from "../src/query.js"
 import { staticContent } from "../src/resolvers/static.js"
-import type { Resolver, ResolverQuery, StandardSchema } from "../src/types.js"
+import type { Resolver, ResolverQuery } from "../src/types.js"
 
-declare const resolver: Resolver<
-  StandardSchema<{ year: string; from: string; time?: string }>,
-  StandardSchema<{
+declare const resolver: Resolver<{
+  params: { year: string; from: string; time?: string }
+  frontmatter: {
     subject: string
     priority: number
     tags: string[]
@@ -22,9 +22,8 @@ declare const resolver: Resolver<
     sent: Date
     extra: { a: string }
     raw: unknown
-  }>,
-  StandardSchema<{ params: { year: string } }>
->
+  }
+}>
 declare const maybeText: string | undefined
 declare const statuses: readonly ("open" | "closed")[]
 
@@ -197,11 +196,7 @@ from(resolver).filter({ any: { draft: true } })
 from(resolver).filter({ any: [{ year: "2024" }] })
 
 // Fields can have the names of groups
-declare const namedAny: Resolver<
-  StandardSchema<{}>,
-  StandardSchema<{ any: string; all: number }>,
-  StandardSchema<{ params: {} }>
->
+declare const namedAny: Resolver<{ frontmatter: { any: string; all: number } }>
 from(namedAny)
   .filter({ any: "x", all: { gt: 1 } })
   .filter({ any: [{ any: { in: ["x"] } }, { all: 1 }] })
@@ -215,8 +210,8 @@ from(anyNames).filter({ any: [{ title: { contain: "x" } }] })
 
 // Resolvers have to handle groups
 export function readSpec(
-  spec: ResolverQuery<{ year: string }, { status: string }>,
-  open: ResolverQuery<Record<string, unknown>, Record<string, unknown>>
+  spec: ResolverQuery<{ params: { year: string }; frontmatter: { status: string } }>,
+  open: ResolverQuery<{ params: Record<string, unknown> }>
 ) {
   // @ts-expect-error - the scan can be a group
   void spec.scan.year
@@ -235,9 +230,8 @@ export function readSpec(
 }
 
 // A custom resolver without `fields` does not compile, as it would fail when it runs
-const { schema } = anyNames
 // @ts-expect-error - no `fields`, and a list in place of `{ records }`
-from({ schema, resolve: async () => [{ params: {} }] })
+from({ resolve: async () => [{ params: {} }] })
 // @ts-expect-error - a built-in resolver with another `resolve` is a custom one
 from({ ...anyNames, resolve: async () => [{ params: {} }] })
-from({ schema, fields: ["params.id"], resolve: async () => ({ records: [{ params: {} }] }) })
+from({ fields: ["params.id"], resolve: async () => ({ records: [{ params: {} }] }) })
