@@ -84,7 +84,7 @@ const orUndefined = (arbitrary: fc.Arbitrary<unknown>) =>
 const paths = ["params.slug", "body.raw", ...fields.map((field) => `frontmatter.${field}`)]
 const query = fc.record({
   scan: fc.dictionary(
-    fc.constantFrom("slug", "slug", "slug", "missing"),
+    fc.constant("slug"),
     orUndefined(
       constraint(fc.oneof(fc.constantFrom(...slugs), fc.constantFrom(9, 10, true, null)), [
         fc.constantFrom(...slugs),

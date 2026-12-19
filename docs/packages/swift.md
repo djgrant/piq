@@ -56,6 +56,7 @@ let messages = try await mail.query()
 ```
 
 - The bounds of a range are both numbers or both text. Other combinations do not compile.
+- A `scan` on a param that the path does not have is an error.
 - Number bounds only match numbers, and text bounds only match text. Params are always text, but a number bound reads them as numbers, so `.scan("year", .atLeast(2024))` works.
 - `ignoringCase: true` works with text in `equals`, `in` and `contains`.
 - A list matches when any of its items does. `.not(.equals("sam"))` therefore does not match the list `[sam, alex]`.

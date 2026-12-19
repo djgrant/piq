@@ -97,7 +97,7 @@ Params are always text, or missing when the path lacks an optional segment. A sc
 - A scan that is `null` or `{ "equals": null }` places no constraint. It also returns files that lack the param.
 - Inside `in` and `not`, null is a value that no param has. `{ "not": null }` matches every file, and `{ "in": [null] }` matches none.
 - Accents in every text of the filter are put in NFC first, as params are. A `filter` does not do this.
-- A param that the pattern does not have is missing from every file. `{ "exists": false }` then matches all files, and `{ "equals": "x" }` matches none.
+- A scan on a param that the pattern does not have is an error, whatever its filter is. `staticContent` has no pattern, so it treats the param as missing from every item.
 
 Scans are tested before files are opened. A file that a scan rules out is never opened.
 

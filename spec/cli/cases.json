@@ -1225,6 +1225,21 @@
     ]
   },
   {
+    "name": "an unknown scan param lists the valid ones",
+    "args": [
+      "notes",
+      "--scan",
+      "form:not:contains=noreply",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown scan param 'form'. Valid params: year, slug"
+    ]
+  },
+  {
     "name": "an unknown operator lists the valid ones",
     "args": [
       "notes",
