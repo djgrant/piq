@@ -1,7 +1,7 @@
 /**
  * Runs random queries through `fileMarkdown`, which uses the Rust engine, and
- * through `staticContent`, which has its own matching rules in TypeScript.
- * Both must return the same rows for the same documents.
+ * through `staticContent` and a custom resolver, which match in TypeScript.
+ * All of them must return the same rows for the same documents.
  *
  * `PIQ_RANDOM_CASES` sets how many cases to run.
  */
@@ -11,7 +11,7 @@ import * as fc from "fast-check"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { from, staticContent, type StandardSchema } from "piqit"
+import { from, staticContent, type ResolverQuery, type StandardSchema } from "piqit"
 import { fileMarkdown } from "piqit/resolvers"
 import * as engine from "../src/engine.js"
 import { checkConstraints } from "../src/resolvers/filter.js"
@@ -131,12 +131,29 @@ const query = fc.record({
   limit: fc.option(fc.nat(6), { nil: undefined }),
 })
 
+/** Returns records that only have the fields which piq asks for. */
+function customResolver(records: Array<Record<string, Record<string, unknown>>>) {
+  return {
+    fields: ["params.slug", "body.raw", ...[...fields, "missing"].map((name) => `frontmatter.${name}`)],
+    resolve: async (query: ResolverQuery) => ({
+      records: records.map((record) => {
+        const copy: typeof record = {}
+        for (const [namespace, name] of query.fields.map((path) => path.split("."))) {
+          const values = record[namespace]
+          if (name in values) copy[namespace] = { ...copy[namespace], [name]: values[name] }
+        }
+        return copy
+      }),
+    }),
+  }
+}
+
 /** Writes a value as YAML. The strings above need no escapes. */
 function toYaml(value: unknown): string {
   return Array.isArray(value) ? `[${value.map(toYaml).join(", ")}]` : JSON.stringify(value)
 }
 
-test("staticContent returns the same rows as fileMarkdown", async () => {
+test("staticContent and a custom resolver return the same rows as fileMarkdown", async () => {
   await fc.assert(
     fc.asyncProperty(documents, fc.array(query, { minLength: 1, maxLength: 5 }), async (docs, queries) => {
       const base = await mkdtemp(path.join(tmpdir(), "piq-random-"))
@@ -173,7 +190,9 @@ test("staticContent returns the same rows as fileMarkdown", async () => {
               return "error"
             }
           }
-          expect(await run(staticContent(exported))).toEqual(await run(files))
+          const expected = await run(files)
+          expect(await run(staticContent(exported))).toEqual(expected)
+          expect(await run(customResolver(exported))).toEqual(expected)
         }
       } finally {
         await rm(base, { recursive: true, force: true })

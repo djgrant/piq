@@ -1,0 +1,78 @@
+/**
+ * What is specific to custom resolvers in TypeScript. The rules for their
+ * queries are in spec/engine/records.
+ */
+
+import { describe, expect, test } from "bun:test"
+import { from, type ResolverQuery } from "piqit"
+
+const records = [
+  { params: { id: "a" }, frontmatter: { from: "sam", n: 2 } },
+  { params: { id: "b" }, frontmatter: { from: "alex", n: 1 } },
+]
+
+/** Queries a resolver that breaks the types. */
+function query(resolver: object): any {
+  return from({
+    fields: ["params.id", "frontmatter.from", "frontmatter.n"],
+    resolve: async () => ({ records }),
+    ...resolver,
+  } as never)
+}
+
+test("result() returns warnings, and exec() only rows", async () => {
+  const warnings = ["3 emails could not be loaded"]
+  const ids = query({ resolve: async () => ({ records, warnings }) }).select("params.id")
+  const rows = [{ id: "a" }, { id: "b" }]
+  expect(await ids.result()).toEqual({ rows, warnings })
+  expect(await ids.exec()).toEqual(rows)
+  expect(await query({}).select("params.id").result()).toEqual({ rows, warnings: [] })
+})
+
+test("an error in the resolver fails the query", async () => {
+  const resolve = async () => {
+    throw new Error("The server is down")
+  }
+  await expect(query({ resolve }).select("params.id").result()).rejects.toThrow("The server is down")
+})
+
+test("piq does not change the records, and the resolver cannot change the query", async () => {
+  const before = structuredClone(records)
+  const resolve = async (received: ResolverQuery) => {
+    received.sort.length = 0
+    received.fields.length = 0
+    return { records: Object.freeze(records) }
+  }
+  const rows = await query({ resolve }).sort("frontmatter.n").select("frontmatter.*").exec()
+  expect(rows).toEqual([{ from: "alex", n: 1 }, { from: "sam", n: 2 }])
+  expect(records).toEqual(before)
+})
+
+test("names that every object inherits are missing values", async () => {
+  const fields = ["params.id", "params.constructor", "frontmatter.toString"]
+  const select = { id: "params.id", constructor: "params.constructor" }
+  const rows = await query({ fields }).filter({ toString: { exists: false } }).select(select).exec()
+  expect(rows).toEqual([{ id: "a", constructor: undefined }, { id: "b", constructor: undefined }])
+})
+
+test("a name can have dots", async () => {
+  const resolve = async () => ({ records: [{ frontmatter: { "a.b": 2 } }, { frontmatter: { "a.b": 1 } }] })
+  const rows = await query({ fields: ["frontmatter.a.b"], resolve })
+    .filter({ "a.b": { gt: 0 } })
+    .sort("frontmatter.a.b")
+    .select({ value: "frontmatter.a.b" })
+    .exec()
+  expect(rows).toEqual([{ value: 1 }, { value: 2 }])
+})
+
+describe("mistakes in a resolver", () => {
+  test.each<[string, object, string]>([
+    ["no fields", { fields: undefined }, "needs `fields`"],
+    ["a list in place of an object", { resolve: async () => records }, "a list of `records`"],
+    ["no result", { resolve: async () => undefined }, "a list of `records`"],
+    ["a record that is not an object", { resolve: async () => ({ records: [1] }) }, "an object of namespaces"],
+    ["a namespace that is text", { resolve: async () => ({ records: [{ params: "a" }] }) }, "`params`"],
+  ])("%s", async (_, resolver, message) => {
+    await expect(query(resolver).select("params.id").exec()).rejects.toThrow(message)
+  })
+})

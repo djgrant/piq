@@ -126,11 +126,10 @@ describe("early termination", () => {
     ])
   })
 
-  test("an offset works with a copy of the resolver that runs its own code", async () => {
+  test("a copy with its own code is a custom resolver, which has to list its fields", async () => {
     const resolver = fileMarkdown({ base, path: "{id}.md", frontmatter: kindSchema })
     const copy: typeof resolver = { ...resolver, resolve: (spec) => resolver.resolve(spec) }
-    const rows = await from(copy).sort("params.id").offset(3).limit(2).select("params.id").exec()
-    expect(rows).toEqual([{ id: "003" }, { id: "004" }])
+    await expect(from(copy).select("params.id").exec()).rejects.toThrow("needs `fields`")
   })
 
   test("reads every file when sorting by frontmatter", async () => {

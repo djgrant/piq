@@ -5,7 +5,7 @@
 import { isGroup } from "../src/conditions.js"
 import { from } from "../src/query.js"
 import { staticContent } from "../src/resolvers/static.js"
-import type { QuerySpec, Resolver, StandardSchema } from "../src/types.js"
+import type { Resolver, ResolverQuery, StandardSchema } from "../src/types.js"
 
 declare const resolver: Resolver<
   StandardSchema<{ year: string; from: string; time?: string }>,
@@ -215,21 +215,21 @@ from(anyNames).filter({ any: [{ title: { contain: "x" } }] })
 
 // Resolvers have to handle groups
 export function readSpec(
-  spec: QuerySpec<{ year: string }, { status: string }, string>,
-  open: QuerySpec<Record<string, unknown>, Record<string, unknown>, string>
+  spec: ResolverQuery<{ year: string }, { status: string }>,
+  open: ResolverQuery<Record<string, unknown>, Record<string, unknown>>
 ) {
   // @ts-expect-error - the scan can be a group
-  void spec.scan?.year
+  void spec.scan.year
   // @ts-expect-error - the filter can be a group
-  void spec.filter?.status
+  void spec.filter.status
   // @ts-expect-error - also when the names of the params are not known
-  void open.scan?.year
+  void open.scan.year
 
   if (isGroup(spec.scan)) {
     const items = spec.scan.any ?? spec.scan.all
     for (const item of items) if (!isGroup(item)) void item.year
   } else {
-    void spec.scan?.year
+    void spec.scan.year
   }
-  if (!isGroup(open.scan)) void open.scan?.year
+  if (!isGroup(open.scan)) void open.scan.year
 }

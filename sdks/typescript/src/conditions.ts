@@ -21,25 +21,27 @@ export function isPlainObject(value: unknown): value is object {
   return prototype === null || Object.getPrototypeOf(prototype) === null
 }
 
+/** Lists the names in an object of fields or a group, which has to be valid. */
+export function conditionNames(conditions: object): string[] {
+  if (isGroup(conditions)) {
+    return (Object.values(conditions)[0] as object[]).flatMap(conditionNames)
+  }
+  // Only scans can have undefined constraints, where they have no effect
+  return Object.entries(conditions).flatMap(([name, value]) => (value === undefined ? [] : [name]))
+}
+
 /**
- * Combines conditions that all have to match. Returns a plain object of
- * fields when possible, as those are easier for resolvers to read.
- *
- * Check each of the conditions first, as the result can hide their errors.
+ * Combines conditions that all have to match. Objects with different names
+ * become one object, as resolvers can read that more easily than a group.
+ * Invalid conditions stay invalid.
  */
 export function combineConditions(all: readonly object[]): object {
-  const fields = new Map<string, unknown>()
-  const others: object[] = []
-  for (const conditions of all) {
-    // Only scans can have undefined constraints, where they have no effect
-    const entries = Object.entries(conditions).filter(([, value]) => value !== undefined)
-    if (isGroup(conditions) || entries.some(([name]) => fields.has(name))) {
-      others.push(conditions)
-    } else {
-      for (const [name, constraint] of entries) fields.set(name, constraint)
-    }
+  // A query without conditions is valid, and filter(undefined) is not
+  if (all.length === 1 && all[0] !== undefined) return all[0]
+  if (all.every((conditions) => isPlainObject(conditions) && !isGroup(conditions))) {
+    const entries = all.flatMap(Object.entries)
+    const names = new Set(entries.map(([name]) => name))
+    if (names.size === entries.length) return Object.fromEntries(entries)
   }
-  const items = fields.size > 0 ? [Object.fromEntries(fields), ...others] : others
-  if (items.length > 1) return { all: items }
-  return items[0] ?? {}
+  return { all }
 }

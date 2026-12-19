@@ -5,7 +5,7 @@ piq's engine and command are written in Rust. Other languages describe collectio
 | Path | Defines | Run by |
 | --- | --- | --- |
 | `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript and Swift APIs |
-| `engine/records/cases.json` | How queries behave on the [records of a custom resolver](#custom-resolvers) | The Rust engine, directly and through the Swift API |
+| `engine/records/cases.json` | How queries behave on the [records of a custom resolver](#custom-resolvers) | The Rust engine, directly and through the Swift API, and the TypeScript API |
 | `cli/cases.json` | What the `piq` command prints | The native command |
 | `projects/` | One project, described in each supported language | The native command |
 
@@ -168,7 +168,7 @@ Files that a group in `scan` rules out are never opened.
 An API or a command can let people add to `scan` or `filter` several times. All of these calls have to match, as if they were the items of an `all` group. A later call never replaces an earlier one, also when both test the same name. A call can be an object of filters or a group.
 
 - For a list in a field, each call can match a different item. Two calls with one bound each are two filters, and not one range.
-- A query only has one `scan` and one `filter`. Calls that are objects with different names become one object. Other calls become the items of an `all` group.
+- A query only has one `scan` and one `filter`. When every call is an object of filters and no name repeats, the calls become one object. Otherwise, they become an `all` group.
 
 Combining must not hide an error. For example, adding an item to an `all` group without items would make it valid.
 
@@ -245,7 +245,7 @@ Cases only cover what someone thought of, so other tests run random queries on r
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
 | `sdks/typescript/tests/yaml.test.ts` | Frontmatter has the same values as in the `yaml` package |
-| `sdks/typescript/tests/random.test.ts` | `staticContent`, which matches in TypeScript, returns the same rows as the Rust engine |
+| `sdks/typescript/tests/random.test.ts` | `staticContent` and custom resolvers, which match in TypeScript, return the same rows as the Rust engine |
 
 `pok test` runs a few hundred cases. `pok test random` runs thousands, and so does CI every night. **When a random test finds a bug in a query, add a case to `engine/`.** The Rust tests print failures in that format.
 
@@ -324,6 +324,8 @@ The generator must follow the same rules as the engine. An invalid filter or gro
 ```json
 { "rows": [{ "params": { "id": "docs" } }] }
 ```
+
+piq shows what the generator prints, on stderr. A generator has to print the warnings of a resolver, as the answer only has rows.
 
 The generator does not receive the query's `offset`. For `--offset 100 --limit 50`, piq sends a `limit` of 150, and then leaves out the first 100 rows of the answer itself. A limit of 0 stays 0, and `limit` is null when the sum is too large for an integer. piq works this way because the `piq` command can be newer than the generator's library, and an older library would ignore an offset.
 

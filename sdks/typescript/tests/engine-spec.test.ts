@@ -1,7 +1,8 @@
 /**
  * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
  * Rust engine. The cases about filters, groups and offsets also run through
- * `staticContent`, which matches in TypeScript.
+ * `staticContent`, which matches in TypeScript. The cases in `records` run
+ * through a custom resolver, and also match in TypeScript.
  * See spec/README.md for the case format.
  */
 
@@ -9,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { from, staticContent, type StandardSchema } from "piqit"
+import { from, staticContent, type ResolverQuery, type StandardSchema } from "piqit"
 import { fileMarkdown, parseFrontmatter, parseMarkdownBody, DocumentError, type BodyOptions } from "piqit/resolvers"
 
 interface EngineCase {
@@ -71,7 +72,10 @@ function createResolver(base: string, { collection }: EngineCase) {
   })
 }
 
-async function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unknown[]> {
+async function runQuery(
+  resolver: any,
+  { keys, query }: Pick<EngineCase, "keys" | "query">
+): Promise<unknown[]> {
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
@@ -89,16 +93,17 @@ async function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unk
 const toJson = (rows: unknown[]) => JSON.parse(JSON.stringify(rows)) as unknown[]
 const asSet = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).sort()
 
+const nameByLastPart = (row: object) =>
+  Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])
+  )
+
 function expectRows(actual: unknown[], base: string, { keys, query, rows }: EngineCase): void {
   let expected = JSON.parse(
     JSON.stringify(rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
   ) as object[]
   if (keys === "name") {
-    expected = expected.map((row) =>
-      Object.fromEntries(
-        Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])
-      )
-    )
+    expected = expected.map(nameByLastPart)
   }
   if (query.sort) expect(toJson(actual)).toEqual(expected)
   else expect(asSet(toJson(actual))).toEqual(asSet(expected))
@@ -169,6 +174,48 @@ for (const file of ["filters.json", "groups.json", "offset.json"]) {
     })
   })
 }
+
+interface RecordsCase extends Pick<EngineCase, "name" | "keys" | "query" | "rows" | "error"> {
+  fields: string[]
+  records?: object[]
+  resolver?: { fields: string[]; limit: number | null }
+}
+
+describe("spec/engine/records/cases.json", async () => {
+  const cases: RecordsCase[] = await Bun.file(path.join(casesDir, "records/cases.json")).json()
+
+  for (const testCase of cases) {
+    test(testCase.name, async () => {
+      const received: ResolverQuery[] = []
+      // The rows of a wildcard are always named by the last part of the path
+      const hasWildcard = testCase.query.select.some((path) => path.endsWith(".*"))
+      const keys = hasWildcard ? "name" : testCase.keys
+      const result = runQuery(
+        {
+          fields: testCase.fields,
+          resolve: async (query: ResolverQuery) => {
+            received.push(query)
+            return { records: testCase.records }
+          },
+        },
+        { keys, query: testCase.query }
+      )
+      if (testCase.error) {
+        await expect(result).rejects.toThrow()
+        expect(received).toEqual([])
+        return
+      }
+
+      const expected = keys === "name" ? testCase.rows!.map(nameByLastPart) : testCase.rows
+      // The order matters in every case, as records keep the resolver's order
+      expect(toJson(await result)).toEqual(expected!)
+      if (!testCase.resolver) return
+      const [{ fields, limit }] = received
+      expect([...fields].sort()).toEqual([...testCase.resolver.fields].sort())
+      expect(limit ?? null).toBe(testCase.resolver.limit)
+    })
+  }
+})
 
 /**
  * Returns no fields when the frontmatter is malformed. Some cases have such

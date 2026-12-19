@@ -14,8 +14,10 @@ const rows = (...ids: string[]) => ids.map((id) => ({ params: { id } }))
 
 test("applies groups, the sort and the limit", async () => {
   await using project = await createProject(files)
-  const run = (changes: object) =>
-    runQuery(project.config, { collection: "links", query: { ...query, ...changes } })
+  const run = async (changes: object) => {
+    const request = { collection: "links", query: { ...query, ...changes } }
+    return (await runQuery(project.config, request)).rows
+  }
 
   expect(await run({})).toEqual(rows("a", "b", "c", "d"))
   expect(await run({ limit: 2 })).toEqual(rows("a", "b"))
@@ -36,4 +38,32 @@ test("rejects what it would otherwise ignore", async () => {
 
   await expect(run({ search: "a" })).rejects.toThrow("does not support 'search'")
   await expect(run({ filter: { any: [] } })).rejects.toThrow("needs at least one item")
+})
+
+test("prints the warnings of a custom resolver apart from the rows", async () => {
+  await using project = await createProject({
+    "piq.config.ts": `
+      const mail = {
+        fields: ["params.id", "frontmatter.n"],
+        schema: {},
+        resolve: async () => ({
+          records: [{ params: { id: "a" }, frontmatter: { n: 1 } }, { params: { id: "b" } }],
+          warnings: ["3 emails could not be loaded"],
+        }),
+      }
+      export default { collections: { mail } }`,
+  })
+  const output = `${project.dir}/output.json`
+  const result = Bun.spawnSync([process.execPath, `${source}/config/generate.ts`], {
+    env: {
+      ...process.env,
+      PIQ_CONFIG: project.config,
+      PIQ_OUTPUT: output,
+      PIQ_QUERY: JSON.stringify({ collection: "mail", query: { ...query, filter: { n: 1 } } }),
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  expect(result.stderr.toString()).toBe("warning: 3 emails could not be loaded\n")
+  expect(await Bun.file(output).json()).toEqual({ rows: rows("a") })
 })

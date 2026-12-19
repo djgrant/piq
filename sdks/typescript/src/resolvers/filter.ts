@@ -6,6 +6,7 @@
  */
 
 import { isGroup, isPlainObject } from "../conditions.js"
+import { readValue } from "../record.js"
 
 /** Tests a param or field, which is undefined when the document lacks it. */
 export type Matcher = (actual: unknown) => boolean
@@ -221,12 +222,7 @@ function compileConditions(conditions: unknown, stage: Stage): Conditions {
 type NamedMatcher = readonly [name: string, matches: Matcher]
 
 function matchAll(matchers: NamedMatcher[]): Predicate {
-  return (record) =>
-    matchers.every(([name, matches]) =>
-      // Every object inherits names such as `constructor`. Other inherited
-      // names can be fields, such as the getters of a class
-      matches(name in Object.prototype && !Object.hasOwn(record, name) ? undefined : record[name])
-    )
+  return (record) => matchers.every(([name, matches]) => matches(readValue(record, name)))
 }
 
 function filterMatchers(filter: object): NamedMatcher[] {
@@ -246,7 +242,7 @@ function scanMatchers(scan: object): NamedMatcher[] {
     if (constraint.equals === null) continue
     matchers.push([
       name,
-      // Data for staticContent can have params that are numbers, booleans or null
+      // Records can have params that are numbers, booleans or null
       (param) => matches(param == null ? undefined : String(param).normalize("NFC")),
     ])
   }

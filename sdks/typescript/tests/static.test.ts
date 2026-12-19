@@ -72,7 +72,7 @@ describe("staticContent params that are not text", () => {
     [{ nope: "x" }, []],
     [{ nope: { not: "x" } }, ["a", "b", "c", "d"]],
   ])("%j", async (scan, expected) => {
-    const rows = await items.resolve({ scan, select: [] })
+    const rows = await items.resolve({ scan, select: ["params.id"] })
     expect(rows.map((row) => row.params?.id)).toEqual(expected)
   })
 })

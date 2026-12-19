@@ -1,6 +1,5 @@
-import { checkConstraints } from "../resolvers/filter.js"
 import { runSpec } from "../run.js"
-import type { QuerySpec, SortKey } from "../types.js"
+import type { QueryResult, QuerySpec, SortKey } from "../types.js"
 import { loadConfig } from "./config.js"
 
 export interface QueryRequest {
@@ -15,12 +14,12 @@ export interface QueryRequest {
 /**
  * Runs a query with a collection's own resolver.
  *
- * @returns Documents with their values grouped by namespace
+ * @returns Documents with their values grouped by namespace, and the resolver's warnings
  */
 export async function runQuery(
   configPath: string,
   { collection, query }: QueryRequest
-): Promise<object[]> {
+): Promise<QueryResult<object>> {
   const { scan, filter, select, sort, limit, ...unknown } = query
   // A newer piq command could ask for something that this version would ignore
   const [name] = Object.keys(unknown)
@@ -31,7 +30,6 @@ export async function runQuery(
   const { collections } = await loadConfig(configPath)
   const resolver = collections[collection]
   if (!resolver) throw new Error(`${configPath} has no collection '${collection}'`)
-  checkConstraints(scan, filter)
   return runSpec(resolver, {
     scan,
     filter,
