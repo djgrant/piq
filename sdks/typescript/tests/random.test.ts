@@ -81,22 +81,45 @@ const numbers = fc.constantFrom(-3, 0, 1.5, 9, 10, 1e21)
 const orUndefined = (arbitrary: fc.Arbitrary<unknown>) =>
   fc.oneof({ weight: 19, arbitrary }, { weight: 1, arbitrary: fc.constant(undefined) })
 
+/** Makes an object of fields, or a group in which each item has a constraint. */
+const conditions = (names: fc.Arbitrary<string>, constraint: fc.Arbitrary<unknown>, maxKeys: number) =>
+  fc.oneof(
+    { weight: 2, arbitrary: fc.dictionary(names, orUndefined(constraint), { maxKeys }) },
+    {
+      weight: 1,
+      arbitrary: fc.letrec((tie) => ({
+        group: fc
+          .tuple(
+            fc.constantFrom("any", "all"),
+            fc.array(fc.oneof({ maxDepth: 3 }, tie("item"), tie("group")), { minLength: 1, maxLength: 3 })
+          )
+          .map(([name, items]) => ({ [name]: items })),
+        item: fc.dictionary(names, constraint, { minKeys: 1, maxKeys }),
+      })).group,
+    }
+  )
+
 const paths = ["params.slug", "body.raw", ...fields.map((field) => `frontmatter.${field}`)]
 const query = fc.record({
-  scan: fc.dictionary(
-    fc.constant("slug"),
-    orUndefined(
+  // Each item is a call of scan() or filter()
+  scans: fc.array(
+    conditions(
+      fc.constant("slug"),
       constraint(fc.oneof(fc.constantFrom(...slugs), fc.constantFrom(9, 10, true, null)), [
         fc.constantFrom(...slugs),
         numbers,
-      ])
+      ]),
+      1
     ),
-    { maxKeys: 1 }
+    { maxLength: 2 }
   ),
-  filter: fc.dictionary(
-    fc.constantFrom(...fields, "missing"),
-    orUndefined(constraint(scalar, [fc.constantFrom(...strings), numbers])),
-    { maxKeys: 2 }
+  filters: fc.array(
+    conditions(
+      fc.constantFrom(...fields, "missing"),
+      constraint(scalar, [fc.constantFrom(...strings), numbers]),
+      2
+    ),
+    { maxLength: 2 }
   ),
   select: fc.uniqueArray(fc.constantFrom(...paths, "params.*", "frontmatter.*", "body.*"), {
     minLength: 1,
@@ -104,6 +127,7 @@ const query = fc.record({
   sort: fc.array(fc.tuple(fc.constantFrom(...paths), fc.constantFrom("asc", "desc")), {
     maxLength: 3,
   }),
+  offset: fc.option(fc.nat(6), { nil: undefined }),
   limit: fc.option(fc.nat(6), { nil: undefined }),
 })
 
@@ -133,11 +157,14 @@ test("staticContent returns the same rows as fileMarkdown", async () => {
           body: { raw: true },
         })
 
-        for (const { scan, filter, select, sort, limit } of queries) {
+        for (const { scans, filters, select, sort, offset, limit } of queries) {
           // The queries are plain data, so the builder's static types do not apply
           const run = async (resolver: any) => {
-            let builder = (from(resolver) as any).scan(scan).filter(filter)
+            let builder = from(resolver) as any
+            for (const scan of scans) builder = builder.scan(scan)
+            for (const filter of filters) builder = builder.filter(filter)
             for (const [path, direction] of sort) builder = builder.sort(path, direction)
+            if (offset !== undefined) builder = builder.offset(offset)
             if (limit !== undefined) builder = builder.limit(limit)
             const aliases = Object.fromEntries(select.map((path) => [path, path]))
             try {
@@ -185,6 +212,38 @@ test("the same constraints are invalid as in the engine, without any documents",
       const check = () => checkConstraints(query.scan, query.filter)
       if (isValid) check()
       else expect(check).toThrow("Invalid constraint")
+    }),
+    { numRuns: numRuns * 10 }
+  )
+  await rm(base, { recursive: true })
+}, 60 * 60 * 1000)
+
+/** Makes groups of valid constraints, whose structure is often wrong. */
+const anyGroup = fc.letrec((tie) => ({
+  any: fc.oneof(
+    { maxDepth: 4 },
+    fc.constantFrom<unknown[]>({}, { slug: "a" }, { slug: null }, { slug: { equals: null } }, "a", null),
+    fc.dictionary(
+      fc.constantFrom("any", "all", "any", "all", "slug"),
+      fc.oneof({ weight: 5, arbitrary: fc.array(tie("any"), { maxLength: 3 }) }, fc.constant("a")),
+      { minKeys: 1, maxKeys: 2 }
+    )
+  ),
+})).any
+
+test("the same groups are invalid as in the engine, without any documents", async () => {
+  const base = await mkdtemp(path.join(tmpdir(), "piq-random-"))
+  // Groups can also be params with the same names
+  const collection = { base, path: "{slug}-{any}-{all}.md" }
+  await fc.assert(
+    fc.asyncProperty(fc.constantFrom("scan", "filter"), anyGroup, async (stage, value) => {
+      const query: { scan: object; filter: object } = { scan: {}, filter: {}, [stage]: value }
+      const isValid = await engine
+        .query(base, collection, { ...query, select: ["params.slug"] })
+        .then(() => true, () => false)
+      const check = () => checkConstraints(query.scan, query.filter)
+      if (isValid) check()
+      else expect(check).toThrow("Invalid")
     }),
     { numRuns: numRuns * 10 }
   )

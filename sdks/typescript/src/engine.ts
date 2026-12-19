@@ -20,10 +20,11 @@ export type BodyPart = "raw" | "html" | "headings"
 
 /** A query as data. See `spec/README.md` for how the engine runs it. */
 export interface Query {
-  scan?: Record<string, unknown>
-  filter?: Record<string, unknown>
+  scan?: object
+  filter?: object
   select: string[]
   sort?: Array<{ path: string; direction: "asc" | "desc" }>
+  offset?: number
   limit?: number
 }
 

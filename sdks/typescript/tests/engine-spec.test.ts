@@ -1,7 +1,7 @@
 /**
  * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
- * Rust engine. The filter cases also run through `staticContent`, which matches in
- * TypeScript.
+ * Rust engine. The cases about filters, groups and offsets also run through
+ * `staticContent`, which matches in TypeScript.
  * See spec/README.md for the case format.
  */
 
@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { from, staticContent, type StandardSchema } from "piqit"
-import { fileMarkdown, parseFrontmatter, DocumentError, type BodyOptions } from "piqit/resolvers"
+import { fileMarkdown, parseFrontmatter, parseMarkdownBody, DocumentError, type BodyOptions } from "piqit/resolvers"
 
 interface EngineCase {
   name: string
@@ -24,6 +24,7 @@ interface EngineCase {
     filter?: Record<string, unknown>
     select: string[]
     sort?: Array<{ path: string; direction?: "asc" | "desc" }>
+    offset?: number
     limit?: number
   }
   rows?: Array<Record<string, unknown>>
@@ -70,15 +71,20 @@ function createResolver(base: string, { collection }: EngineCase) {
   })
 }
 
-function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unknown[]> {
+/** Rows can only have full paths as keys when there are no wildcards. */
+const usesNames = (keys: EngineCase["keys"], { select }: EngineCase["query"]) =>
+  keys === "name" || select.some((path) => path.endsWith(".*"))
+
+async function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unknown[]> {
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
   if (query.filter) builder = builder.filter(query.filter)
   for (const { path, direction } of query.sort ?? []) builder = builder.sort(path, direction)
+  if (query.offset !== undefined) builder = builder.offset(query.offset)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   // Aliasing each path to itself gives rows keyed by the full path
-  return keys === "name"
+  return usesNames(keys, query)
     ? builder.select(...query.select).exec()
     : builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
 }
@@ -86,6 +92,21 @@ function runQuery(resolver: any, { keys, query }: EngineCase): Promise<unknown[]
 /** Drops undefined fields, which JSON cases express as absent */
 const toJson = (rows: unknown[]) => JSON.parse(JSON.stringify(rows)) as unknown[]
 const asSet = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).sort()
+
+function expectRows(actual: unknown[], base: string, { keys, query, rows }: EngineCase): void {
+  let expected = JSON.parse(
+    JSON.stringify(rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
+  ) as object[]
+  if (usesNames(keys, query)) {
+    expected = expected.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])
+      )
+    )
+  }
+  if (query.sort) expect(toJson(actual)).toEqual(expected)
+  else expect(asSet(toJson(actual))).toEqual(asSet(expected))
+}
 
 for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".json")).sort()) {
   const cases = (await Bun.file(path.join(casesDir, file)).json()) as EngineCase[]
@@ -112,38 +133,52 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
           return
         }
 
-        const rows = toJson(await runQuery(createResolver(base, testCase), testCase))
-        const expected = JSON.parse(
-          JSON.stringify(testCase.rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
-        ) as unknown[]
-        if (testCase.query.sort) expect(rows).toEqual(expected)
-        else expect(asSet(rows)).toEqual(asSet(expected))
+        expectRows(await runQuery(createResolver(base, testCase), testCase), base, testCase)
       })
     })
   })
 }
 
-describe("spec/engine/filters.json with staticContent", async () => {
-  const cases = (await Bun.file(path.join(casesDir, "filters.json")).json()) as EngineCase[]
+for (const file of ["filters.json", "groups.json", "offset.json"]) {
+  const cases = (await Bun.file(path.join(casesDir, file)).json()) as EngineCase[]
 
-  cases.forEach((testCase, index) => {
-    test(testCase.name, async () => {
-      if (testCase.error) {
-        await expect(runQuery(staticContent([]), testCase)).rejects.toThrow()
-        return
-      }
-      const base = path.join(root, "static", String(index))
-      await writeFiles(base, testCase)
-      // Read separately, as some cases have files without frontmatter
-      const exported = await createResolver(base, testCase).resolve({
-        select: ["params.*", "file.path"],
+  describe(`spec/engine/${file} with staticContent`, () => {
+    cases.forEach((testCase, index) => {
+      // staticContent does not know which params exist
+      if (testCase.error && testCase.name.includes("unknown param")) return
+
+      test(testCase.name, async () => {
+        if (testCase.error) {
+          await expect(runQuery(staticContent([]), testCase)).rejects.toThrow()
+          return
+        }
+        const base = path.join(root, "static", file, String(index))
+        await writeFiles(base, testCase)
+        // Read separately, as some cases have files without frontmatter
+        const exported = await createResolver(base, testCase).resolve({
+          select: ["params.*", "file.path"],
+        })
+        const documents = exported.map(({ params, file }) => {
+          const name = path.relative(base, file!.path).replaceAll(path.sep, "/")
+          const text = testCase.files[name]
+          return {
+            params,
+            file,
+            frontmatter: readFrontmatter(text),
+            body: parseMarkdownBody(text, { raw: true }),
+          }
+        })
+        expectRows(await runQuery(staticContent(documents), testCase), base, testCase)
       })
-      const documents = exported.map(({ params, file }) => {
-        const name = path.relative(base, file!.path).replaceAll(path.sep, "/")
-        return { params, file, frontmatter: parseFrontmatter(testCase.files[name]) ?? {} }
-      })
-      const rows = toJson(await runQuery(staticContent(documents), testCase))
-      expect(asSet(rows)).toEqual(asSet(testCase.rows!))
     })
   })
-})
+}
+
+/** Some cases have malformed files, to prove that a query does not open them. */
+function readFrontmatter(text: string): Record<string, unknown> {
+  try {
+    return parseFrontmatter(text) ?? {}
+  } catch {
+    return {}
+  }
+}

@@ -9,9 +9,8 @@ import type {
   Resolver,
   StandardSchema,
   Infer,
-  QuerySpec,
-  Constraints,
-  ScanConstraints,
+  FilterConditions,
+  ScanConditions,
   SelectablePaths,
   HasCollision,
   Undot,
@@ -19,8 +18,9 @@ import type {
   SortDirection,
   SortKey,
 } from "./types.js"
+import { combineConditions } from "./conditions.js"
 import { checkConstraints } from "./resolvers/filter.js"
-import { createRowComparator } from "./sort.js"
+import { runSpec } from "./run.js"
 import { undot, undotWithAliases } from "./undot.js"
 
 // =============================================================================
@@ -43,6 +43,15 @@ type ResolverFilter<R> = R extends Resolver<any, infer TFilter, any>
 /** Concrete (non-wildcard) selectable paths, usable as sort keys */
 type SortablePaths<R> = Exclude<SelectablePaths<ResolverResult<R>>, `${string}.*`>
 
+/**
+ * Copies the outer object, so that a builder does not change when its caller
+ * reuses the object. Keeps invalid values, for `exec()` to reject.
+ */
+function copy<T>(conditions: T): T {
+  const isObject = typeof conditions === "object" && conditions !== null
+  return isObject && !Array.isArray(conditions) ? { ...conditions } : conditions
+}
+
 // =============================================================================
 // QueryBuilder
 // =============================================================================
@@ -58,11 +67,14 @@ export class QueryBuilder<
   TResult = ResolverResult<TResolver>
 > {
   private resolver: TResolver
-  private _scanConstraints?: ScanConstraints<ResolverScan<TResolver>>
-  private _filterConstraints?: Constraints<ResolverFilter<TResolver>>
+  /** What each call of `scan()` received */
+  private _scans: ScanConditions<ResolverScan<TResolver>>[] = []
+  /** What each call of `filter()` received */
+  private _filters: FilterConditions<ResolverFilter<TResolver>>[] = []
   private _selectPaths?: string[]
   private _selectAliases?: Record<string, string>
   private _sortKeys?: SortKey[]
+  private _offset?: number
   private _limit?: number
 
   constructor(resolver: TResolver) {
@@ -74,17 +86,18 @@ export class QueryBuilder<
   // ===========================================================================
 
   /**
-   * Set scan constraints to narrow the initial data set. Values are exact
-   * matches or operator objects, as in {@link QueryBuilder.filter}.
+   * Add scan constraints to narrow the initial data set. They have the same
+   * form as in {@link QueryBuilder.filter}. When you call this several times,
+   * all of the constraints have to match.
    *
-   * @param constraints - Scan parameters
+   * @param conditions - Scan parameters, or a group with `any` or `all`
    * @returns This builder for chaining
    *
    * @example
    * query.scan({ year: '2024', subject: { contains: 'kickoff', ignoreCase: true } })
    */
-  scan(constraints: ScanConstraints<ResolverScan<TResolver>>): this {
-    this._scanConstraints = { ...this._scanConstraints, ...constraints }
+  scan(conditions: ScanConditions<ResolverScan<TResolver>>): this {
+    this._scans = [...this._scans, copy(conditions)]
     return this
   }
 
@@ -93,11 +106,15 @@ export class QueryBuilder<
   // ===========================================================================
 
   /**
-   * Set filter constraints to further narrow results. Values are exact
+   * Add filter constraints to further narrow results. Values are exact
    * matches, or operator objects such as `{ contains: 'text' }`. See
    * {@link ConstraintOperator} for all of them.
    *
-   * @param constraints - Filter parameters
+   * Every field has to match. Use a group with `any` when only one of its items
+   * has to. When you call this several times, all of the constraints have to
+   * match, even those on the same field.
+   *
+   * @param conditions - Filter parameters, or a group with `any` or `all`
    * @returns This builder for chaining
    *
    * @example
@@ -107,14 +124,17 @@ export class QueryBuilder<
    *   subject: { contains: 'rule 30', ignoreCase: true },
    *   priority: { gte: 2, lt: 5 },
    * })
+   *
+   * @example
+   * query.filter({ any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] })
    */
-  filter(constraints: Constraints<ResolverFilter<TResolver>>): this {
-    this._filterConstraints = { ...this._filterConstraints, ...constraints }
+  filter(conditions: FilterConditions<ResolverFilter<TResolver>>): this {
+    this._filters = [...this._filters, copy(conditions)]
     return this
   }
 
   // ===========================================================================
-  // Sort & Limit
+  // Sort, Offset & Limit
   // ===========================================================================
 
   /**
@@ -136,7 +156,25 @@ export class QueryBuilder<
   }
 
   /**
-   * Limit the number of results, applied after sorting.
+   * Leave out results from the start, applied after sorting and before the
+   * limit. An offset past the last result gives no results.
+   *
+   * @param count - Number of rows to leave out
+   * @returns This builder for chaining
+   *
+   * @example
+   * query.sort('params.date', 'desc').offset(50).limit(50)
+   */
+  offset(count: number): this {
+    if (!Number.isInteger(count) || count < 0) {
+      throw new Error(`offset() requires a non-negative integer, got ${count}`)
+    }
+    this._offset = count
+    return this
+  }
+
+  /**
+   * Limit the number of results, applied after sorting and the offset.
    *
    * @param count - Maximum number of rows to return
    * @returns This builder for chaining
@@ -187,9 +225,10 @@ export class QueryBuilder<
   ): QueryBuilder<TResolver, any> {
     // Create a new builder to maintain immutability
     const newBuilder = new QueryBuilder<TResolver, any>(this.resolver)
-    newBuilder._scanConstraints = this._scanConstraints
-    newBuilder._filterConstraints = this._filterConstraints
+    newBuilder._scans = this._scans
+    newBuilder._filters = this._filters
     newBuilder._sortKeys = this._sortKeys
+    newBuilder._offset = this._offset
     newBuilder._limit = this._limit
 
     if (args.length === 1 && typeof args[0] === "object" && !Array.isArray(args[0])) {
@@ -220,35 +259,22 @@ export class QueryBuilder<
     }
 
     // Resolvers with their own matching may not notice an invalid constraint
-    checkConstraints(this._scanConstraints, this._filterConstraints)
+    for (const scan of this._scans) checkConstraints(scan, undefined)
+    for (const filter of this._filters) {
+      // checkConstraints allows undefined, for queries without a filter
+      if (filter === undefined) throw new Error("The filter is undefined")
+      checkConstraints(undefined, filter)
+    }
 
-    const selectPaths = this.getSelectPaths()
-
-    // Sort keys must be materialized by the resolver even when not selected
-    const sortPaths = (this._sortKeys || []).map((k) => k.path)
-    const resolvePaths = [...new Set([...selectPaths, ...sortPaths])]
-
-    const spec: QuerySpec<
-      ResolverScan<TResolver>,
-      ResolverFilter<TResolver>,
-      string
-    > = {
-      scan: this._scanConstraints,
-      filter: this._filterConstraints,
-      select: resolvePaths,
+    const scans = this._scans.filter((scan) => scan !== undefined)
+    const rawResults = await runSpec(this.resolver, {
+      scan: scans.length > 0 ? combineConditions(scans) : undefined,
+      filter: this._filters.length > 0 ? combineConditions(this._filters) : undefined,
+      select: this.getSelectPaths(),
       sort: this._sortKeys,
+      offset: this._offset,
       limit: this._limit,
-    }
-
-    let rawResults = await this.resolver.resolve(spec as any)
-
-    if (this._sortKeys?.length) {
-      rawResults = [...rawResults].sort(createRowComparator(this._sortKeys))
-    }
-
-    if (this._limit !== undefined) {
-      rawResults = rawResults.slice(0, this._limit)
-    }
+    })
 
     // Transform results based on select mode
     if (this._selectAliases) {
@@ -270,7 +296,7 @@ export class QueryBuilder<
   /**
    * Execute the query and return a single result.
    *
-   * @returns A SingleQueryBuilder for accessing the first result
+   * @returns A SingleQueryBuilder for accessing the first result after the offset
    */
   single(): SingleQueryBuilder<TResult> {
     const first = new QueryBuilder<TResolver, TResult>(this.resolver)

@@ -160,6 +160,57 @@ A single item has to be within both bounds of a range. `[1, 9]` does not match `
 
 Chinese, Japanese and Thai are written without spaces, so a word can start or end beside any character in these scripts.
 
+### Groups
+
+When `filter()` receives several fields, all of them have to match. Use a group to find documents that match only some of the constraints. This query finds messages from Acme, and messages with “invoice” in the subject:
+
+```typescript
+.scan({
+  any: [
+    { from: { contains: 'acme' } },
+    { subject: { word: 'invoice', ignoreCase: true } },
+  ],
+})
+```
+
+| Group | Matches |
+| --- | --- |
+| `{ any: [...] }` | When at least one item in the list matches |
+| `{ all: [...] }` | When every item in the list matches |
+
+Each item is an object of fields, or another group. When an item has several fields, all of them have to match. This filter finds large messages, and messages to Sam that have an attachment:
+
+```typescript
+.filter({
+  any: [
+    { size: { gt: 1_000_000 } },
+    { to: 'sam', attachments: { exists: true } },
+  ],
+})
+```
+
+- A group in `scan()` only contains params, and a group in `filter()` only contains frontmatter fields. `fileMarkdown` does not open the files that a group in `scan()` rules out.
+- A field can also be called `any` or `all`. piq only reads these names as a group when their value is a list, so `{ any: 'x' }` tests a field.
+- A group cannot have other keys. To add a constraint that always has to match, call `filter()` again.
+
+### Repeated calls
+
+You can call `scan()` and `filter()` several times, and all of the calls have to match. This is useful when a part of the query is optional:
+
+```typescript
+const query = piq.from(messages).filter({ to: 'sam' })
+if (onlyLarge) query.filter({ size: { gt: 1_000_000 } })
+```
+
+Calls on the same field also all have to match. A later call never replaces an earlier one:
+
+```typescript
+.filter({ to: 'sam' })
+.filter({ to: 'alex' })  // messages to both Sam and Alex
+```
+
+For a list such as `to`, each call can match a different item. `.filter({ n: { gt: 3 } }).filter({ n: { lt: 6 } })` therefore matches the list `[1, 9]`, although the range `{ n: { gt: 3, lt: 6 } }` does not.
+
 ### Constraints in `scan()`
 
 `fileMarkdown` checks scans against path params without opening any files. Exact values do the most to narrow the search:
@@ -180,13 +231,15 @@ An invalid constraint throws an error when the query runs, even if the collectio
 
 `undefined` is also an error as a filter, a test or a bound, because ignoring it would return documents that the filter should leave out. In `scan()`, a whole constraint that is `undefined` is ignored.
 
+A group without items is an error, so check that a list which your code creates is not empty. An item of `any` without a constraint, such as `{}`, is an error too, because it would make the group match everything.
+
 With `fileMarkdown`, a scan on a param that the path pattern does not have is an error too. `staticContent` has no path pattern, so it treats the param as missing from every item.
 
 piq checks constraints before it calls the resolver, so custom resolvers only receive valid ones.
 
-## Sorting and Limiting
+## Sorting, Offset and Limit
 
-`sort()` orders results by a concrete dot-path. `limit()` caps the row count after sorting.
+`sort()` orders results by a concrete dot-path. After sorting, `offset()` leaves out rows from the start, and then `limit()` caps the row count.
 
 ```typescript
 // The five most recent published posts
@@ -203,9 +256,22 @@ piq checks constraints before it calls the resolver, so custom resolvers only re
 - Numbers come first and compare numerically. Everything else compares as strings. Missing and null values sort last in both directions.
 - With `fileMarkdown`, rows that tie on every sort key come back in file path order.
 
+### Pages of rows
+
+Use `offset()` and `limit()` together to return one page of the results:
+
+```typescript
+// The third page of 50 posts
+.sort('params.date', 'desc')
+.offset(100)
+.limit(50)
+```
+
+An offset past the last row returns no rows. `single()` returns the first row after the offset.
+
 ### Stopping early
 
-`fileMarkdown` can stop before it has read every file when the query has a `limit()` and its first sort key is a `params` field or `file.path`. It reads files in sort order and stops once the limit is met. `single()` counts as a limit of one.
+`fileMarkdown` can stop before it has read every file when the query has a `limit()` and its first sort key is a `params` field or `file.path`. It reads files in sort order and stops once it has enough rows for the offset and the limit together. `single()` counts as a limit of one.
 
 ```typescript
 // Opens only the newest files, until it finds an invoice
@@ -216,6 +282,8 @@ piq checks constraints before it calls the resolver, so custom resolvers only re
 
 When the first sort key is a whole directory name, `fileMarkdown` also stops listing directories once the limit is met. With files stored as `{year}/{date} - {slug}.md`, sorting by `params.year` and then `params.date` lists only the newest years. Sorting by `params.date` alone lists every year, because the resolver does not know that the two are related.
 
+`fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body. If the query also has no `filter()`, and only sorts by `params` and `file.path`, it does not open the files of these rows either.
+
 If the first sort key is a frontmatter field, every file that matches the scan must be read.
 
 A file with malformed frontmatter causes an error only if the query reads it. A query that stops early can therefore succeed even though a later file is malformed.
@@ -223,6 +291,6 @@ A file with malformed frontmatter causes an error only if the query reads it. A 
 ## Execution Notes
 
 - `select()` is required before `exec()`. Missing select throws at runtime.
-- Repeated `scan()` or `filter()` calls merge constraints; later values win for overlapping keys.
-- `single().exec()` returns the first row or `undefined`.
+- Repeated `scan()` and `filter()` calls all have to match, even those on the same field.
+- `single().exec()` returns the first row after the offset, or `undefined`.
 - `single().execOrThrow()` throws if zero rows are returned.

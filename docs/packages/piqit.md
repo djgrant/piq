@@ -26,6 +26,7 @@ import {
   undotAll,
   undotAllWithAliases,
   expandWildcards,
+  isGroup,
 } from 'piqit'
 ```
 
@@ -33,6 +34,7 @@ Also exports type contracts/utilities including:
 
 - `StandardSchema`, `Infer`
 - `Resolver`, `QuerySpec`
+- `FilterConditions`, `ScanConditions`, `Group`
 - `Constraints`, `ScanConstraints`, `ConstraintOperator`
 - `SelectablePaths`, `HasCollision`, `Undot`, `UndotWithAliases`
 
@@ -52,10 +54,15 @@ const rows = await piq
 ## Execution Notes
 
 - `select()` is required before execution.
-- `scan()` and `filter()` merge constraints across repeated calls. They take values or [operators](../manual/query-pipeline.md#constraint-operators) such as `{ contains: 'text' }`.
-- `sort(path, direction?)` orders rows and `limit(n)` caps them; both run after resolution, before flattening.
-- `single()` wraps a query for first-row access (`exec`, `execOrThrow`).
+- `scan()` and `filter()` take values or [operators](../manual/query-pipeline.md#constraint-operators) such as `{ contains: 'text' }`, and [groups](../manual/query-pipeline.md#groups) such as `{ any: [{ status: 'draft' }, { title: 'Hello' }] }`.
+- Repeated `scan()` and `filter()` calls all have to match, even those on the same field.
+- `sort(path, direction?)` orders rows. Then `offset(n)` leaves out the first rows, and `limit(n)` caps the rest.
+- `single()` wraps a query for access to the first row after the offset (`exec`, `execOrThrow`).
 - `stream()` currently emits from an already-resolved result array.
+
+## `isGroup`
+
+`isGroup(conditions)` tells a custom resolver whether the `scan` or `filter` that it received is a group. See [Groups in a custom resolver](../manual/resolvers.md#groups-in-a-custom-resolver).
 
 ## `staticContent`
 

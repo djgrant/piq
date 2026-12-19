@@ -36,6 +36,9 @@ export type {
   ConstraintOperator,
   Constraints,
   ScanConstraints,
+  FilterConditions,
+  ScanConditions,
+  Group,
 
   // Resolver types
   CollectionDescription,
@@ -49,6 +52,7 @@ export type {
 // =============================================================================
 
 export { QueryBuilder, SingleQueryBuilder, from } from "./query.js"
+export { isGroup } from "./conditions.js"
 export { staticContent, staticResolver } from "./resolvers/static.js"
 
 // =============================================================================

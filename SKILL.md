@@ -174,7 +174,7 @@ Design and write queries in cost order:
 - `filter()` resolves candidate data such as frontmatter.
 - `scan()` and `filter()` take exact values or operator objects, described below.
 - `sort()` orders by a concrete dot-path; repeated sorts form a multi-key sort.
-- `limit()` caps rows after sorting.
+- `offset()` leaves out rows from the start, after sorting. `limit()` then caps the rest.
 - `select()` is required and controls both result shape and materialisation work.
 - `exec()` returns an array; `stream()` yields rows without collecting all results.
 
@@ -197,7 +197,23 @@ An operator object has exactly one test:
 - Path params are text. A number as a bound compares them as numbers: `.scan({ year: { gte: 2024 } })`.
 - An invalid constraint, or `undefined` in `filter()`, is an error.
 
-Repeated `scan()` and `filter()` calls merge constraints, with later values replacing overlapping keys.
+Several fields in an object all have to match. Use a group when only some of them have to:
+
+```ts
+// From Acme, or an unpaid invoice
+.filter({
+  any: [
+    { from: { contains: 'acme' } },
+    { subject: { word: 'invoice' }, paid: false },
+  ],
+})
+```
+
+- `any` needs one item to match, and `all` needs every item to match. Items are objects of fields or other groups.
+- A group cannot have other keys. `scan()` takes groups of params, and `filter()` takes groups of frontmatter fields.
+- A group without items is an error, so check lists that your code creates.
+
+Repeated `scan()` and `filter()` calls all have to match, even those on the same field. Each call can match a different item of a list, so `.filter({ tags: 'a' }).filter({ tags: 'b' })` finds documents with both tags.
 
 **Full docs:** [Quick start](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/quickstart.md) · [Query pipeline](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/query-pipeline.md) · [Recipes](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/recipes.md)
 
@@ -245,7 +261,7 @@ const post = await piq
   .execOrThrow()
 ```
 
-`single().exec()` returns the first row or `undefined`. `single().execOrThrow()` throws when no row exists.
+`single().exec()` returns the first row after the offset, or `undefined`. `single().execOrThrow()` throws when no row exists.
 
 ## Choose a resolver
 
@@ -266,6 +282,8 @@ const notes = fileMarkdown({
 ```
 
 Path patterns support named placeholders (`{slug}`), regex constraints (`{year:\d+}`), and non-nested optional segments (`<...>`).
+
+A custom resolver can receive a group as `scan` or `filter`. Check with `isGroup` from `piqit` before you read a field from them. It must not apply the offset, which piq applies to the rows that it returns. The `limit` that it receives already includes the offset.
 
 Use `staticContent` for precompiled records in edge runtimes, Cloudflare Workers, or other environments without filesystem access:
 

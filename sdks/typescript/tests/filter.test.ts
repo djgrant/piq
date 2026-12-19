@@ -1,6 +1,6 @@
 /**
  * Tests what JSON cannot express. `engine-spec.test.ts` runs the cases in
- * `spec/engine/filters.json`, which cover how each filter matches.
+ * `spec/engine`, which cover how each filter and group matches.
  */
 
 import { describe, test, expect } from "bun:test"
@@ -57,6 +57,22 @@ test("errors name the field and the problem", () => {
   expect(() => checkConstraints({ year: { equals: null, ignoreCase: "yes" } }, undefined)).toThrow(
     "Invalid constraint for 'year'"
   )
+})
+
+describe("groups with values that JSON does not have are errors", () => {
+  test.each<[string, object]>([
+    ["an undefined item", { any: [{ v: 1 }, undefined] }],
+    ["a gap in the items", { any: new Array(1) }],
+    ["an undefined key beside the group", { any: [{ v: 1 }], v: undefined }],
+    ["an undefined group beside another", { any: [{ v: 1 }], all: undefined }],
+  ])("%s", (_, group) => {
+    expect(() => compileFilter(group)).toThrow("Invalid filter")
+    expect(() => compileScan(group)).toThrow("Invalid scan")
+  })
+
+  test("an item of any with only an undefined scan has no constraint", () => {
+    expect(() => compileScan({ any: [{ v: 1 }, { v: undefined }] })).toThrow("no constraint")
+  })
 })
 
 test("names that every object inherits are missing fields", () => {

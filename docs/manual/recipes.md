@@ -58,6 +58,26 @@ const messages = await piq
   .exec()
 ```
 
+## Any of Several Constraints
+
+Find messages in the same collection from Acme, and messages with “invoice” in the subject. Return the second page of 50:
+
+```typescript
+const messages = await piq
+  .from(messagesResolver)
+  .scan({
+    any: [
+      { from: { contains: 'acme', ignoreCase: true } },
+      { subject: { word: 'invoice', ignoreCase: true } },
+    ],
+  })
+  .sort('params.date', 'desc')
+  .offset(50)
+  .limit(50)
+  .select('params.date', 'params.subject', 'file.path')
+  .exec()
+```
+
 ## Detail Page Query
 
 ```typescript
