@@ -54,7 +54,7 @@ When a query calls `filter()` several times for different fields, the resolver r
 
 piq sorts the rows that a resolver returns, and then applies the offset and the limit. A resolver can therefore ignore `sort` and `limit`.
 
-The resolver does not receive the offset, and must not apply it. For a query with an offset, the `limit` in the spec is the sum of the offset and the limit. `.offset(100).limit(50)` gives the resolver a `limit` of 150, and piq then leaves out the first 100 rows.
+The resolver does not receive the offset, and must not apply it. For a query with an offset, the `limit` in the spec is the sum of the offset and the limit. `.offset(100).limit(50)` gives the resolver a `limit` of 150, and piq then leaves out the first 100 rows. A limit of 0 stays 0.
 
 A resolver can use `limit` to stop early, but only when it has already applied every filter and the sort.
 

@@ -40,7 +40,8 @@ export async function runSpec(
   const { offset = 0, ...spec } = query
   const { sort = [], limit } = spec
   const select = [...new Set([...spec.select, ...sort.map(({ path }) => path)])]
-  const end = limit === undefined ? undefined : offset + limit
+  // A limit of 0 needs no rows, whatever the offset is
+  const end = limit ? offset + limit : limit
   const rows: object[] = await resolver.resolve({ ...spec, select, limit: end } as never)
   const sorted = sort.length > 0 ? [...rows].sort(createRowComparator(sort)) : rows
   return sorted.slice(offset, end)
