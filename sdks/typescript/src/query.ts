@@ -241,7 +241,7 @@ export class QueryBuilder<
   // ===========================================================================
 
   /**
-   * Execute the query and return all rows. Use {@link QueryBuilder.result} to
+   * Executes the query and returns all rows. Use {@link QueryBuilder.result} to
    * also get the warnings of a custom resolver.
    *
    * @returns Promise resolving to array of typed results
@@ -251,7 +251,7 @@ export class QueryBuilder<
   }
 
   /**
-   * Execute the query and return all rows, with the warnings of a custom
+   * Executes the query and returns all rows, with the warnings of a custom
    * resolver. The built-in resolvers do not give warnings.
    *
    * @example

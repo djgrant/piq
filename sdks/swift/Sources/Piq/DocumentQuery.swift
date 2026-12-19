@@ -147,7 +147,7 @@ extension DocumentQuery.SortKey: Encodable {
 /// The rows of a query, and what its resolver reported.
 public struct QueryResult<Row> {
     public let rows: [Row]
-    /// Why the rows may be incomplete, in the words of a custom ``Resolver``.
+    /// Messages from a custom ``Resolver`` about why rows may be missing.
     /// Always empty for a ``DocumentCollection``.
     public let warnings: [String]
 }
@@ -209,8 +209,8 @@ extension DocumentQuery {
     }
 }
 
-/// Runs slow work away from the few threads that Swift shares between tasks,
-/// which it would block.
+/// Runs slow work on another thread. Swift shares a few threads between all
+/// tasks, and slow work would block them.
 private func onAnotherThread<Value: Sendable>(
     _ work: @escaping @Sendable () throws -> Value
 ) async throws -> Value {

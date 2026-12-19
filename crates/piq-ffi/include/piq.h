@@ -6,8 +6,8 @@
 
 /*
  * Each function except piq_free takes a request of `length` bytes, and returns a
- * response that the caller must pass to piq_free. They are safe to call from
- * several threads at once.
+ * response that the caller must pass to piq_free. All of the functions are safe to
+ * call from several threads at once.
  *
  * When a request fails, the response is { "error": { "message": "..." } }. The
  * error also has a "file" when a document caused it.
@@ -33,7 +33,7 @@
 char *piq_query(const uint8_t *request, size_t length);
 
 /*
- * Checks a query for a custom resolver, and says what to ask the resolver for.
+ * Checks a query for a custom resolver, and returns what to ask the resolver for.
  * Call this before the resolver fetches any records. The request is UTF-8 JSON:
  *
  *   {
@@ -54,7 +54,7 @@ char *piq_query(const uint8_t *request, size_t length);
  *   { "fields": ["params.id", "frontmatter.from"], "limit": 150 }
  *
  * "fields" lists the fields that each record needs, without wildcards. "limit" is
- * the limit to give to the resolver, or null when it has none.
+ * the limit to give to the resolver, or null when there is no limit to give.
  */
 char *piq_prepare_records(const uint8_t *request, size_t length);
 

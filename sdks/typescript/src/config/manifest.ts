@@ -49,7 +49,7 @@ export async function createManifest(configPath: string): Promise<Manifest> {
 function describe(resolver: AnyResolver): CollectionDescription | HostCollection {
   const host = "Its resolver runs in JavaScript"
   if (isBuiltIn(resolver)) return resolver.describe?.() ?? { host }
-  // A query of this collection reports the mistake
+  // The user gets an error about the missing `fields` when they query the collection
   if (!Array.isArray(resolver.fields)) return { host }
   const names = (namespace: string) =>
     resolver.fields.map(splitPath).flatMap(([first, name]) => (first === namespace ? [name] : []))

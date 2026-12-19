@@ -36,7 +36,7 @@ export function conditionNames(conditions: object): string[] {
  * Invalid conditions stay invalid.
  */
 export function combineConditions(all: readonly object[]): object {
-  // A query without conditions is valid, and filter(undefined) is not
+  // `filter(undefined)` has to stay invalid, so it becomes a group below
   if (all.length === 1 && all[0] !== undefined) return all[0]
   if (all.every((conditions) => isPlainObject(conditions) && !isGroup(conditions))) {
     const entries = all.flatMap(Object.entries)

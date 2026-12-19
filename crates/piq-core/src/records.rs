@@ -1,4 +1,4 @@
-//! Applies queries to records that something other than the engine fetched.
+//! Applies queries to the records that a custom resolver fetched.
 
 use crate::plan::{check_constraints, flatten, wildcard_sort, Condition};
 use crate::rows::Column;
@@ -17,7 +17,8 @@ const MAX_INTEGER: u64 = (1 << 53) - 1;
 
 /// A query that is ready to run on the records of a custom resolver.
 ///
-/// A resolver fetches the records that might match, and the plan does the rest:
+/// Pass [`RecordPlan::run`] every record that might match. It filters, sorts and
+/// selects them.
 ///
 /// ```
 /// # fn main() -> Result<(), piq_core::Error> {
@@ -41,7 +42,8 @@ const MAX_INTEGER: u64 = (1 << 53) - 1;
 /// ```
 #[derive(Debug, Clone)]
 pub struct RecordPlan {
-    /// The fields that the query uses. Every index below is into this list
+    /// The fields that the query uses. The indexes in the other properties refer
+    /// to this list
     fields: Vec<String>,
     scan: Vec<Condition>,
     filter: Vec<Condition>,

@@ -129,7 +129,7 @@ export function undotWithAliases<T extends Record<string, unknown>>(
   for (const [alias, path] of Object.entries(aliases)) {
     // Handle wildcards in aliased paths (unusual but supported)
     if (path.endsWith(".*")) {
-      // For wildcards in aliases, we use the field name since alias can't represent multiple
+      // An alias cannot name several values, so they keep the names of their fields
       Object.assign(result, readNamespace(namespacedResult, splitPath(path)[0]))
     } else {
       const value = readField(namespacedResult, path)

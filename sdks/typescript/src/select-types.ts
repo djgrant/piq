@@ -119,8 +119,8 @@ type CollidingValues<All extends [string, string], V extends [string, string] = 
     : never
 
 /**
- * Detect if two different selected paths have the same final segment, which
- * would make them overwrite each other in the flattened row. Pass the schema
+ * Detect if the values of two different paths have the same name, which would
+ * make them overwrite each other in the flattened row. Pass the schema
  * as `T` to expand wildcards before comparing; selecting the same path twice
  * is not a collision.
  *

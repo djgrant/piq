@@ -2,7 +2,7 @@ import Foundation
 import Piq
 
 // Times the same queries on the records of a custom resolver and on files. The
-// resolver has its records in memory, so its times are what piq itself costs.
+// resolver has its records in memory, so its times only include the work of piq.
 
 let arguments = CommandLine.arguments.dropFirst().compactMap { Int($0) }
 let count = arguments.first ?? 50_000

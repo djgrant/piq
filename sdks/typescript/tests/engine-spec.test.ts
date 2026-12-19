@@ -184,7 +184,7 @@ describe("spec/engine/records/cases.json", async () => {
   for (const testCase of cases) {
     test(testCase.name, async () => {
       const received: ResolverQuery[] = []
-      // The rows of a wildcard are always named by the last part of the path
+      // `runQuery` gets full paths as keys from aliases, which a wildcard cannot have
       const hasWildcard = testCase.query.select.some((path) => path.endsWith(".*"))
       const keys = hasWildcard ? "name" : testCase.keys
       const result = runQuery(
