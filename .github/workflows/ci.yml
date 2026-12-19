@@ -55,6 +55,10 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
 
+      - name: Install Rust for musl
+        if: runner.os == 'Linux'
+        run: rustup target add "$(uname -m)-unknown-linux-musl"
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --filter "!@piqit/docs-site"
 
@@ -98,7 +102,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: swift-${{ matrix.platform }}
-          path: target/swift/libpiq.a
+          path: target/swift/**/libpiq.a
           if-no-files-found: error
 
       - name: Upload the command
