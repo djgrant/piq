@@ -37,9 +37,11 @@ export type SelectablePaths<T> = T extends object
  *
  * @example
  * type Name = GetFieldName<'params.slug'>  // 'slug'
- * type Name2 = GetFieldName<'frontmatter.title'>  // 'title'
+ * type Name2 = GetFieldName<'frontmatter.author.name'>  // 'name'
  */
-export type GetFieldName<S extends string> = S extends `${string}.${infer Field}` ? Field : S
+export type GetFieldName<S extends string> = S extends `${string}.${infer Rest}`
+  ? GetFieldName<Rest>
+  : S
 
 // =============================================================================
 // GetPathValue - Get the value type at a dot-path
@@ -87,26 +89,31 @@ export type ExpandWildcard<T, S extends string> = S extends `${infer NS}.*`
 // =============================================================================
 
 /**
- * The paths a select produces. With a schema, wildcards expand to the fields
- * they stand for; without one, paths are compared as written.
+ * A union of `[path, name]` for the values of a row. A path is named after its
+ * last segment, but a wildcard keeps the whole name of each field, also when
+ * the name has dots. Without a schema, wildcards do not expand.
  */
-type SelectedPaths<T, Paths extends readonly string[]> = unknown extends T
-  ? Paths[number]
-  : ExpandAllWildcards<T, Paths>
+type RowValues<T, Paths extends readonly string[]> = {
+  [K in keyof Paths]: Paths[K] extends infer P extends string ? NamePath<T, P> : never
+}[number]
 
-/** Paths in the union `All` whose final segment is `Field`. */
-type PathsNamed<All extends string, Field extends string> = All extends string
-  ? GetFieldName<All> extends Field
-    ? All
+type NamePath<T, P extends string> = unknown extends T
+  ? [P, GetFieldName<P>]
+  : P extends `${infer NS}.*`
+    ? ExpandWildcard<T, P> extends infer E
+      ? E extends `${NS}.${infer Name}`
+        ? [E, Name]
+        : never
+      : never
+    : [P, GetFieldName<P>]
+
+/** `true` for each value in `All` that shares its name with another path. */
+type CollidingValues<All extends [string, string], V extends [string, string] = All> =
+  V extends V
+    ? [Exclude<Extract<All, [string, V[1]]>[0], V[0]>] extends [never]
+      ? never
+      : true
     : never
-  : never
-
-/** `true` for each path in `All` that shares its final segment with another path. */
-type CollidingPaths<All extends string, U extends string = All> = U extends string
-  ? [Exclude<PathsNamed<All, GetFieldName<U>>, U>] extends [never]
-    ? never
-    : true
-  : never
 
 /**
  * Detect if two different selected paths have the same final segment, which
@@ -120,7 +127,7 @@ type CollidingPaths<All extends string, U extends string = All> = U extends stri
  * type C3 = HasCollision<['params.*', 'frontmatter.*'], Schema>  // true only if the namespaces share a field
  */
 export type HasCollision<Paths extends readonly string[], T = unknown> =
-  true extends CollidingPaths<SelectedPaths<T, Paths>> ? true : false
+  true extends CollidingValues<RowValues<T, Paths>> ? true : false
 
 // =============================================================================
 // Undot - Build flat result type from selected paths
@@ -128,15 +135,15 @@ export type HasCollision<Paths extends readonly string[], T = unknown> =
 
 /**
  * Build a flat object type from an array of selected paths.
- * Uses the final segment of each path as the property name, and expands
- * wildcards such as `params.*` to every field in the namespace.
+ * Uses the final segment of each path as the property name. Wildcards such as
+ * `params.*` expand to every field in the namespace, by its whole name.
  *
  * @example
  * type Result = Undot<Schema, ['params.slug', 'frontmatter.title']>
  * // = { slug: string; title: string }
  */
 export type Undot<T, Paths extends readonly string[]> = {
-  [P in ExpandAllWildcards<T, Paths> as GetFieldName<P>]: GetPathValue<T, P>
+  [V in RowValues<T, Paths> as V[1]]: GetPathValue<T, V[0]>
 }
 
 // =============================================================================

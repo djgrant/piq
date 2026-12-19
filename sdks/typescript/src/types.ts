@@ -360,6 +360,14 @@ export interface Resolver<
 }
 
 /**
+ * A property of the `resolve` function of every {@link BuiltInResolver}, so that
+ * a custom resolver without `fields` does not compile as one.
+ */
+export interface BuiltInMark {
+  readonly runsWholeQuery: true
+}
+
+/**
  * A resolver that is part of piq, which `fileMarkdown` and `staticContent`
  * return. It runs whole queries by itself.
  */
@@ -376,13 +384,16 @@ export interface BuiltInResolver<
    *
    * @returns Rows with their values grouped by namespace
    */
-  resolve(
-    spec: QuerySpec<
-      Infer<TScanSchema>,
-      Infer<TFilterSchema>,
-      SelectablePaths<Infer<TResultSchema>>
-    >
-  ): Promise<Partial<Infer<TResultSchema>>[]>
+  resolve: BuiltInMark & {
+    // A method, as a function property would not fit `AnyResolver`
+    bivarianceHack(
+      spec: QuerySpec<
+        Infer<TScanSchema>,
+        Infer<TFilterSchema>,
+        SelectablePaths<Infer<TResultSchema>>
+      >
+    ): Promise<Partial<Infer<TResultSchema>>[]>
+  }["bivarianceHack"]
 }
 
 /** Any resolver that a query can start from. */

@@ -233,3 +233,11 @@ assert<AssertEqual<
   }>,
   { urlSlug: string; postTitle: string; writerName: string; summary: string }
 >>()
+
+// Names with dots. A path gives its last segment, and a wildcard the whole name
+type Dotted = { frontmatter: { "x.n": string; "y.n": number; n: boolean } }
+assert<AssertEqual<Undot<Dotted, ["frontmatter.x.n"]>, { n: string }>>()
+assert<AssertEqual<Undot<Dotted, ["frontmatter.*"]>, { "x.n": string; "y.n": number; n: boolean }>>()
+assert<AssertEqual<HasCollision<["frontmatter.*"], Dotted>, false>>()
+assert<AssertEqual<HasCollision<["frontmatter.x.n", "frontmatter.y.n"], Dotted>, true>>()
+assert<AssertEqual<HasCollision<["frontmatter.*", "frontmatter.x.n"], Dotted>, true>>()

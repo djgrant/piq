@@ -2,22 +2,18 @@ import { conditionNames } from "./conditions.js"
 import { compileSelect, readNamespace, readValue, splitPath } from "./record.js"
 import { compileFilter, compileScan } from "./resolvers/filter.js"
 import { createRowComparator } from "./sort.js"
-import type { AnyResolver, BuiltInResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
+import type { AnyResolver, BuiltInMark, BuiltInResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
 
 type Spec = QuerySpec<any, any, string>
-
-// A bundler can make a copy of this module for each entry point of the
-// package, and all copies have to use the same symbol
-const RUNS_WHOLE_QUERY = Symbol.for("piqit.runsWholeQuery")
 
 /**
  * Marks the `resolve` function of a built-in resolver, which runs the whole
  * query, so that piq returns its rows as they are.
  */
-export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolve {
+export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolve & BuiltInMark {
   // The mark is on the function, and not on the resolver, so that a copy of the
   // resolver with another `resolve` function does not have it
-  return Object.assign(resolve, { [RUNS_WHOLE_QUERY]: true })
+  return Object.assign(resolve, { runsWholeQuery: true } as const)
 }
 
 /**
@@ -29,7 +25,7 @@ export function isBuiltIn(resolver: AnyResolver): resolver is BuiltInResolver<an
   if (typeof resolver.resolve !== "function") {
     throw new Error("A resolver needs a `resolve` function, which returns the records")
   }
-  return RUNS_WHOLE_QUERY in resolver.resolve
+  return "runsWholeQuery" in resolver.resolve
 }
 
 /**

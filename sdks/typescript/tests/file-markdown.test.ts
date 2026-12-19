@@ -128,7 +128,7 @@ describe("early termination", () => {
 
   test("a copy with its own code is a custom resolver, which has to list its fields", async () => {
     const resolver = fileMarkdown({ base, path: "{id}.md", frontmatter: kindSchema })
-    const copy: typeof resolver = { ...resolver, resolve: (spec) => resolver.resolve(spec) }
+    const copy = { ...resolver, resolve: (spec: never) => resolver.resolve(spec) } as typeof resolver
     await expect(from(copy).select("params.id").exec()).rejects.toThrow("needs `fields`")
   })
 

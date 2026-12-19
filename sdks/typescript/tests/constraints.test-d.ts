@@ -233,3 +233,11 @@ export function readSpec(
   }
   if (!isGroup(open.scan)) void open.scan.year
 }
+
+// A custom resolver without `fields` does not compile, as it would fail when it runs
+const { schema } = anyNames
+// @ts-expect-error - no `fields`, and a list in place of `{ records }`
+from({ schema, resolve: async () => [{ params: {} }] })
+// @ts-expect-error - a built-in resolver with another `resolve` is a custom one
+from({ ...anyNames, resolve: async () => [{ params: {} }] })
+from({ schema, fields: ["params.id"], resolve: async () => ({ records: [{ params: {} }] }) })
