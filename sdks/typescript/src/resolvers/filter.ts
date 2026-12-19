@@ -14,7 +14,7 @@ type Scalar = string | number | boolean | null
 interface Target {
   /** Converts text in a constraint to the form that the values have */
   text(text: string): string
-  /** Converts a value to equal */
+  /** Converts a value that `equals` or `in` compares with */
   scalar(value: Scalar): Scalar
   /** Reads a value to compare it with a number */
   number(actual: unknown): number | undefined
@@ -42,7 +42,11 @@ const TESTS = new Set(["equals", "contains", "word", "in", "not", "exists"])
 const IGNORE_CASE_TESTS = new Set(["equals", "contains", "word", "in"])
 const BOUNDS = new Set(["gt", "gte", "lt", "lte"])
 
-/** @throws Error with what is wrong, when the constraint is invalid */
+/**
+ * Compiles a constraint into a function that tests a value.
+ *
+ * @throws Error that says what is wrong, when the constraint is invalid
+ */
 function compile(constraint: unknown, target: Target): Matcher {
   if (constraint === null || typeof constraint !== "object" || Array.isArray(constraint)) {
     return compile({ equals: constraint }, target)
@@ -105,7 +109,10 @@ function compile(constraint: unknown, target: Target): Matcher {
   return matchAnyItem((actual) => typeof actual === "string" && matches(fold(actual)))
 }
 
-/** Items that are lists or objects never match, as no test above does. */
+/**
+ * Makes a matcher accept a list when any of its items matches. Items that are
+ * lists or objects never match, as `matches` only accepts single values.
+ */
 function matchAnyItem(matches: Matcher): Matcher {
   return (actual) => (Array.isArray(actual) ? actual.some(matches) : matches(actual))
 }
@@ -198,8 +205,9 @@ export function compileFilter(
 
 /**
  * Compiles scan constraints into a predicate over path params. Params are
- * compared as text, and null counts as missing. Constraints that are undefined, null or `{ equals: null }` are
- * ignored.
+ * compared as text, except with bounds that are numbers. A param that is null
+ * counts as missing. Constraints that are undefined, null or `{ equals: null }`
+ * are ignored.
  *
  * @throws Error when a constraint is invalid
  */

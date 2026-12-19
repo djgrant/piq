@@ -62,7 +62,8 @@ impl Constraint {
         }
     }
 
-    /// Returns what is wrong with a constraint that can never be meant.
+    /// Checks the rules that the types do not enforce. The error says what is
+    /// wrong with the constraint.
     pub(crate) fn check(&self) -> Result<(), &'static str> {
         let is_list_or_object = |v: &Value| matches!(v, Value::Array(_) | Value::Object(_));
         match self {
@@ -102,7 +103,8 @@ impl Constraint {
     }
 
     /// Puts text in lower case if the constraint ignores case. For a param,
-    /// also composes text, and converts numbers and booleans to equal to text.
+    /// also composes text, and converts the numbers and booleans of `Equals` and
+    /// `In` to text.
     fn prepare(&mut self, is_param: bool) {
         let prepare_text = |text: &mut String, ignore_case: bool| {
             if is_param {
@@ -136,7 +138,8 @@ impl Constraint {
             Self::Not(inner) => inner.prepare(is_param),
             Self::Exists(_) => {}
             Self::Range(Range { lower, upper }) => {
-                // A number stays a number, as it compares with params as one
+                // Numbers are not converted to text, as `matches_param` reads
+                // the param as a number to compare it with them
                 for bound in [lower, upper].into_iter().flatten() {
                     if let Value::String(text) = &mut bound.value {
                         prepare_text(text, false);

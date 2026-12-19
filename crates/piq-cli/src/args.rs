@@ -166,7 +166,8 @@ fn add_constraint(
     }
 }
 
-/// Parses `field[:not][:op]=value`. `parse_value` reads a value to equal.
+/// Parses `field[:not][:op]=value`. `parse_value` converts the text of values
+/// that must be equal, which are those of `eq`, `ieq`, `in` and `iin`.
 fn parse_constraint(
     input: &str,
     flag: &str,
@@ -189,8 +190,8 @@ fn parse_constraint(
         Some(rest) if rest.starts_with(':') => (true, &rest[1..]),
         _ => (false, operator),
     };
-    // Usually an unset shell variable. All text is after an empty lower bound, so
-    // the query would return almost everything
+    // An empty value usually comes from an unset shell variable. All text sorts
+    // after an empty lower bound, so the query would return almost everything
     if text.is_empty() && matches!(operator, "gt" | "gte" | "lt" | "lte" | "in" | "iin") {
         return Err(format!("--{flag} {input} needs a value after the =").into());
     }

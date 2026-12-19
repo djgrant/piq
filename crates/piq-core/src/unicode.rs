@@ -1,4 +1,4 @@
-//! Accented letters in file names, and the ends of words.
+//! Accented letters in file names, and word boundaries.
 //!
 //! `é` can be one character, or an `e` and an accent. Programs on macOS often
 //! save names in the second form, while people type the first. Both look the
@@ -33,6 +33,7 @@ pub fn contains_word(text: &str, word: &str) -> bool {
 }
 
 fn is_word_boundary(text: &str, at: usize) -> bool {
+    // Marks belong to the character before them, so look past them to find it
     let base = text[..at].chars().rev().find(|c| !is_mark(*c));
     let Some(after) = text[at..].chars().next() else {
         return true;
@@ -47,9 +48,10 @@ fn is_mark(c: char) -> bool {
     !c.is_ascii() && MARK.is_match(c.encode_utf8(&mut [0; 4]))
 }
 
-/// Reports whether a character belongs to the same word as a character like it
-/// beside it. Han, Hiragana, Katakana and Thai are written without spaces, so
-/// a word can end anywhere beside them.
+/// Reports whether a character joins with its neighbours into a word. Two
+/// characters side by side are in the same word when this is true of both. Han,
+/// Hiragana, Katakana and Thai are written without spaces, so a word can end
+/// anywhere beside them.
 fn joins_words(c: char) -> bool {
     static JOINS_WORDS: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"[\p{L}\p{N}--\p{scx=Han}--\p{scx=Hiragana}--\p{scx=Katakana}--\p{scx=Thai}]")
