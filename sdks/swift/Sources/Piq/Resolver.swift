@@ -68,6 +68,18 @@ public struct ResolverQuery: Equatable, Sendable {
     /// Only stop at this limit when you have applied every condition and the
     /// sort exactly as piq does. Otherwise the query can miss rows.
     public let limit: Int?
+
+    /// Creates a query to call ``Resolver/resolve(_:)`` with in a test.
+    public init(
+        fields: [String] = [], scan: [Condition] = [], filter: [Condition] = [],
+        sort: [DocumentQuery.SortKey] = [], limit: Int? = nil
+    ) {
+        self.fields = fields
+        self.scan = scan
+        self.filter = filter
+        self.sort = sort
+        self.limit = limit
+    }
 }
 
 /// What a ``Resolver`` fetched.
