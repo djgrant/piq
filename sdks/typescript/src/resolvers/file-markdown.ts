@@ -7,6 +7,7 @@
 
 import * as engine from "../engine.js"
 import { runsWholeQuery } from "../run.js"
+import { parseSearch } from "./search.js"
 import type { BuiltInResolver, CollectionDescription, Infer, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
@@ -217,10 +218,12 @@ export function fileMarkdown<
       // The engine cannot find these mistakes, as it receives JSON, which drops
       // undefined values, and turns NaN into null and dates into text
       checkConstraints(spec.scan, spec.filter)
+      if (spec.search !== undefined) parseSearch(spec.search)
 
       const rows = await engine.query(root, collection, {
         scan: spec.scan,
         filter: spec.filter,
+        search: spec.search,
         select: spec.select,
         sort: spec.sort,
         offset: spec.offset,
