@@ -19,7 +19,7 @@ Every resolver exposes three schemas:
 
 `piq` uses these schemas to type query methods and select paths. The resolver receives the final query spec and decides how to satisfy it. `piq` does not perform joins or hidden planning.
 
-A custom resolver applies `scan` and `filter` in its own code. `piq` checks that they are [valid](./query-pipeline.md#invalid-constraints) before it calls the resolver, but does not notice when the resolver ignores one. Take care with `not`, which also matches records that lack the field. In SQL, `NOT LIKE` leaves those records out.
+A custom resolver applies `scan` and `filter` in its own code. `piq` checks that they are [valid](./query-pipeline.md#invalid-constraints) before it calls the resolver, but does not notice when the resolver ignores one. Throw an error for each [operator](./query-pipeline.md#constraint-operators) that your resolver does not support. Take care with `not`, which also matches records that lack the field. In SQL, `NOT LIKE` leaves those records out.
 
 ### Groups in a custom resolver
 

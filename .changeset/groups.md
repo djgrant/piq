@@ -20,5 +20,16 @@ Breaking changes:
 - An object with a list under `any` or `all` is a group. Filters on fields with these names still work, as a filter is never a list.
 - `filter(undefined)`, `filter(null)` and `scan(null)` are errors. So is anything else that is not a plain object, such as a `Map`. They were ignored before.
 - In Swift, `Constraint` is no longer `Encodable`.
-- A custom resolver can receive a group as `spec.scan` or `spec.filter`. Reading a field from them, such as `spec.scan.year`, is now a type error until you check for a group with `isGroup` from `piqit`. Calls for different fields still arrive as one plain object.
-- For a query with an offset, the `limit` that a custom resolver receives is the sum of the offset and the limit. The resolver must not apply the offset, as piq does that afterwards.
+
+For authors of custom resolvers:
+
+A custom resolver applies `scan` and `filter` in its own code, and piq does not notice when it ignores one. TypeScript reports the first change below, but plain JavaScript does not. Check your resolver before you update, or it can return the wrong rows.
+
+- **Groups:** `spec.scan` and `spec.filter` can be a group, so `spec.scan.year` is a type error until you check with `isGroup` from `piqit`. Throw an error if your resolver does not support groups: `if (isGroup(spec.scan)) throw new Error('Groups are not supported')`.
+- **Repeated calls:** calls for different fields still arrive as one plain object. Calls for the same field arrive as an `all` group.
+- **New filters:** a constraint can also have `in`, `not`, `exists`, `word`, `gt`, `gte`, `lt` or `lte`. Support them, or throw an error for those that you do not support. `not` also matches records without the field, which `NOT LIKE` in SQL leaves out.
+- **Lists:** each filter matches a list when it matches any of the items.
+- **Offset:** the resolver does not receive the offset and must not apply it. piq leaves out the first rows afterwards, so the `limit` in the spec is the sum of the offset and the limit.
+- **The `piq` command:** update `piqit` in your project together with the command. Earlier versions of `piqit` do not know groups or the new filters.
+
+[Custom resolvers](https://github.com/djgrant/piq/blob/main/docs/manual/resolvers.md#groups-in-a-custom-resolver) has examples.
