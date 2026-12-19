@@ -21,12 +21,14 @@ declare const records: MailRecord[]
 
 const mail: Resolver<MailRecord> = {
   fields: ["params.id", "params.folder", "frontmatter.from", "frontmatter.priority", "body.html"],
-  async resolve({ scan, filter }) {
+  async resolve({ scan, filter, search, fieldsWithoutSearch }) {
     // @ts-expect-error - the scan can be a group
     void scan.id
     // @ts-expect-error - the filter can be a group
     void filter.from
-    return { records }
+    assertType<AssertEqual<typeof search, string | undefined>>()
+    assertType<AssertEqual<typeof fieldsWithoutSearch, string[]>>()
+    return { records, searched: search !== undefined }
   },
 }
 
@@ -35,6 +37,7 @@ export async function testQuery() {
   const rows = await from(mail)
     .scan({ id: "1", folder: { exists: true } })
     .filter({ from: { contains: "acme" }, priority: { gt: 1 } })
+    .search("door code")
     .sort("frontmatter.priority", "desc")
     .select("params.id", "params.folder", "frontmatter.status", "body.html")
     .exec()
@@ -55,6 +58,9 @@ from(mail).filter({ folder: "inbox" })
 
 // @ts-expect-error - `contains` does not accept a number field
 from(mail).filter({ priority: { contains: "1" } })
+
+// @ts-expect-error - a search is text
+from(mail).search(["door"])
 
 // @ts-expect-error - not a field
 from(mail).sort("frontmatter.form")

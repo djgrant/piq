@@ -83,6 +83,40 @@ test("a name can have dots", async () => {
   expect(rows).toEqual([{ value: 1 }, { value: 2 }])
 })
 
+describe("a search", () => {
+  const mail = [
+    { params: { id: "a" }, body: { raw: "The door code" } },
+    { params: { id: "b" }, body: { raw: "The door" } },
+  ]
+  const fields = ["params.id", "body.raw"]
+
+  test("the resolver receives repeated searches as one text", async () => {
+    const received: ResolverQuery[] = []
+    const resolve = async (query: ResolverQuery) => {
+      received.push(query)
+      return { records: mail }
+    }
+    const ids = query({ fields, resolve }).select("params.id")
+    expect(await ids.search("door").search('"door code"').exec()).toEqual([{ id: "a" }])
+    expect(await ids.exec()).toEqual([{ id: "a" }, { id: "b" }])
+    expect(received.map(({ search }) => search)).toEqual(['door "door code"', undefined])
+  })
+
+  test("a resolver decides for each query whether it has searched", async () => {
+    const resolve = async ({ search }: ResolverQuery) => ({ records: mail, searched: search === "door" })
+    const ids = query({ fields, resolve }).select("params.id")
+    // This resolver returns a record that piq would leave out
+    expect(await ids.search("door").exec()).toHaveLength(2)
+    expect(await ids.search("code").exec()).toEqual([{ id: "a" }])
+  })
+
+  test("errors explain what the resolver has to do", async () => {
+    const ids = (resolver: object) => query(resolver).select("params.id").search("door").exec()
+    await expect(ids({})).rejects.toThrow("no 'body.raw' field")
+    await expect(ids({ fields })).rejects.toThrow("without text in 'body.raw'")
+  })
+})
+
 describe("mistakes in a resolver", () => {
   test.each<[string, object, string]>([
     ["no resolve function", { resolve: undefined }, "needs a `resolve` function"],
@@ -91,6 +125,7 @@ describe("mistakes in a resolver", () => {
     ["no result", { resolve: async () => undefined }, "a list of `records`"],
     ["a record that is not an object", { resolve: async () => ({ records: [1] }) }, "an object of namespaces"],
     ["a namespace that is text", { resolve: async () => ({ records: [{ params: "a" }] }) }, "`params`"],
+    ["`searched` that is text", { resolve: async () => ({ records, searched: "no" }) }, "`searched`"],
   ])("%s", async (_, resolver, message) => {
     await expect(query(resolver).select("params.id").exec()).rejects.toThrow(message)
   })

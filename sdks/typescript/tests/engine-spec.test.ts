@@ -1,6 +1,6 @@
 /**
  * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
- * Rust engine. The cases about filters, groups and offsets also run through
+ * Rust engine. The cases about filters, groups, offsets and searches also run through
  * `staticContent`, which matches in TypeScript. The cases in `records` run
  * through a custom resolver, and also match in TypeScript.
  * See spec/README.md for the case format.
@@ -23,6 +23,7 @@ interface EngineCase {
   query: {
     scan?: Record<string, unknown>
     filter?: Record<string, unknown>
+    search?: string
     select: string[]
     sort?: Array<{ path: string; direction?: "asc" | "desc" }>
     offset?: number
@@ -72,19 +73,28 @@ function createResolver(base: string, { collection }: EngineCase) {
   })
 }
 
-async function runQuery(
-  resolver: any,
-  { keys, query }: Pick<EngineCase, "keys" | "query">
-): Promise<unknown[]> {
+type QueryCase = Pick<EngineCase, "keys" | "query" | "rows">
+
+/**
+ * Returns how to name the values of rows. `runQuery` gets full paths from
+ * aliases, which a wildcard cannot have.
+ */
+function keysOf({ keys, query }: QueryCase): EngineCase["keys"] {
+  return query.select.some((path) => path.endsWith(".*")) ? "name" : keys
+}
+
+async function runQuery(resolver: any, testCase: QueryCase): Promise<unknown[]> {
+  const { query } = testCase
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
   if (query.filter) builder = builder.filter(query.filter)
+  if (query.search !== undefined) builder = builder.search(query.search)
   for (const { path, direction } of query.sort ?? []) builder = builder.sort(path, direction)
   if (query.offset !== undefined) builder = builder.offset(query.offset)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   // Aliasing each path to itself gives rows keyed by the full path
-  return keys === "name"
+  return keysOf(testCase) === "name"
     ? builder.select(...query.select).exec()
     : builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
 }
@@ -98,9 +108,16 @@ const nameByLastPart = (row: object) =>
     Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])
   )
 
-function expectRows(actual: unknown[], base: string, { query, rows }: EngineCase): void {
+/** Names the values of a case's rows as `runQuery` does. */
+const expectedRows = (testCase: QueryCase) =>
+  testCase.keys !== "name" && keysOf(testCase) === "name"
+    ? testCase.rows!.map(nameByLastPart)
+    : testCase.rows!
+
+function expectRows(actual: unknown[], base: string, testCase: EngineCase): void {
+  const { query } = testCase
   const expected = JSON.parse(
-    JSON.stringify(rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
+    JSON.stringify(expectedRows(testCase)).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
   ) as object[]
   if (query.sort) expect(toJson(actual)).toEqual(expected)
   else expect(asSet(toJson(actual))).toEqual(asSet(expected))
@@ -137,7 +154,7 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
   })
 }
 
-for (const file of ["filters.json", "groups.json", "offset.json"]) {
+for (const file of ["filters.json", "groups.json", "offset.json", "search.json"]) {
   const cases = (await Bun.file(path.join(casesDir, file)).json()) as EngineCase[]
 
   describe(`spec/engine/${file} with staticContent`, () => {
@@ -175,7 +192,8 @@ for (const file of ["filters.json", "groups.json", "offset.json"]) {
 interface RecordsCase extends Pick<EngineCase, "name" | "keys" | "query" | "rows" | "error"> {
   fields: string[]
   records?: object[]
-  resolver?: { fields: string[]; limit: number | null }
+  searched?: boolean
+  resolver?: { fields: string[]; fieldsWithoutSearch?: string[]; limit: number | null }
 }
 
 describe("spec/engine/records/cases.json", async () => {
@@ -184,32 +202,33 @@ describe("spec/engine/records/cases.json", async () => {
   for (const testCase of cases) {
     test(testCase.name, async () => {
       const received: ResolverQuery[] = []
-      // `runQuery` gets full paths as keys from aliases, which a wildcard cannot have
-      const hasWildcard = testCase.query.select.some((path) => path.endsWith(".*"))
-      const keys = hasWildcard ? "name" : testCase.keys
       const result = runQuery(
         {
           fields: testCase.fields,
           resolve: async (query: ResolverQuery) => {
             received.push(query)
-            return { records: testCase.records }
+            return { records: testCase.records ?? [], searched: testCase.searched }
           },
         },
-        { keys, query: testCase.query }
+        testCase
       )
       if (testCase.error) {
         await expect(result).rejects.toThrow()
-        expect(received).toEqual([])
+        // Without records, the query alone has to cause the error
+        expect(received).toHaveLength(testCase.records ? 1 : 0)
         return
       }
 
-      const expected = keys === "name" ? testCase.rows!.map(nameByLastPart) : testCase.rows
       // The order matters in every case, as records keep the resolver's order
-      expect(toJson(await result)).toEqual(expected!)
+      expect(toJson(await result)).toEqual(expectedRows(testCase))
       if (!testCase.resolver) return
-      const [{ fields, limit }] = received
-      expect([...fields].sort()).toEqual([...testCase.resolver.fields].sort())
-      expect(limit ?? null).toBe(testCase.resolver.limit)
+      const [{ fields, fieldsWithoutSearch, limit }] = received
+      const { resolver } = testCase
+      expect([...fields].sort()).toEqual([...resolver.fields].sort())
+      expect([...fieldsWithoutSearch].sort()).toEqual(
+        [...(resolver.fieldsWithoutSearch ?? resolver.fields)].sort()
+      )
+      expect(limit ?? null).toBe(resolver.limit)
     })
   }
 })

@@ -5,14 +5,18 @@ import { createProject, source } from "./project.js"
 const files = {
   "piq.config.ts": `
     import { staticContent } from "${source}/index.ts"
-    const links = ["a", "b", "c", "d"].map((id, n) => ({ params: { id }, frontmatter: { n } }))
+    const links = ["a", "b", "c", "d"].map((id, n) => ({
+      params: { id },
+      frontmatter: { n },
+      body: { raw: n % 2 ? "The door code" : "The door" },
+    }))
     export default { collections: { links: staticContent(links) } }`,
 }
 // What the piq command sends when a query has only a select
 const query = { scan: {}, filter: {}, select: ["params.id"], sort: [], limit: null }
 const rows = (...ids: string[]) => ids.map((id) => ({ params: { id } }))
 
-test("applies groups, the sort and the limit", async () => {
+test("applies groups, the search, the sort and the limit", async () => {
   await using project = await createProject(files)
   const run = async (changes: object) => {
     const request = { collection: "links", query: { ...query, ...changes } }
@@ -22,6 +26,8 @@ test("applies groups, the sort and the limit", async () => {
   expect(await run({})).toEqual(rows("a", "b", "c", "d"))
   expect(await run({ limit: 2 })).toEqual(rows("a", "b"))
   expect(await run({ limit: 0 })).toEqual([])
+  expect(await run({ search: "code door" })).toEqual(rows("b", "d"))
+  expect(await run({ search: "code", limit: 1 })).toEqual(rows("b"))
   expect(
     await run({
       scan: { any: [{ id: "a" }, { id: { gte: "c" } }] },
@@ -36,7 +42,9 @@ test("rejects what it would otherwise ignore", async () => {
   const run = (changes: object) =>
     runQuery(project.config, { collection: "links", query: { ...query, ...changes } })
 
-  await expect(run({ search: "a" })).rejects.toThrow("does not support 'search'")
+  await expect(run({ offset: 1 })).rejects.toThrow("does not support 'offset'")
+  await expect(run({ search: "" })).rejects.toThrow("at least one word")
+  await expect(run({ search: null })).rejects.toThrow("must be text")
   await expect(run({ filter: { any: [] } })).rejects.toThrow("needs at least one item")
 })
 

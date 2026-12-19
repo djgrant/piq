@@ -4,6 +4,7 @@
 
 import { describe, test, expect, beforeEach } from "bun:test"
 import {
+  staticContent,
   piq,
   QueryBuilder,
   from,
@@ -544,13 +545,17 @@ describe("repeated and grouped constraints", () => {
   test("each method returns a copy, so queries can share a start", async () => {
     const specs: any[] = []
     const base = from({
-      fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c", "frontmatter.d"],
-      resolve: async (spec: unknown) => (specs.push(spec), { records: [] }),
+      fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c", "frontmatter.d", "body.raw"],
+      resolve: async ({ fieldsWithoutSearch, ...spec }: any) => {
+        specs.push(spec)
+        return { records: [] }
+      },
     } as any) as any
     const shared = base.filter({ a: "x" }).select("params.id")
+    const searched = base.select("params.id").search("x")
     const all = shared.scan({ b: 1 }).filter({ c: 2 }).sort("params.id").offset(1).limit(2)
     const variation = shared.filter({ d: 3 })
-    for (const query of [all, variation, shared, base.select("params.id")]) await query.exec()
+    for (const query of [all, variation, shared, base.select("params.id"), searched, searched.search("y"), searched]) await query.exec()
     await shared.single().exec()
 
     const plain = { fields: ["params.id"], scan: {}, sort: [], limit: undefined }
@@ -565,6 +570,12 @@ describe("repeated and grouped constraints", () => {
       { ...plain, fields: ["params.id", "frontmatter.a", "frontmatter.d"], filter: { a: "x", d: 3 } },
       { ...plain, fields: ["params.id", "frontmatter.a"], filter: { a: "x" } },
       { ...plain, filter: {} },
+      ...["x", "x y", "x"].map((search) => ({
+        ...plain,
+        fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c", "frontmatter.d", "body.raw"],
+        filter: {},
+        search,
+      })),
       { ...plain, fields: ["params.id", "frontmatter.a"], filter: { a: "x" }, limit: 1 },
     ])
   })
@@ -641,5 +652,28 @@ describe("repeated and grouped constraints", () => {
   ])("rejects %s", async (_, calls) => {
     const result = received((query) => calls.reduce((q: any, call) => q.filter(call), query))
     await expect(result).rejects.toThrow()
+  })
+})
+
+describe("search", () => {
+  const items = staticContent([{ params: { id: "a" }, body: { raw: "door code" } }])
+  const search = (...calls: unknown[]) =>
+    (calls.reduce((query: any, call) => query.search(call), from(items)) as any).select("params.id").exec()
+
+  test("repeated calls all have to match", async () => {
+    expect(await search("door", "code")).toEqual([{ id: "a" }])
+    expect(await search("door", "open")).toEqual([])
+  })
+
+  test.each<[string, unknown[], string]>([
+    ["undefined", [undefined], "must be text"],
+    ["null", [null], "must be text"],
+    ["a list", [["door"]], "must be text"],
+    ["no words", [" "], "at least one word"],
+    ["a call without words beside another", ["door", ""], "at least one word"],
+    ["a quote that the next call closes", ['"door', 'code"'], "not closed"],
+    ["an empty phrase", ['door ""'], "needs some text"],
+  ])("rejects %s", async (_, calls, message) => {
+    await expect(search(...calls)).rejects.toThrow(message)
   })
 })
