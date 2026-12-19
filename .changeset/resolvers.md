@@ -23,8 +23,8 @@ Breaking changes:
 - `fileMarkdown()` and `staticContent()` return a `BuiltInResolver`, and no longer a `Resolver`. Use `AnyResolver` as the type for both kinds.
 - `ResolverMeta` and the `meta` property of resolvers are gone. `describe()` still describes a `fileMarkdown` collection.
 - The `resolve()` method of `staticContent` returns empty rows for an empty `select`. Before, it returned whole items. Use wildcards such as `params.*` instead.
-- A path has a namespace and a name, and dots after the first one are part of the name. `undot()` and sorts in `staticContent` no longer read values inside an object, as with `frontmatter.author.name`. This is how `fileMarkdown` reads paths.
-- A wildcard keeps the dots in names. `frontmatter.*` returns the fields `x.n` and `y.n` under those names. Before, both were named `n`, so one value was lost.
+- A path has a namespace and a name, and dots after the first one are part of the name. `undot()` no longer reads values inside an object, as with `frontmatter.author.name`. This is how `fileMarkdown` reads paths.
+- A wildcard keeps the dots in names. `frontmatter.*` returns the fields `x.n` and `y.n` under those names. Before, the row had a single field `n`, which was undefined. Selecting `frontmatter.x.n` by itself now works too.
 
 For authors of custom resolvers:
 
