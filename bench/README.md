@@ -21,7 +21,7 @@ bun bench/src/query.ts [messages] [bodyBytes] [runs]
 
 # Queries from Swift, on the records of a custom resolver and on files.
 # Run `pok build swift` first
-swift run -c release --package-path bench/swift ResolverBench [records] [runs]
+swift run -c release --package-path bench/swift ResolverBench [records] [runs] [bodyBytes]
 ```
 
 The query suite generates its mail archive once, in the system's temporary directory. Files are read from the operating system's cache, so the results do not show disk speed. It needs `rg` on the path.
