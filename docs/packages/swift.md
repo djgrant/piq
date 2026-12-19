@@ -195,11 +195,24 @@ func resolve(_ query: ResolverQuery) async throws -> Resolved {
 A resolver can return too many records, because piq applies the conditions again. **It must never leave out a record that might match**, because piq cannot notice that. These mistakes leave out records:
 
 - **`not` in SQL.** `NOT LIKE` leaves out rows where the column is null. Piq's `not` matches them, so add `OR sender IS NULL`.
-- **A looser test inside `not`.** `LIKE` in SQLite ignores case, so it finds more than `contains` does. `NOT LIKE` then finds less than `.not(.contains("acme"))` does. Only pass on a `not` when the database applies the test inside it exactly as piq does.
+- **A looser test inside `not`.** `LIKE` in SQLite ignores the case of the letters A to Z, so it finds more than `.contains("acme")` does. `NOT LIKE` then finds less than `.not(.contains("acme"))` does. Only pass on a `not` when the database applies the test inside it exactly as piq does.
+- **`ignoringCase: true` in SQLite.** Piq ignores the case of every letter, but `LIKE` and `lower()` in SQLite do not go beyond A to Z. `LIKE '%émile%'` therefore leaves out `Émile`, which `.contains("émile", ignoringCase: true)` matches. Leave these constraints to piq.
+- **Accents in a scan.** Unicode can store `é` as one character, or as `e` and an accent. A scan treats both forms as the same text, because piq converts them to the first form, NFC. `WHERE id = ?` in a database only finds the form that it receives. Store params in NFC and pass `text.precomposedStringWithCanonicalMapping` from Foundation to the database, or leave the scan to piq.
+- **New kinds of filters.** Later versions of piq may add cases to `Condition` and `Constraint.Test`. Give a `switch` over them a `default` that leaves the condition to piq, and so fetches more records.
 - **Part of an `any` group.** When the database cannot test one of the conditions in the group, leave the whole group to piq. You can ignore a condition of an `all` group, or a whole item of `query.filter`.
 - **Types in a scan.** Scans compare params as text, so `.scan("year", .equals(2026))` also matches the text `2026`. A scan that has to equal `nil` matches every record.
 - **The limit.** Only stop at `query.limit` when the database has applied every condition and the sort exactly as piq does. Otherwise piq can leave out some of those records, and has too few rows.
 - **The offset.** Piq applies it. The resolver does not receive it, and has to return the records that it leaves out too. For `.offset(100).limit(50)`, the limit is 150.
+
+### Test a resolver
+
+Create a `ResolverQuery` to test which records the resolver fetches. Every argument has a default:
+
+```swift
+let query = ResolverQuery(filter: [.field("from", .contains("acme"))])
+let resolved = try await MailResolver(database: testDatabase).resolve(query)
+XCTAssertEqual(resolved.records.count, 2)
+```
 
 ## Install
 
