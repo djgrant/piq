@@ -96,9 +96,60 @@ final class ResolverTests: XCTestCase {
         XCTAssertEqual(rows, [])
     }
 
+    func testResolverCanSearch() async throws {
+        let resolver = MailResolver { query in
+            XCTAssertEqual(query.search, "\"door code\" berlin")
+            XCTAssertEqual(
+                Set(query.fields),
+                ["params.id", "frontmatter.from", "frontmatter.n", "frontmatter.other", "body.raw"])
+            XCTAssertEqual(Set(query.fieldsWithoutSearch), ["params.id", "frontmatter.n"])
+            return Resolved(
+                records: [
+                    ResolverRecord(params: ["id": "a"], frontmatter: ["n": 1]),
+                    ResolverRecord(params: ["id": "b"], frontmatter: ["n": 2]),
+                    // Piq ignores values that the query does not need
+                    ResolverRecord(
+                        params: ["id": "c"], frontmatter: ["n": 3], body: ["raw": .number(.nan)]),
+                ],
+                searched: true)
+        }
+        let rows = try await resolver.query()
+            .search("\"door code\"")
+            .search("berlin")
+            .filter("n", .atLeast(2))
+            .select("params.id")
+            .rows(as: Row.self)
+        XCTAssertEqual(rows.map(\.id), ["b", "c"])
+    }
+
+    func testPiqSearchesRecords() async throws {
+        let resolver = mail([
+            ResolverRecord(params: ["id": "a"], body: ["raw": "The door code is 1234"]),
+            ResolverRecord(params: ["id": "b"], frontmatter: ["from": "door"], body: ["raw": "Code"]),
+            ResolverRecord(params: ["id": "c"], body: ["raw": ""]),
+        ])
+        let query = resolver.query().select("params.id")
+        let rows = try await query.search("door code").rows(as: Row.self)
+        XCTAssertEqual(rows.map(\.id), ["a", "b"])
+
+        // Piq finds an invalid search before it calls the resolver
+        let uncalled = MailResolver { query in
+            XCTFail("the resolver was called")
+            return Resolved(records: [])
+        }
+        do {
+            _ = try await uncalled.query().search("").select("params.id").rows(as: Row.self)
+            XCTFail("expected an error")
+        } catch let error as PiqError {
+            XCTAssertTrue(error.message.contains("Invalid search"), error.message)
+        }
+    }
+
     func testResolverRunsWithoutAQuery() async throws {
         let resolver = MailResolver { query in
             XCTAssertEqual(query.scan, [])
+            XCTAssertEqual(query.fieldsWithoutSearch, ["params.id"])
+            XCTAssertNil(query.search)
             XCTAssertNil(query.limit)
             return Resolved(records: [], warnings: query.fields + query.sort.map(\.path))
         }

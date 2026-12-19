@@ -17,22 +17,24 @@ enum Engine {
     static func prepare(
         _ options: DocumentQuery.Options, fields: [String], keys: DocumentQuery.Keys
     ) throws -> Prepared {
-        let request = RecordsRequest(fields: fields, query: options, keys: keys.rawValue)
+        let request = RecordsRequest(
+            fields: fields, query: options, keys: keys.rawValue, searched: nil)
         return try call(piq_prepare_records, JSONEncoder().encode(request), as: Prepared.self)
     }
 
-    /// Queries records.
+    /// Queries the records of a resolver.
     ///
-    /// - Parameters:
-    ///   - needed: The fields from ``prepare(_:fields:keys:)``.
-    ///   - fields: Every field that the resolver has.
+    /// - Parameter fields: Every field that the resolver has.
     static func query<Row: Decodable>(
-        _ records: [ResolverRecord], needed: [String], _ options: DocumentQuery.Options,
+        _ resolved: Resolved, _ prepared: Prepared, _ options: DocumentQuery.Options,
         fields: [String], keys: DocumentQuery.Keys
     ) throws -> [Row] {
-        let request = RecordsRequest(fields: fields, query: options, keys: keys.rawValue)
-        var json = RecordWriter(request: try JSONEncoder().encode(request), fields: needed)
-        try json.write(records)
+        let request = RecordsRequest(
+            fields: fields, query: options, keys: keys.rawValue, searched: resolved.searched)
+        var json = RecordWriter(
+            request: try JSONEncoder().encode(request),
+            fields: resolved.searched ? prepared.fieldsWithoutSearch : prepared.fields)
+        try json.write(resolved.records)
         return try call(piq_query_records, json.bytes, as: Rows<Row>.self).rows
     }
 
@@ -57,6 +59,8 @@ enum Engine {
 /// What the engine needs from a resolver.
 struct Prepared: Decodable {
     let fields: [String]
+    /// The fields that are enough when the resolver has searched the text.
+    let fieldsWithoutSearch: [String]
     let limit: Int?
 }
 
@@ -102,4 +106,6 @@ private struct RecordsRequest: Encodable {
     let fields: [String]
     let query: DocumentQuery.Options
     let keys: String
+    /// Nil before the resolver has returned.
+    let searched: Bool?
 }
