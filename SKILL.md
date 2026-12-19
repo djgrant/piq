@@ -307,7 +307,7 @@ const mail: Resolver<typeof params, typeof frontmatter, typeof record> = {
 ```
 
 - `query` has `fields`, `scan`, `filter`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
-- Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them.
+- Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them. In SQLite, `LIKE` and `lower()` only ignore the case of A to Z, so leave `ignoreCase` to piq.
 - `scan` and `filter` can be a group. Check with `isGroup` from `piqit` before you read a field from them.
 - Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint and the sort exactly as piq does.
 
