@@ -81,10 +81,6 @@ fn check(base: &Path, case: &Value) -> Result<(), String> {
     for row in expected.iter_mut().chain(&mut actual) {
         normalise(row);
     }
-    if case["query"].get("sort").is_none() {
-        expected.sort_by_key(Value::to_string);
-        actual.sort_by_key(Value::to_string);
-    }
     if actual != expected {
         return Err(format!("expected {expected:?}\n     got {actual:?}"));
     }
