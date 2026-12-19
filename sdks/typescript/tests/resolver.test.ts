@@ -30,6 +30,8 @@ test("result() returns warnings, and exec() only rows", async () => {
 
   const untyped = query({ resolve: async () => ({ records, warnings: "Too slow" }) })
   expect((await untyped.select("params.id").result()).warnings).toEqual(["Too slow"])
+  const none = query({ resolve: async () => ({ records, warnings: null }) })
+  expect((await none.select("params.id").result()).warnings).toEqual([])
 })
 
 test("an error in the resolver fails the query", async () => {
@@ -52,14 +54,16 @@ test("piq does not change the records, and the resolver cannot change the query"
 })
 
 test("a resolver cannot change the next run of the same query", async () => {
-  const resolve = async ({ scan, filter }: any) => {
+  const resolve = async ({ scan, filter, sort }: any) => {
     delete scan.id
     delete filter.n.gt
+    sort[0].direction = "asc"
     return { records }
   }
   const sam = query({ resolve }).scan({ id: { not: "b" } }).filter({ n: { gt: 0, lt: 3 } }).select("params.id")
-  expect(await sam.exec()).toEqual([{ id: "a" }])
-  expect(await sam.exec()).toEqual([{ id: "a" }])
+  const sorted = sam.sort("frontmatter.n", "desc")
+  expect(await sorted.exec()).toEqual([{ id: "a" }])
+  expect(await sorted.exec()).toEqual([{ id: "a" }])
 })
 
 test("names that every object inherits are missing values", async () => {
@@ -81,6 +85,7 @@ test("a name can have dots", async () => {
 
 describe("mistakes in a resolver", () => {
   test.each<[string, object, string]>([
+    ["no resolve function", { resolve: undefined }, "needs a `resolve` function"],
     ["no fields", { fields: undefined }, "needs `fields`"],
     ["a list in place of an object", { resolve: async () => records }, "a list of `records`"],
     ["no result", { resolve: async () => undefined }, "a list of `records`"],

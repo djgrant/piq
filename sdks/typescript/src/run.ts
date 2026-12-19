@@ -20,8 +20,15 @@ export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolv
   return Object.assign(resolve, { [RUNS_WHOLE_QUERY]: true })
 }
 
-/** Returns whether piq returns the resolver's rows as they are. */
+/**
+ * Returns whether piq returns the resolver's rows as they are.
+ *
+ * @throws Error when the resolver has no `resolve` function
+ */
 export function isBuiltIn(resolver: AnyResolver): resolver is BuiltInResolver<any, any, any> {
+  if (typeof resolver.resolve !== "function") {
+    throw new Error("A resolver needs a `resolve` function, which returns the records")
+  }
   return RUNS_WHOLE_QUERY in resolver.resolve
 }
 
@@ -39,9 +46,9 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
   // Compiled first, as planFields needs valid conditions
   const run = compileQuery(spec)
   const { query, select } = planFields((resolver as { fields?: unknown }).fields, spec)
-  const { records, warnings = [] } = checkResolved(await resolver.resolve(query as never))
-  // Untyped JavaScript can give text in place of a list, which counts as one warning
-  return { rows: run(records).map(compileSelect(select)), warnings: [warnings].flat() }
+  const { records, warnings } = checkResolved(await resolver.resolve(query as never))
+  // Untyped JavaScript can give null, or text in place of a list, which counts as one warning
+  return { rows: run(records).map(compileSelect(select)), warnings: [warnings ?? []].flat() }
 }
 
 /**
@@ -83,24 +90,26 @@ function planFields(
         "such as ['params.id', 'frontmatter.title']"
     )
   }
-  for (const field of fields) {
-    const [namespace, name] = splitPath(String(field))
-    if (!NAMESPACES.includes(namespace) || name === "" || name === "*") {
+  for (const field of fields.map(String)) {
+    const [namespace, name] = splitPath(field)
+    if (!NAMESPACES.includes(namespace) || name === "" || field.endsWith(".*")) {
       throw new Error(
         `Invalid resolver field '${field}'. Use a name in one of the namespaces ` +
           `${NAMESPACES.join(", ")}, such as 'frontmatter.title'`
       )
     }
   }
-  const find = (path: string): string[] => {
-    const found = path.endsWith(".*")
-      ? fields.filter((field) => field.startsWith(path.slice(0, -1)))
-      : fields.filter((field) => field === path)
+  const find = (path: string, matches = (field: string) => field === path): string[] => {
+    const found = fields.filter(matches)
     if (found.length > 0) return found
     throw new Error(`Unknown field '${path}'. Valid fields: ${fields.join(", ")}`)
   }
 
-  const selected = select.flatMap(find)
+  const selected = select.flatMap((path) => {
+    const [namespace, name] = splitPath(path)
+    // Only a whole namespace has a wildcard, so `frontmatter.a.*` is unknown
+    return name === "*" ? find(path, (field) => field.startsWith(`${namespace}.`)) : find(path)
+  })
   const used = new Set([
     ...selected,
     ...conditionNames(scan).flatMap((name) => find(`params.${name}`)),
@@ -121,7 +130,7 @@ function planFields(
       // next run of the same query
       scan: structuredClone(scan),
       filter: structuredClone(filter),
-      sort: [...sort],
+      sort: structuredClone(sort),
       limit: Number.isSafeInteger(end) ? end : undefined,
     },
   }
