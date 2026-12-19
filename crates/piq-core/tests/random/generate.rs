@@ -367,7 +367,8 @@ fn range(bound: impl Strategy<Value = Value> + Clone) -> impl Strategy<Value = V
     ]
 }
 
-/// Returns an object of fields, or a group in which each item has a constraint.
+/// Returns an object of fields, or a group. Each object in a group has a
+/// constraint, as `any` needs.
 fn conditions(
     names: &'static [&'static str],
     constraint: impl Strategy<Value = Value> + 'static,
@@ -377,7 +378,7 @@ fn conditions(
     let fields = |entries: Vec<(&'static str, Value)>| -> Map<String, Value> {
         entries.into_iter().map(|(k, v)| (k.into(), v)).collect()
     };
-    // Null places no constraint in a scan, which is an error in a group
+    // Null places no constraint in a scan
     let is_null = |c: &Value| c.is_null() || c.get("equals").is_some_and(Value::is_null);
     let item = vec(entry.clone(), 1..3).prop_map(move |entries| {
         let mut item = fields(entries);

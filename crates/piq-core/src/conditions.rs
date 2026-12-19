@@ -8,7 +8,7 @@ use serde_json::Value as Json;
 /// In JSON, a group is an object with a list under `any` or `all`, such as
 /// `{ "any": [{ "from": "sam" }, { "to": "sam" }] }`. Every other object is
 /// [`Conditions::Fields`]. [`Plan::new`](crate::Plan::new) rejects groups that
-/// are empty, or that have an item without a constraint.
+/// are empty, or that have an item in `any` that everything matches.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Conditions {
     /// Constraints by the name of a param or field, which all have to match
@@ -47,16 +47,14 @@ impl Conditions {
     }
 
     /// Adds conditions that also have to match.
-    pub(crate) fn add(&mut self, other: Self, stage: Stage) {
+    pub(crate) fn add(&mut self, other: Self) {
         match (&mut *self, other) {
             (Self::Fields(fields), Self::Fields(others))
                 if !others.keys().any(|name| fields.contains_key(name)) =>
             {
                 fields.extend(others)
             }
-            // An item without a constraint is an error in a group
-            (_, other) if !other.has_constraint(stage) => {}
-            (current, other) if !current.has_constraint(stage) => *current = other,
+            (Self::Fields(fields), other) if fields.is_empty() => *self = other,
             // An empty group has to stay an error
             (Self::All(items), other) if !items.is_empty() => items.push(other),
             (current, other) => *current = Self::All(vec![std::mem::take(current), other]),
@@ -81,8 +79,9 @@ impl Conditions {
         if items.is_empty() {
             return fail(format!("`{group}` needs at least one item"));
         }
-        if !items.iter().all(|item| item.has_constraint(stage)) {
-            return fail(format!("An item of `{group}` has no constraint"));
+        // One of these would make the whole group match everything
+        if group == "any" && !items.iter().all(|item| item.has_constraint(stage)) {
+            return fail("An item of `any` has no constraint".into());
         }
         items.iter().try_for_each(|item| item.check(stage))
     }
@@ -93,7 +92,9 @@ impl Conditions {
                 let is_constraint = |c: &Constraint| stage == Stage::Filter || !c.is_null();
                 fields.values().any(is_constraint)
             }
-            Self::Any(_) | Self::All(_) => true,
+            // `check` makes sure that each item has a constraint
+            Self::Any(_) => true,
+            Self::All(items) => items.iter().any(|item| item.has_constraint(stage)),
         }
     }
 }
@@ -180,8 +181,8 @@ mod tests {
                 "An item of `any` has no constraint",
             ),
             (
-                r#"{"all":[{"a":null}]}"#,
-                "An item of `all` has no constraint",
+                r#"{"any":[{"a":1},{"all":[{"a":null}]}]}"#,
+                "An item of `any` has no constraint",
             ),
             (
                 r#"{"all":[{"a":{"word":" "}}]}"#,
@@ -196,40 +197,23 @@ mod tests {
     #[test]
     fn adding_conditions_keeps_the_earlier_ones() {
         let any = r#"{"any":[{"a":1}]}"#;
-        for (stage, added, expected) in [
+        for (added, expected) in [
+            (vec![r#"{"a":1}"#, r#"{"b":2}"#], r#"{"a":1,"b":2}"#),
             (
-                Stage::Filter,
-                vec![r#"{"a":1}"#, r#"{"b":2}"#],
-                r#"{"a":1,"b":2}"#,
-            ),
-            (
-                Stage::Filter,
                 vec![r#"{"a":1}"#, r#"{"a":null}"#, any],
                 r#"{"all":[{"a":1},{"a":null},{"any":[{"a":1}]}]}"#,
             ),
-            (Stage::Filter, vec![any, "{}"], any),
-            (
-                Stage::Scan,
-                vec![r#"{"a":null}"#, r#"{"a":1}"#],
-                r#"{"a":1}"#,
-            ),
-            (Stage::Scan, vec![any, r#"{"a":null}"#], any),
-            // Keeps the name, so that an unknown one is still an error
-            (
-                Stage::Scan,
-                vec![r#"{"a":null}"#, r#"{"b":1}"#],
-                r#"{"a":null,"b":1}"#,
-            ),
+            (vec!["{}", any], any),
         ] {
             let mut conditions = Conditions::default();
             for json in &added {
-                conditions.add(parse(json), stage);
+                conditions.add(parse(json));
             }
             assert_eq!(conditions, parse(expected), "{added:?}");
         }
 
         let mut empty = parse(r#"{"all":[]}"#);
-        empty.add(parse(r#"{"a":1}"#), Stage::Filter);
+        empty.add(parse(r#"{"a":1}"#));
         assert!(empty.check(Stage::Filter).is_err());
     }
 }
