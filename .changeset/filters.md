@@ -10,6 +10,8 @@
 - `{ exists: true }` matches fields that are not missing, null or an empty list.
 - `{ word: 'art' }` matches a whole word or phrase.
 
+The `piq` command has them too, such as `--filter date:gte=2026-10-01` and `--filter from:not:contains=noreply`. So does the Swift library, such as `.filter("from", .not(.contains("noreply")))`.
+
 Breaking changes:
 
 - Every filter matches a list when it matches any of the items. Before, only `contains` did.
