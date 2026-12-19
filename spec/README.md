@@ -31,7 +31,7 @@ Each case creates some files, runs a query, and lists the rows it must return:
 | `filesBase64` | The same, for contents that are not valid UTF-8 |
 | `missingBase` | The base directory is not created |
 | `collection` | The collection, without its `base` |
-| `keys` | `"name"` names row values by their last path segment. The default is the full path |
+| `keys` | `"name"` names row values by their last path segment, or by the whole field name for a wildcard. The default is the full path |
 | `rows` | Expected rows |
 | `error` | Expected failure, instead of `rows`. `error.file` is the file it must name |
 
