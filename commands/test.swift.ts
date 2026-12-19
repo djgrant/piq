@@ -11,7 +11,8 @@ export const swiftTests = defineTask({
   label: "Run the Swift tests",
   run: async (r) => {
     await r.run(buildSwift)
-    const test = ["swift", "test"]
+    // Swift caches the manifest, and would not notice that the engine now exists
+    const test = ["swift", "test", "--manifest-cache", "none"]
     await r.exec(
       process.platform === "linux" ? [...container, ...test, "--scratch-path", "/tmp/build"] : test
     )

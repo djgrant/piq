@@ -19,19 +19,38 @@ let package = Package(
     ]
 )
 
-// Linux needs Swift 6.2 for this kind of bundle
+// The engine that apps download. `pok swift release` writes these values
+let release = ""
+let checksums = [
+    "PiqEngine.xcframework": "",
+    "PiqEngine.artifactbundle": "",
+]
+
 #if os(Linux)
-let engine = "dist/swift/PiqEngine.artifactbundle"
+let engine = "PiqEngine.artifactbundle"
 #else
-let engine = "dist/swift/PiqEngine.xcframework"
+let engine = "PiqEngine.xcframework"
 #endif
 
-// `pok build swift` creates the engine. Until a release has one to download,
-// the package leaves Piq out when it has not been built
-if FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(engine)") {
+var engineTarget: Target?
+// Older versions of Swift cannot read the engine for Linux
+#if !os(Linux) || compiler(>=6.2)
+if FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/dist/swift/\(engine)") {
+    // Created by `pok build swift`, to work on the engine
+    engineTarget = .binaryTarget(name: "PiqEngine", path: "dist/swift/\(engine)")
+} else if !release.isEmpty {
+    engineTarget = .binaryTarget(
+        name: "PiqEngine",
+        url: "https://github.com/djgrant/piq/releases/download/\(release)/\(engine).zip",
+        checksum: checksums[engine]!
+    )
+}
+#endif
+
+if let engineTarget {
     package.products.append(.library(name: "Piq", targets: ["Piq"]))
     package.targets += [
-        .binaryTarget(name: "PiqEngine", path: engine),
+        engineTarget,
         .target(name: "Piq", dependencies: ["PiqEngine"], path: "sdks/swift/Sources/Piq"),
         .testTarget(name: "PiqTests", dependencies: ["Piq"], path: "sdks/swift/Tests/PiqTests"),
     ]
