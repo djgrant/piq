@@ -93,25 +93,6 @@ jobs:
           path: sdks/typescript/platforms/${{ matrix.platform }}/piq.node
           if-no-files-found: error
 
-      - name: Show symbols
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
-        shell: bash {0}
-        run: |
-          cat > /tmp/m.c <<'E'
-          extern char*piq_query(const unsigned char*,unsigned long);int printf(const char*,...);
-          int main(){printf("%s\n",piq_query((void*)"x",1));}
-          E
-          A=$(uname -m); L=$PWD/target/release/libpiq.a; cd /tmp
-          try() { clang m.c $1 -o m 2>&1 | grep -iE 'undefined|referenced|_rust|error' | head -4; ./m && echo "LINKED $2"; rm -f m; }
-          pre() { xcrun ld -r -w -arch $A -platform_version macos 11.0 11.0 -exported_symbol _piq_query -exported_symbol _piq_free -force_load $1 -o $2; }
-          try $L "raw archive"
-          pre $L a.o; try a.o "prelinked, with bitcode"
-          cp $L s.a; chmod u+w s.a; xcrun bitcode_strip -r s.a -o t.a; echo "bitcode_strip archive: $?"
-          pre t.a b.o; nm -m b.o | grep 'eh_personality$'; try b.o "bitcode removed first"
-          cp b.o c.o; xcrun strip -x c.o; try c.o "bitcode removed first, strip -x"
-          xcrun bitcode_strip -r a.o -o d.o; echo "bitcode_strip object: $?"; nm -m d.o | grep 'eh_personality$'; try d.o "bitcode removed last"
-          xcrun strip -x d.o; try d.o "bitcode removed last, strip -x"
-
       - name: Upload the Swift library
         if: runner.os != 'Windows'
         uses: actions/upload-artifact@v7
