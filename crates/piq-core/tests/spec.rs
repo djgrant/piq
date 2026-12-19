@@ -58,11 +58,23 @@ fn run_records(case: &Value) -> Result<Rows, Error> {
         serde_json::from_value(case["query"].clone()).map_err(|e| Error::new(e.to_string()))?;
     let plan = RecordPlan::new(&fields, &query)?;
     if let Some(resolver) = case.get("resolver") {
-        let actual = json!({ "fields": plan.fields(), "limit": plan.resolver_limit() });
-        assert_eq!(actual, *resolver, "{}", case["name"]);
+        let actual = json!({
+            "fields": plan.fields(),
+            "searchedFields": plan.searched_fields(),
+            "limit": plan.resolver_limit(),
+        });
+        let mut expected = resolver.clone();
+        if expected.get("searchedFields").is_none() {
+            expected["searchedFields"] = expected["fields"].clone();
+        }
+        assert_eq!(actual, expected, "{}", case["name"]);
     }
-    // Cases with an error have no records, as the query alone causes it
-    plan.run(&case.get("records").unwrap_or(&json!([])).to_string())
+    let Some(records) = case.get("records") else {
+        // The resolver was not called, so a missing body cannot be the error
+        return plan.searched(true).run("[]");
+    };
+    plan.searched(case["searched"] == true)
+        .run(&records.to_string())
 }
 
 /// Returns a description of the problem when the case fails.

@@ -75,17 +75,21 @@ proptest! {
             let plan = RecordPlan::new(&fields, &serde_json::from_value::<Query>(query.clone()).unwrap());
             let plan = plan.unwrap();
 
-            // A resolver can return every record. It can also apply the filters
-            // and the sort itself, and then stop at the limit
+            // A resolver can return every record. It can also apply the filters,
+            // the search and the sort itself, and then stop at the limit. Piq does
+            // not have to search again in that case
             let mut enough = reference::matching(all.clone(), query);
             let expected = reference::select(enough.clone(), query);
             enough.truncate(plan.resolver_limit().unwrap_or(usize::MAX));
-            for records in [&all, &enough] {
+            for (records, searched) in [(&all, false), (&enough, false), (&enough, true)] {
+                let plan = plan.clone().searched(searched);
                 let records = to_json(records, plan.fields());
                 let actual = run(&plan, &records);
                 if actual.as_ref() != Ok(&expected) {
                     let records: Value = serde_json::from_str(&records).unwrap();
-                    let case = json!({ "fields": fields, "records": records, "query": query });
+                    let case = json!({
+                        "fields": fields, "records": records, "query": query, "searched": searched,
+                    });
                     let problem = format!("expected {expected:?}\n     got {actual:?}");
                     return Err(TestCaseError::fail(format!("{problem}\n\n{case:#}\n")));
                 }

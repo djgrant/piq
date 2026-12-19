@@ -1,5 +1,6 @@
+use crate::search::Search;
 use crate::{Conditions, Constraint};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Which documents and values to return. The JSON form has the same fields.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -10,6 +11,13 @@ pub struct Query {
     pub scan: Conditions,
     /// Conditions on frontmatter fields
     pub filter: Conditions,
+    /// Words that a document has to contain in its params, its frontmatter or its
+    /// body, such as `door code`. Double quotes find a phrase
+    #[serde(
+        deserialize_with = "present_text",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub search: Option<String>,
     /// Paths to return, such as `params.slug` or `frontmatter.*`
     pub select: Vec<String>,
     /// Sort keys. Earlier keys take precedence.
@@ -18,6 +26,11 @@ pub struct Query {
     pub offset: Option<usize>,
     /// The number of rows to return, after sorting and the offset
     pub limit: Option<usize>,
+}
+
+/// Rejects null. Ignoring it would return documents that a search leaves out.
+fn present_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -68,6 +81,25 @@ impl Query {
         self.filter.add(conditions);
     }
 
+    /// Adds a text search. Earlier ones also have to match.
+    pub fn search(mut self, search: impl Into<String>) -> Self {
+        self.add_search(search);
+        self
+    }
+
+    /// Like [`Query::search`], for a query that is already in a variable.
+    pub fn add_search(&mut self, search: impl Into<String>) {
+        let search = search.into();
+        self.search = Some(match self.search.take() {
+            None => search,
+            // Joining an invalid search with another one could make it valid, so
+            // keep it as it is
+            Some(current) if Search::parse(&current).is_err() => current,
+            Some(_) if Search::parse(&search).is_err() => search,
+            Some(current) => format!("{current} {search}"),
+        });
+    }
+
     pub fn sort(mut self, path: impl Into<String>, direction: Direction) -> Self {
         self.sort.push(SortKey {
             path: path.into(),
@@ -84,5 +116,24 @@ impl Query {
     pub fn limit(mut self, limit: usize) -> Self {
         self.limit = Some(limit);
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Query;
+
+    #[test]
+    fn adding_a_search_keeps_the_earlier_one() {
+        let add = |searches: &[&str]| {
+            let mut query = Query::default();
+            searches.iter().for_each(|search| query.add_search(*search));
+            query.search.unwrap()
+        };
+        assert_eq!(add(&["door", "\"a b\"", "code"]), "door \"a b\" code");
+        // Joining any of these would hide the error
+        assert_eq!(add(&["", "door"]), "");
+        assert_eq!(add(&["door", " ", "code"]), " ");
+        assert_eq!(add(&["\"door", "code\""]), "\"door");
     }
 }

@@ -3,6 +3,7 @@
 use crate::conditions::Stage;
 use crate::path_pattern::PathPattern;
 use crate::rows::Column;
+use crate::search::Search;
 use crate::{BodyPart, Collection, Conditions, Constraint, Direction, Error, Query};
 use std::path::{Path, PathBuf};
 
@@ -62,6 +63,7 @@ pub struct Plan {
     pub(crate) keys: Vec<Key>,
     /// The groups in the filter, which also have to match
     pub(crate) filter_groups: Vec<Condition>,
+    pub(crate) search: Search,
     pub(crate) columns: Vec<Column>,
     /// The source of each column
     pub(crate) select: Vec<Field>,
@@ -80,6 +82,7 @@ impl Plan {
     pub fn new(root: &Path, collection: &Collection, query: &Query) -> Result<Self, Error> {
         let pattern = PathPattern::parse(&collection.path)?;
         check_constraints(query)?;
+        let search = parse_search(query)?;
 
         let mut scan = flatten(&query.scan, &mut |name, constraint| {
             // With `not`, a typo in the name would match every file
@@ -131,6 +134,7 @@ impl Plan {
             scan,
             keys,
             filter_groups,
+            search,
             columns,
             select,
             sort,
@@ -155,6 +159,12 @@ pub(crate) fn check_constraints(query: &Query) -> Result<(), Error> {
         conditions.check(stage).map_err(Error::new)?;
     }
     Ok(())
+}
+
+/// Returns the search of a query, which has no terms when the query has none.
+pub(crate) fn parse_search(query: &Query) -> Result<Search, Error> {
+    let search = query.search.as_deref().map(Search::parse);
+    search.unwrap_or(Ok(Search::default())).map_err(Error::new)
 }
 
 /// Returns an error if a sort key is a wildcard.

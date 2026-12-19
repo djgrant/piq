@@ -35,12 +35,15 @@ fn file() -> impl Strategy<Value = Vec<u8>> {
     })
 }
 
-fn every_value(sort: &str, limit: Option<usize>) -> Query {
-    let query = json!({
+fn every_value(sort: &str, limit: Option<usize>, search: Option<&str>) -> Query {
+    let mut query = json!({
         "select": ["params.*", "frontmatter.*", "frontmatter.a", "body.*", "file.path"],
         "sort": [{ "path": sort }],
         "limit": limit,
     });
+    if let Some(search) = search {
+        query["search"] = json!(search);
+    }
     serde_json::from_value(query).unwrap()
 }
 
@@ -62,6 +65,7 @@ proptest! {
         files in vec(file(), 1..5),
         sort in select(&["frontmatter.a", "body.raw", "params.slug"][..]),
         limit in proptest::option::of(0usize..4),
+        search in proptest::option::of(select(&["a", "\"a: \"", "é *"][..])),
     ) {
         let dir = tempfile::tempdir().unwrap();
         for (i, contents) in files.iter().enumerate() {
@@ -69,7 +73,7 @@ proptest! {
         }
         let mut collection = Collection::new(dir.path().to_str().unwrap(), "{slug}.md");
         collection.body = BodyPart::ALL.into();
-        let plan = Plan::new(Path::new("/"), &collection, &every_value(sort, limit)).unwrap();
+        let plan = Plan::new(Path::new("/"), &collection, &every_value(sort, limit, search)).unwrap();
         match plan.run() {
             Ok(rows) => prop_assert!(serde_json::from_str::<Value>(&rows.to_json_documents()).is_ok()),
             // A damaged file is an error that names the file
@@ -92,7 +96,7 @@ proptest! {
         std::fs::write(dir.path().join("x/y.md"), "---\na: 1\n---\n").unwrap();
         let pattern = pattern.concat();
         let collection = Collection::new(dir.path().to_str().unwrap(), pattern);
-        if let Ok(plan) = Plan::new(Path::new("/"), &collection, &every_value("params.a", Some(2))) {
+        if let Ok(plan) = Plan::new(Path::new("/"), &collection, &every_value("params.a", Some(2), Some("a"))) {
             let _ = plan.run();
         }
     }

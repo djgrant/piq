@@ -208,3 +208,44 @@ fn offsets_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (0, 0));
 }
+
+#[test]
+fn searches_do_no_more_work_than_they_need() {
+    let dir = archive();
+    let latest = json!([{ "path": "params.year", "direction": "desc" }]);
+
+    // Only files that are left after the scan are opened
+    let query = json!({ "select": ["params.id"], "scan": { "id": "010" }, "search": "invoice" });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, YEARS));
+    // The body is not needed once the frontmatter has every word
+    assert_eq!(stats.bytes_read, YEARS * FIRST_READ);
+
+    // Nor is it when the filter leaves the file out
+    let query = json!({
+        "select": ["params.id"], "filter": { "kind": "invoice" }, "search": "absent",
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (0, ALL));
+    let invoices = ALL / 10;
+    assert!(stats.bytes_read < ALL * FIRST_READ + invoices * (BODY + 100));
+
+    // A limit stops at the same file as it does with a filter
+    let query = json!({
+        "select": ["params.id"], "search": "invoice", "sort": latest, "limit": 5,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.listed), (5, FILES_PER_YEAR));
+    assert_eq!(stats.opened, FIRST_BATCH + 4 * FIRST_BATCH);
+
+    // The same when an offset leaves some of the rows out
+    let query = json!({
+        "select": ["params.id"], "search": "invoice", "sort": latest, "offset": 3, "limit": 2,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (2, FIRST_BATCH + 4 * FIRST_BATCH));
+
+    let query = json!({ "select": ["params.id"], "search": "invoice", "limit": 0 });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (0, 0));
+}

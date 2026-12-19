@@ -43,7 +43,7 @@ Some rules apply to every case:
 - A field that a document lacks is absent from the row. A field that is null is `null`.
 - A repeated frontmatter key keeps its first value.
 - Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
-- `scan` and `filter` follow the rules in [Filters](#filters) and [Groups](#groups).
+- `scan` and `filter` follow the rules in [Filters](#filters) and [Groups](#groups), and `search` those in [Search](#search).
 - `offset` and `limit` follow the rules in [Offset and limit](#offset-and-limit).
 - A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
 - Accented letters in paths can be one character, or a letter and an accent. Both forms match each other, and params are always returned in the first form (NFC). `file.path` is unchanged.
@@ -172,13 +172,67 @@ An API or a command can let people add to `scan` or `filter` several times. All 
 
 Combining must not hide an error. For example, adding an item to an `all` group without items would make it valid.
 
+### Search
+
+`search` finds documents that contain every word of a text:
+
+```json
+{
+  "filter": { "from": { "contains": "acme" } },
+  "search": "door code",
+  "select": ["file.path"]
+}
+```
+
+It is a part of the query beside `scan` and `filter`. A document has to match all three. A search cannot be in a group, and has no `not`. `search` is always text. Leave it out for a query without a search, because null is an error.
+
+**Words and phrases.** The text of a search is split into terms. Each term is a word or a phrase:
+
+- A double quote (`"`, U+0022) starts a phrase, and the next double quote ends it. Every character between the two quotes is part of the phrase, including spaces at its ends and line breaks.
+- Outside quotes, whitespace as defined by JavaScript's `trim()` separates words. A double quote also ends the word before it, so `a"b c"d` has the terms `a`, `b c` and `d`.
+- Every other character is part of a word, including punctuation, single quotes and curly quotes. There is no way to search for a double quote.
+
+**A document matches when it contains every term.** The terms can be in any order, and each of them can be in a different place. A term matches a text in the same way as `{ "word": term, "ignoreCase": true }` does, with the [rules for whole words](#whole-words). Each term is put in lower case by itself.
+
+**The places** are these texts of a document:
+
+| Place | Texts |
+| --- | --- |
+| `params` | Every param, as a scan tests it. The term is put in NFC for params, and only for params |
+| `frontmatter` | Every field that is text, and every item that is text in a field that is a list |
+| `body.raw` | The whole body as it is written, without the blank lines at its start |
+
+- The document's own fields count, also when the collection does not list them, or does not expose the body.
+- Numbers, booleans, objects and lists inside lists in frontmatter are not searched. A param is always text, so `2024` finds the param `2024`, and does not find the frontmatter number 2024.
+- The names of fields, `file.path` and other parts of the body, such as `body.html`, are not searched.
+- A phrase has to be in one text. It cannot start in one field or list item and continue in another.
+
+| Search | Text | Matches | Why |
+| --- | --- | --- | --- |
+| `door code` | `The **door** code` | Yes | Both words are in the text |
+| `"door code"` | `The **door** code` | No | Formatting is part of the text, so it splits the phrase |
+| `"door code"` | `door`, a line break, `code` | No | A phrase matches spaces and line breaks exactly |
+| `code,` | `The code` | No | The comma is part of the word |
+| `"door code"` | `Door code.` | Yes | Case is ignored, and punctuation ends a word |
+
+**Invalid searches are errors**, even when no file matches the query:
+
+- A value that is not text, which includes null.
+- A text without any terms, such as an empty text or only whitespace.
+- A phrase that is empty or only has whitespace, also beside other terms.
+- A double quote that is not closed.
+
+**Repeated searches** all have to match, as repeated filters do. An API or a command that lets people search several times joins the texts with a space between them, because a query only has one `search`. Joining must not hide an error. A text without any terms, or with an odd number of double quotes, is an error by itself, so it must not be joined with another text.
+
+**Files** are only opened when they are left after the scan. A search opens all of those, unless the query has enough rows for its limit. It reads the frontmatter as a filter does, so a file without frontmatter is an error, also when its params contain every term.
+
 ### Offset and limit
 
 `offset` is the number of rows to leave out from the start, and `limit` is the largest number of rows to return. Both are integers of 0 or more, and any other number or type is an error. Both are optional, and each works without the other. Null means the same as leaving them out.
 
 A query does these steps in this order:
 
-1. Apply `scan` and `filter`.
+1. Apply `scan`, `filter` and `search`.
 2. Sort, with the file path to order rows that tie.
 3. Leave out the first `offset` rows.
 4. Return the first `limit` of the rows that remain.
@@ -187,7 +241,7 @@ An offset past the last row returns no rows, and is not an error. A limit of 0 a
 
 The sum of the offset and the limit can be larger than the largest integer of a language, so adding them must not overflow. Cases use values up to 2<sup>53</sup> − 1.
 
-With both, the engine stops once it has enough rows for the two together. It does not read the bodies of the rows that it leaves out, unless the query sorts by the body. Without a filter, and when every sort key comes from the path, it does not open their files either.
+With both, the engine stops once it has enough rows for the two together. It does not read the bodies of the rows that it leaves out, unless the query sorts by the body or has to search them. Without a filter or a search, and when every sort key comes from the path, it does not open their files either.
 
 ### Custom resolvers
 
@@ -210,24 +264,25 @@ A custom resolver is code that fetches records from somewhere other than Markdow
 | Field | Meaning |
 | --- | --- |
 | `fields` | Every field that the resolver has |
-| `records` | What the resolver returns. Cases with an `error` do not have it |
-| `resolver` | Optional. The fields and the limit that piq must give to the resolver. The order of the fields does not matter to a resolver |
+| `records` | What the resolver returns. A case with an `error` only has them when they cause the error |
+| `searched` | `true` when the resolver says that it has already searched the text. The default is `false` |
+| `resolver` | Optional. The `fields`, the `searchedFields` and the `limit` that piq must give to the resolver. The order of the fields does not matter to a resolver. A case without `searchedFields` expects the same list as in `fields` |
 | `keys`, `rows`, `error` | The same as for files |
 
 A query runs in this order:
 
-1. Piq checks the query. Every `error` in the cases has to occur here, before the resolver is called.
+1. Piq checks the query. When a case has an `error` and no `records`, the error has to occur here, before the resolver is called.
 2. The resolver receives the query, with the list of fields that it uses and without its offset. It returns every record that might match. It can return others too.
-3. Piq applies the steps in [Offset and limit](#offset-and-limit) to the records, also when the resolver has already filtered or sorted them. It then selects.
+3. Piq applies the steps in [Offset and limit](#offset-and-limit) to the records, also when the resolver has already filtered or sorted them. It only leaves out the search, and only when the resolver says that it has [already searched](#searching-records). It then selects.
 
 **Fields.** The resolver lists the full path of each of its fields, such as `frontmatter.from`. The namespaces are `params`, `frontmatter`, `body` and `file`. A path that ends in `.*` is an error in this list.
 
 - A query that uses any other field is an error, in `select`, `scan`, `filter` or `sort`. This includes a scan for null, and a wildcard for a namespace without fields.
 - Only a whole namespace has a wildcard, such as `frontmatter.*`. `frontmatter.a.*` is an unknown field.
 - A wildcard in `select` stands for the fields in the list. Values that the resolver does not list are ignored.
-- The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded.
+- The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded. With a search, it also receives every field that piq searches.
 
-**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, or when the sum is larger than 2<sup>53</sup> − 1. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does.
+**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, or when the sum is larger than 2<sup>53</sup> − 1. A resolver can only stop at the limit when it has applied every filter, the search and the sort exactly as piq does. When it says that it has searched, its own search takes the place of piq's.
 
 **Records.** A record groups its values by namespace. A namespace can be missing or null when the record has no values in it.
 
@@ -235,13 +290,39 @@ A query runs in this order:
 - Values are returned as the resolver gave them. Params can be numbers or booleans, and their accents keep their form.
 - A scan tests a param as the text that JavaScript's `String()` gives, in NFC. A param that is null counts as missing. A `sort` uses the value itself, so params that are numbers sort as numbers.
 
+#### Searching records
+
+The resolver receives the text of the `search` as the query has it, after repeated searches are joined. It can use a search of its own, such as Gmail's, which can follow other rules. It then returns `searched: true` beside its records. Piq does not search these records, as it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit.
+
+A resolver decides this for each query. `searched` has no effect when the query has no search.
+
+Otherwise, piq searches the fields that the resolver lists in `params` and `frontmatter`, and `body.raw`. The rules are those in [Search](#search). A param that is a number or a boolean is searched as the text that a scan tests.
+
+**The fields** that a resolver receives depend on who searches, so it receives two lists:
+
+| List | Fields |
+| --- | --- |
+| `fields` | Those that the query selects, filters or sorts by. With a search, also every field in the resolver's list that piq searches |
+| `searchedFields` | Those that the query selects, filters or sorts by. These are enough when the resolver returns `searched: true`, so it does not have to fetch bodies that nobody selects |
+
+Without a search, both lists are the same.
+
+**Records without a body are an error** when piq has to search them, because piq would otherwise miss matches:
+
+- The resolver does not list `body.raw`. This is an error after every call that does not return `searched: true`, even when there are no records or the limit is 0.
+- A record that matches the scan and the filter has no text in `body.raw`. This includes null, and records in which the other fields contain every term. Empty text is valid, and is what a resolver returns for a document without a body.
+
+These errors can only occur after the resolver returns, as only its answer shows whether it has searched.
+
+`staticContent` searches its items by the same rules. It has no list of fields, so it searches every param and every frontmatter field of an item, and each item that matches the scan and the filter needs text in `body.raw`.
+
 ### Other tests
 
 Cases only cover what someone thought of, so other tests run random queries on random documents, or check what rows cannot show:
 
 | Test | Checks |
 | --- | --- |
-| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans and filters only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans, filters and searches only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit or has already searched. Damaged files and invalid patterns never cause a crash |
 | `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
@@ -318,9 +399,9 @@ To query such a collection, piq runs the generator again with `PIQ_QUERY` set:
 }
 ```
 
-`scan` and `filter` can be [groups](#groups). `limit` is null when the query does not have one.
+`scan` and `filter` can be [groups](#groups). `limit` is null when the query does not have one. When the query has a [search](#search), `search` is its text. Otherwise the key is missing.
 
-The generator must follow the same rules as the engine. An invalid filter or group is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the sort and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
+The generator must follow the same rules as the engine. An invalid filter, group or search is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the search, the sort and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
 
 ```json
 { "rows": [{ "params": { "id": "docs" } }] }

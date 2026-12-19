@@ -261,7 +261,7 @@ fn document(template: &'static Template) -> impl Strategy<Value = Document> {
         option::weighted(0.1, 8000usize..8300),
         any::<(bool, bool)>(),
         0usize..3,
-        "[a-c#*` -]{0,3}(\n[a-c#*` -]{0,5}){0,3}",
+        body(),
     )
         .prop_map(
             |(path, fields, padding, (crlf, mark), blank_lines, body)| Document {
@@ -277,6 +277,62 @@ fn document(template: &'static Template) -> impl Strategy<Value = Document> {
                 body: body.trim_start_matches('\n').to_owned(),
             },
         )
+}
+
+/// Short lines of syntax and single letters, or the texts that fields have.
+fn body() -> impl Strategy<Value = String> {
+    let texts = vec(select(STRINGS), 1..4).prop_map(|texts| {
+        let texts: Vec<&str> = texts.into_iter().map(|(text, _)| text).collect();
+        texts.join(" ")
+    });
+    prop_oneof![
+        2 => "[a-c#*` -]{0,3}(\n[a-c#*` -]{0,5}){0,3}",
+        1 => texts,
+    ]
+}
+
+/// Words and phrases, which can touch each other as in `a"b c"`.
+fn search() -> impl Strategy<Value = String> {
+    let term = select(
+        &[
+            "a",
+            "A",
+            "b",
+            "c",
+            "art",
+            "HELLO",
+            "world",
+            "hello world",
+            "a a",
+            "a b",
+            "a\nb",
+            " a",
+            "x y",
+            "é",
+            "É",
+            "e\u{301}",
+            "ñ",
+            "N\u{303}",
+            "2024",
+            "10",
+            "true",
+            "日",
+            "本",
+            "🎉",
+            "❤",
+            "-",
+            "*",
+            "#",
+            "a:b#c",
+        ][..],
+    );
+    let term = (term, any::<bool>()).prop_map(|(term, quoted)| {
+        match quoted || term.contains([' ', '\n']) {
+            true => format!("\"{term}\""),
+            false => format!("{term} "),
+        }
+    });
+    vec(term, 1..4).prop_map(|terms| terms.concat())
 }
 
 fn scalar() -> impl Strategy<Value = (Value, String)> {
@@ -439,8 +495,9 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
             2 => (6usize..40).prop_map(Some),
             1 => Just(Some(usize::MAX)),
         ],
+        option::weighted(0.25, search()),
     )
-        .prop_map(|(scan, filter, select, sort, limit, offset)| {
+        .prop_map(|(scan, filter, select, sort, limit, offset, search)| {
             let sort: Vec<Value> = sort
                 .into_iter()
                 .map(|(path, direction)| json!({ "path": path, "direction": direction }))
@@ -451,6 +508,9 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
                 "select": select,
                 "sort": sort,
             });
+            if let Some(search) = search {
+                query["search"] = json!(search);
+            }
             if let Some(limit) = limit {
                 query["limit"] = json!(limit);
             }

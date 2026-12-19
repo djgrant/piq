@@ -32,6 +32,7 @@ mod plan;
 mod query;
 mod records;
 mod rows;
+mod search;
 mod unicode;
 mod value;
 

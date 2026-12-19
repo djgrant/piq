@@ -1,7 +1,8 @@
 //! Applies queries to the records that a custom resolver fetched.
 
-use crate::plan::{check_constraints, flatten, wildcard_sort, Condition};
+use crate::plan::{check_constraints, flatten, parse_search, wildcard_sort, Condition};
 use crate::rows::Column;
+use crate::search::Search;
 use crate::unicode::compose;
 use crate::value::compare;
 use crate::{Direction, Error, Query, Rows, Value};
@@ -11,6 +12,9 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 const NAMESPACES: [&str; 4] = ["params", "frontmatter", "body", "file"];
+
+/// The field that a search looks in for the body.
+const BODY: &str = "body.raw";
 
 /// The largest integer that every language can read from JSON exactly.
 const MAX_INTEGER: u64 = (1 << 53) - 1;
@@ -45,8 +49,11 @@ pub struct RecordPlan {
     /// The fields that the query uses. The indexes in the other properties refer
     /// to this list
     fields: Vec<String>,
+    /// How many fields the query uses without its search. These come first
+    without_search: usize,
     scan: Vec<Condition>,
     filter: Vec<Condition>,
+    search: Search,
     columns: Vec<Column>,
     /// The source of each column
     select: Vec<Source>,
@@ -74,6 +81,7 @@ impl RecordPlan {
             check_field(field)?;
         }
         check_constraints(query)?;
+        let search = parse_search(query)?;
 
         let mut used = vec![];
         let mut index = |path: &str| {
@@ -117,11 +125,21 @@ impl RecordPlan {
             Ok((index(&key.path)?, key.direction))
         });
         let sort = sort.collect::<Result<_, Error>>()?;
+        let without_search = used.len();
+        if !search.is_empty() {
+            for field in fields.iter().filter(|field| is_searched(field)) {
+                if !used.contains(field) {
+                    used.push(field.clone());
+                }
+            }
+        }
 
         Ok(Self {
             fields: used,
+            without_search,
             scan,
             filter,
+            search,
             columns: query.select.iter().map(|path| Column::new(path)).collect(),
             select,
             sort,
@@ -130,9 +148,26 @@ impl RecordPlan {
         })
     }
 
-    /// Returns the fields that the records need, with wildcards expanded.
+    /// Returns the fields that the records need, with wildcards expanded. With a
+    /// search, this includes every field that piq searches.
     pub fn fields(&self) -> &[String] {
         &self.fields
+    }
+
+    /// Returns the fields that the records need when the resolver has already
+    /// searched them.
+    pub fn searched_fields(&self) -> &[String] {
+        &self.fields[..self.without_search]
+    }
+
+    /// Sets whether the resolver has already searched the text. [`Self::run`] then
+    /// does not search again, as it cannot check the result of another search.
+    pub fn searched(mut self, searched: bool) -> Self {
+        if searched {
+            self.search = Search::default();
+            self.fields.truncate(self.without_search);
+        }
+        self
     }
 
     /// Returns the limit to give to the resolver, which is the sum of the
@@ -147,19 +182,29 @@ impl RecordPlan {
         }
     }
 
-    /// Filters and sorts the records, applies the offset and the limit, and
-    /// selects. Records that tie keep their order.
+    /// Filters, searches and sorts the records, applies the offset and the limit,
+    /// and selects. Records that tie keep their order.
     ///
     /// `records` is a JSON array. Each record groups its values by namespace,
     /// such as `{"params": {"slug": "a"}}`. Values that the query does not use
-    /// are ignored.
+    /// are ignored. With a search, a record that passes the scan and the filter
+    /// but has no body is an error.
     pub fn run(&self, records: &str) -> Result<Rows, Error> {
+        if !self.search.is_empty() && !self.fields.iter().any(|field| field == BODY) {
+            return Err(Error::new(format!(
+                "Cannot search, as the resolver has no '{BODY}' field. Add it, or say that the \
+                 resolver has already searched the text"
+            )));
+        }
         let records: Vec<Record> = serde_json::from_str(records)
             .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
-        let values = records
-            .into_iter()
-            .map(|mut record| self.fields.iter().map(|path| record.take(path)).collect());
-        let mut found: Vec<Values> = values.filter(|values| self.matches(values)).collect();
+        let mut found: Vec<Values> = vec![];
+        for mut record in records {
+            let values = self.fields.iter().map(|path| record.take(path)).collect();
+            if self.matches(&values) && self.contains_search(&values)? {
+                found.push(values);
+            }
+        }
 
         found.sort_by(|a, b| {
             self.sort
@@ -189,6 +234,34 @@ impl RecordPlan {
             .all(|condition| condition.matches(&|i, c| c.matches(values[i].as_ref())))
     }
 
+    /// Searches a record. It has to have a body, even when the search finds
+    /// everything in the other fields, so that a resolver that forgets the body
+    /// always gets an error.
+    fn contains_search(&self, values: &Values) -> Result<bool, Error> {
+        if self.search.is_empty() {
+            return Ok(true);
+        }
+        let mut missing = self.search.start();
+        for (field, value) in self.fields.iter().zip(values) {
+            if field == BODY {
+                let Some(Value::String(body)) = value else {
+                    return Err(Error::new(format!(
+                        "Cannot search a record without text in '{BODY}'. Return the body, or empty \
+                         text if there is none, or say that the resolver has already searched the text"
+                    )));
+                };
+                missing.look_in(body);
+            } else if field.starts_with("params.") {
+                if let Some(param) = param_text(value.as_ref()) {
+                    missing.look_in_param(&param);
+                }
+            } else if let (true, Some(value)) = (is_searched(field), value) {
+                missing.look_in_value(value);
+            }
+        }
+        Ok(missing.is_empty())
+    }
+
     fn value(&self, source: &Source, values: &Values) -> Option<Value> {
         match source {
             Source::Field(i) => values[*i].clone(),
@@ -201,6 +274,11 @@ impl RecordPlan {
             }
         }
     }
+}
+
+/// Returns whether a search looks in a field.
+fn is_searched(field: &str) -> bool {
+    field == BODY || field.starts_with("params.") || field.starts_with("frontmatter.")
 }
 
 fn check_field(field: &str) -> Result<(), Error> {
