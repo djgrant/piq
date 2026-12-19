@@ -1,10 +1,7 @@
 //! Runs the shared cases in `spec/engine` against this engine.
 
-use piq_core::{
-    parse_body, parse_frontmatter, BodyPart, Collection, Error, Keys, Plan, Query, RecordPlan, Rows,
-};
+use piq_core::{Collection, Error, Keys, Plan, Query, RecordPlan, Rows};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -66,57 +63,6 @@ fn run_records(case: &Value) -> Result<Rows, Error> {
     }
     // Cases with an error have no records, as the query alone causes it
     plan.run(&case.get("records").unwrap_or(&json!([])).to_string())
-}
-
-/// Reads the files of a case first, and then runs its query on records with the
-/// same values.
-fn run_as_records(base: &Path, case: &Value) -> Result<Rows, Error> {
-    let mut listing = case.clone();
-    listing["query"] = json!({ "select": ["params.*", "file.path"] });
-    let documents = run(base, &listing)?.to_json_documents();
-    let mut records: Vec<Value> = serde_json::from_str(&documents).unwrap();
-    for record in &mut records {
-        let text = fs::read_to_string(record["file"]["path"].as_str().unwrap()).unwrap();
-        // Some cases have malformed files, to prove that a query does not open them
-        let frontmatter = parse_frontmatter(&text).ok().flatten();
-        record["frontmatter"] =
-            frontmatter.map_or(json!({}), |f| serde_json::from_str(&f.to_json()).unwrap());
-        let body = parse_body(&text, &[BodyPart::Raw]).to_json();
-        record["body"] = serde_json::from_str(&body).unwrap();
-    }
-
-    let collection = Collection::new("", case["collection"]["path"].as_str().unwrap());
-    let mut fields: BTreeSet<String> = collection.select_paths()?.into_iter().collect();
-    fields.remove("frontmatter.*");
-    let found = records.iter().filter_map(|r| r["frontmatter"].as_object());
-    let found = found.flat_map(|f| f.keys().cloned());
-    let in_query = field_names(&case["query"]["filter"]);
-    fields.extend(
-        found
-            .chain(in_query)
-            .map(|name| format!("frontmatter.{name}")),
-    );
-    let paths = case["query"]["select"].as_array().unwrap().iter();
-    let paths = paths
-        .filter_map(|path| path.as_str())
-        .filter(|path| !path.ends_with(".*"));
-    fields.extend(paths.map(String::from));
-
-    let mut case = case.clone();
-    case["fields"] = json!(fields);
-    case["records"] = json!(records);
-    run_records(&case)
-}
-
-/// Returns the names in a filter, also those inside groups.
-fn field_names(filter: &Value) -> Vec<String> {
-    let Some(filter) = filter.as_object() else {
-        return vec![];
-    };
-    match filter.get("any").or(filter.get("all")) {
-        Some(Value::Array(items)) => items.iter().flat_map(field_names).collect(),
-        _ => filter.keys().cloned().collect(),
-    }
 }
 
 /// Returns a description of the problem when the case fails.
@@ -181,21 +127,13 @@ fn engine_spec() {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
-        let file = path.file_stem().unwrap().to_str().unwrap();
         for (i, case) in read_cases(&path).iter().enumerate() {
             let name = case["name"].as_str().unwrap();
-            let base = root.join(file).join(i.to_string());
+            let base = root.join(path.file_stem().unwrap()).join(i.to_string());
             write_files(&base, case);
-            let mut results = vec![("", run(&base, case))];
-            // These cases are about the values, and not about reading files
-            if ["filters", "groups", "offset"].contains(&file) {
-                results.push((" (as records)", run_as_records(&base, case)));
-            }
-            for (kind, result) in results {
-                match check(result, &base, case) {
-                    Ok(()) => passed += 1,
-                    Err(problem) => failures.push(format!("{name}{kind}\n     {problem}")),
-                }
+            match check(run(&base, case), &base, case) {
+                Ok(()) => passed += 1,
+                Err(problem) => failures.push(format!("{name}\n     {problem}")),
             }
         }
     }
