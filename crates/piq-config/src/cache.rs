@@ -67,6 +67,9 @@ impl Cache {
         if manifest.uncacheable.is_some() || manifest.inputs.is_empty() {
             return;
         }
+        // Taken before the check below. A change after this point then makes the
+        // entry out of date
+        let fingerprints = fingerprints(manifest, config);
         // If a file changed while the generator ran, the manifest may be based
         // on the old contents
         let root = root(config);
@@ -79,7 +82,7 @@ impl Cache {
         }
         let entry = Entry {
             piq: VERSION.into(),
-            fingerprints: fingerprints(manifest, config),
+            fingerprints,
             manifest: manifest.clone(),
         };
         // The cache is optional, so a read-only or full disk is not an error
