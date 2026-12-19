@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Query {
-    /// Constraints on path params, which are checked without opening files
+    /// Constraints on path params, which are checked without opening files. A
+    /// null places no constraint
     pub scan: IndexMap<String, Constraint>,
     /// Constraints on frontmatter fields
     pub filter: IndexMap<String, Constraint>,

@@ -88,7 +88,7 @@ const TEMPLATES: &[Template] = &[
 
 const NAMES: &[&str] = &[
     "2023", "2024", "9", "10", "a", "b", "B", "a-b", "x y", "é", "É", "🎉", "ﬀ", "[x]", "a.b",
-    ".hidden", "readme", "n\u{303}",
+    ".hidden", "readme", "n\u{303}", "0x10", "1e1", "Art a", "party", "a日b",
 ];
 
 const FIELDS: &[&str] = &["title", "n", "tags", "v"];
@@ -115,6 +115,10 @@ const STRINGS: &[(&str, &str)] = &[
     ("", "\"\""),
     (" padded ", "\" padded \""),
     ("[x]", "'[x]'"),
+    ("party art", "party art"),
+    ("ba a a", "ba a a"),
+    ("日本art", "日本art"),
+    ("e\u{301}", "e\u{301}"),
 ];
 
 const NUMBERS: &[(f64, &str)] = &[
@@ -320,19 +324,45 @@ fn field() -> impl Strategy<Value = (Option<Value>, String)> {
     ]
 }
 
-fn constraint(value: impl Strategy<Value = Value>) -> impl Strategy<Value = Value> {
-    let text = select(&["", "a", "A", "0", "2", "hel", "É", "é", "🎉", "-"][..]);
-    prop_oneof![
-        4 => value.prop_flat_map(|value| {
-            (Just(value), any::<(bool, bool)>()).prop_map(|(value, (operator, ignore_case))| {
-                match operator {
-                    true => json!({ "equals": value, "ignoreCase": ignore_case }),
-                    false => value,
-                }
-            })
-        }),
-        2 => (text, any::<bool>())
+fn constraint(value: BoxedStrategy<Value>) -> impl Strategy<Value = Value> {
+    let part = select(&["", "a", "A", "0", "2", "hel", "É", "é", "🎉", "-"][..]);
+    let word = select(
+        &[
+            "a", "A", "b", "art", "hello", "a-b", "x y", "é", "É", "e", "2024", "10", "日", "本",
+            "-", "🎉", "ñ", "a a",
+        ][..],
+    );
+    let text_bound = select(&["", "10", "2024", "B", "a", "b", "é", "ñ", "🎉", "ﬀ"][..]);
+    let number_bound = select(&[-3.0, 0.0, 1.5, 9.0, 10.0, 16.0, 2024.0][..]);
+    let test = prop_oneof![
+        4 => value.clone(),
+        2 => (value.clone(), any::<bool>())
+            .prop_map(|(value, ignore_case)| json!({ "equals": value, "ignoreCase": ignore_case })),
+        2 => (part, any::<bool>())
             .prop_map(|(text, ignore_case)| json!({ "contains": text, "ignoreCase": ignore_case })),
+        3 => (word, any::<bool>())
+            .prop_map(|(text, ignore_case)| json!({ "word": text, "ignoreCase": ignore_case })),
+        2 => (vec(value, 0..4), any::<bool>())
+            .prop_map(|(values, ignore_case)| json!({ "in": values, "ignoreCase": ignore_case })),
+        1 => any::<bool>().prop_map(|exists| json!({ "exists": exists })),
+        2 => range(text_bound.prop_map(|bound| json!(bound))),
+        2 => range(number_bound.prop_map(|bound| json!(bound))),
+    ];
+    (test, prop_oneof![6 => Just(0), 3 => Just(1), 1 => Just(2)])
+        .prop_map(|(test, nots)| (0..nots).fold(test, |inner, _| json!({ "not": inner })))
+}
+
+fn range(bound: impl Strategy<Value = Value> + Clone) -> impl Strategy<Value = Value> {
+    let lower = (select(&["gt", "gte"][..]), bound.clone());
+    let upper = (select(&["lt", "lte"][..]), bound);
+    prop_oneof![
+        lower
+            .clone()
+            .prop_map(|(name, bound)| json!({ name: bound })),
+        upper
+            .clone()
+            .prop_map(|(name, bound)| json!({ name: bound })),
+        (lower, upper).prop_map(|((gt, a), (lt, b))| json!({ gt: a, lt: b })),
     ]
 }
 
@@ -348,7 +378,7 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
         1 => select(&[9, 10, 2024][..]).prop_map(|n| json!(n)),
         1 => Just(Value::Null),
     ];
-    // Unknown params are rare, as they make the whole result empty
+    // Unknown params are rare, as they usually make the whole result empty
     let param = prop_oneof![9 => select(params), 1 => select(names)];
     let paths: Vec<String> = params
         .iter()
@@ -367,9 +397,12 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
         .collect();
     let some = 1..selectable.len();
     (
-        vec((param, constraint(param_value)), 0..3),
+        vec((param, constraint(param_value.boxed())), 0..3),
         vec(
-            (select(FIELDS), constraint(scalar().prop_map(|(v, _)| v))),
+            (
+                select(FIELDS),
+                constraint(scalar().prop_map(|(v, _)| v).boxed()),
+            ),
             0..2,
         ),
         subsequence(selectable, some),

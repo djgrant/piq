@@ -8,6 +8,7 @@ use crate::Row;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::cmp::Ordering;
+use std::sync::LazyLock;
 
 pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
     let regex = Regex::new(collection.template.regex).unwrap();
@@ -34,13 +35,14 @@ pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
 
     documents.retain(|document| {
         let scan = query["scan"].as_object().unwrap().iter().all(|(name, c)| {
-            let c = scan_constraint(c);
-            c.is_null() || matches(&c, document.get(&format!("params.{name}")))
+            // Params are never null, so a scan for null places no constraint
+            let is_null = c.is_null() || c.get("equals").is_some_and(Value::is_null);
+            is_null || matches(c, document.get(&format!("params.{name}")), true)
         });
         let filter = query["filter"].as_object().unwrap();
         scan && filter
             .iter()
-            .all(|(name, c)| matches(c, document.get(&format!("frontmatter.{name}"))))
+            .all(|(name, c)| matches(c, document.get(&format!("frontmatter.{name}")), false))
     });
 
     documents.sort_by(|a, b| {
@@ -87,47 +89,116 @@ fn composed(text: &str) -> String {
     text.replace("n\u{303}", "ñ")
 }
 
-/// Params are strings, so a scan compares its value as a string. Returns null
-/// for a scan of null, which places no constraint.
-fn scan_constraint(constraint: &Value) -> Value {
-    let text = |value: &Value| match value {
-        Value::Number(n) => json!(n.to_string()),
-        Value::String(text) => json!(composed(text)),
-        other => other.clone(),
-    };
-    match constraint.get("equals") {
-        Some(Value::Null) => Value::Null,
-        Some(value) => json!({ "equals": text(value), "ignoreCase": constraint["ignoreCase"] }),
-        None if constraint.is_object() => {
-            json!({ "contains": text(&constraint["contains"]), "ignoreCase": constraint["ignoreCase"] })
-        }
-        None => text(constraint),
+/// Tests a param or a field, which is `None` when the document lacks it.
+fn matches(constraint: &Value, actual: Option<&Value>, is_param: bool) -> bool {
+    if !constraint.is_object() {
+        return matches(&json!({ "equals": constraint }), actual, is_param);
+    }
+    if let Some(inner) = constraint.get("not") {
+        return !matches(inner, actual, is_param);
+    }
+    if let Some(expected) = constraint.get("exists") {
+        let exists = actual.is_some_and(|value| *value != Value::Null && *value != json!([]));
+        return *expected == json!(exists);
+    }
+    match actual {
+        None => false,
+        Some(Value::Array(items)) => items
+            .iter()
+            .any(|item| matches_one(constraint, item, is_param)),
+        Some(value) => matches_one(constraint, value, is_param),
     }
 }
 
-fn matches(constraint: &Value, actual: Option<&Value>) -> bool {
-    let Some(actual) = actual else { return false };
-    let fold = |text: &str| match constraint.get("ignoreCase") {
-        Some(Value::Bool(true)) => text.to_lowercase(),
-        _ => text.to_owned(),
-    };
-    if let Some(text) = constraint.get("contains") {
-        let contains = |value: &Value| {
-            value
-                .as_str()
-                .is_some_and(|s| fold(s).contains(&fold(text.as_str().unwrap())))
-        };
-        return match actual {
-            Value::Array(items) => items.iter().any(contains),
-            value => contains(value),
-        };
+/// Tests a value that is not a list, or an item of a list.
+fn matches_one(constraint: &Value, actual: &Value, is_param: bool) -> bool {
+    if actual.is_object() || actual.is_array() {
+        return false;
     }
-    match (constraint.get("equals").unwrap_or(constraint), actual) {
+    let fold = |text: &str| {
+        let text = if is_param {
+            composed(text)
+        } else {
+            text.to_owned()
+        };
+        match constraint.get("ignoreCase") {
+            Some(Value::Bool(true)) => text.to_lowercase(),
+            _ => text,
+        }
+    };
+    let equals = |expected: &Value| match (expected, actual) {
+        (Value::Null, _) if is_param => false,
+        (Value::Number(a), Value::String(b)) if is_param => a.to_string() == *b,
         (Value::String(a), Value::String(b)) => fold(a) == fold(b),
         (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
-        (_, Value::Array(_) | Value::Object(_)) => false,
         (a, b) => a == b,
+    };
+    if let Some(expected) = constraint.get("equals") {
+        return equals(expected);
     }
+    if let Some(values) = constraint.get("in") {
+        return values.as_array().unwrap().iter().any(equals);
+    }
+    if let Some(text) = constraint.get("contains") {
+        let text = fold(text.as_str().unwrap());
+        return actual.as_str().is_some_and(|s| fold(s).contains(&text));
+    }
+    if let Some(word) = constraint.get("word") {
+        let word = fold(word.as_str().unwrap());
+        return actual.as_str().is_some_and(|s| has_word(&fold(s), &word));
+    }
+    let within = |name: &str, accepts: fn(Ordering) -> bool| {
+        let Some(bound) = constraint.get(name) else {
+            return true;
+        };
+        let order = match (actual, bound) {
+            (Value::String(a), Value::String(b)) => Some(compare_text(Some(a), Some(b))),
+            (Value::String(a), Value::Number(b)) if is_param => {
+                number(a).and_then(|a| a.partial_cmp(&b.as_f64().unwrap()))
+            }
+            (Value::Number(a), Value::Number(b)) => a.as_f64().partial_cmp(&b.as_f64()),
+            _ => None,
+        };
+        order.is_some_and(accepts)
+    };
+    within("gt", Ordering::is_gt)
+        && within("gte", Ordering::is_ge)
+        && within("lt", Ordering::is_lt)
+        && within("lte", Ordering::is_le)
+}
+
+static LETTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}\p{M}]$").unwrap());
+static NO_SPACES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}]$").unwrap()
+});
+
+/// Looks for a word at every position of the text.
+fn has_word(text: &str, word: &str) -> bool {
+    let text: Vec<String> = text.chars().map(String::from).collect();
+    let length = word.chars().count();
+    let is_boundary = |at: usize| {
+        if at == 0 || at == text.len() {
+            return true;
+        }
+        let sides = [&text[at - 1], &text[at]];
+        !sides.iter().all(|c| LETTER.is_match(c)) || sides.iter().any(|c| NO_SPACES.is_match(c))
+    };
+    (0..text.len()).any(|start| {
+        let end = start + length;
+        end <= text.len()
+            && text[start..end].concat() == word
+            && is_boundary(start)
+            && is_boundary(end)
+    })
+}
+
+/// Reads a param as a number. Covers the forms that the random names use.
+fn number(text: &str) -> Option<f64> {
+    if let Some(digits) = text.strip_prefix("0x") {
+        return u32::from_str_radix(digits, 16).ok().map(f64::from);
+    }
+    let decimal = Regex::new(r"^[0-9]+(\.[0-9]*)?(e[0-9]+)?$").unwrap();
+    decimal.is_match(text).then(|| text.parse().unwrap())
 }
 
 fn compare(a: Option<&Value>, b: Option<&Value>, descending: bool) -> Ordering {

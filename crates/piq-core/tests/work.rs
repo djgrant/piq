@@ -63,6 +63,20 @@ fn queries_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!(stats.opened, rows);
 
+    // So does every other test of a param
+    for (constraint, expected) in [
+        (json!({ "in": ["001", "002"] }), 2 * YEARS),
+        (json!({ "gte": 190 }), 10 * YEARS),
+        (json!({ "gte": "010", "lt": "020" }), 10 * YEARS),
+        (json!({ "word": "007" }), YEARS),
+        (json!({ "not": { "lt": 199 } }), YEARS),
+        (json!({ "exists": false }), 0),
+    ] {
+        let query = json!({ "select": ["frontmatter.n"], "scan": { "id": constraint } });
+        let (rows, stats) = run(&dir, query);
+        assert_eq!((rows, stats.opened), (expected, expected), "{constraint}");
+    }
+
     // Frontmatter does not need the body
     let (rows, stats) = run(&dir, json!({ "select": ["frontmatter.*"] }));
     assert_eq!((rows, stats.opened), (ALL, ALL));
@@ -105,6 +119,7 @@ fn queries_do_no_more_work_than_they_need() {
     for query in [
         json!({ "select": ["frontmatter.n"], "limit": 0 }),
         json!({ "select": ["frontmatter.n"], "scan": { "missing": "x" } }),
+        json!({ "select": ["frontmatter.n"], "scan": { "missing": { "exists": true } } }),
     ] {
         let (rows, stats) = run(&dir, query);
         assert_eq!((rows, stats.opened), (0, 0));

@@ -1,0 +1,2760 @@
+[
+  {
+    "name": "a range with one bound matches numbers only",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": 9
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "ten"
+      }
+    ]
+  },
+  {
+    "name": "a range can include its bound",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gte": 9
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "nine"
+      },
+      {
+        "params.id": "ten"
+      },
+      {
+        "params.id": "list"
+      }
+    ]
+  },
+  {
+    "name": "a lower and an upper bound work together",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gte": 9,
+          "lt": 10
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "nine"
+      },
+      {
+        "params.id": "list"
+      }
+    ]
+  },
+  {
+    "name": "one item has to be within both bounds",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": 3,
+          "lt": 6
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a range of text matches text only",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "lte": "b"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "text"
+      },
+      {
+        "params.id": "word"
+      }
+    ]
+  },
+  {
+    "name": "a range that no value fits matches nothing",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": 10,
+          "lt": 9
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a range of dates compares text",
+    "files": {
+      "a.md": "---\nv: 2026-09-30\n---\n",
+      "b.md": "---\nv: 2026-10-01\n---\n",
+      "c.md": "---\nv: 2026-12-15\n---\n",
+      "d.md": "---\nv: 2026-12-16\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gte": "2026-10-01",
+          "lt": "2026-12-16"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a range of text uses UTF-16 order",
+    "files": {
+      "low.md": "---\nv: a\n---\n",
+      "emoji.md": "---\nv: \"🎉\"\n---\n",
+      "wide.md": "---\nv: \"Ａ\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": "a",
+          "lt": "Ａ"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "emoji"
+      }
+    ]
+  },
+  {
+    "name": "numbers with fractions and signs are in a range",
+    "files": {
+      "a.md": "---\nv: -1.5\n---\n",
+      "b.md": "---\nv: 0\n---\n",
+      "c.md": "---\nv: 0.5\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gte": -1.5,
+          "lte": 0
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "equals matches a list when it matches an item",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": "sam"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "both"
+      }
+    ]
+  },
+  {
+    "name": "equals compares numbers in a list",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": 7
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "null matches an item that is null",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": null
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "in matches any of the values",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "in": [
+            "sam",
+            "alex"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "both"
+      },
+      {
+        "params.id": "alex"
+      }
+    ]
+  },
+  {
+    "name": "in can ignore case",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "in": [
+            "Sam",
+            7
+          ],
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "upper"
+      },
+      {
+        "params.id": "both"
+      },
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "in matches null",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "in": [
+            null,
+            "alex"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "both"
+      },
+      {
+        "params.id": "alex"
+      },
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "in does not convert types",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "in": [
+            "7"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "in with an empty list matches nothing",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "in": []
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "not in an empty list matches everything",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "not": {
+            "in": []
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "upper"
+      },
+      {
+        "params.id": "both"
+      },
+      {
+        "params.id": "alex"
+      },
+      {
+        "params.id": "empty"
+      },
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "missing"
+      },
+      {
+        "params.id": "nested"
+      },
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "not is the opposite for the whole list, and matches a missing field",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "not": "sam"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "upper"
+      },
+      {
+        "params.id": "alex"
+      },
+      {
+        "params.id": "empty"
+      },
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "missing"
+      },
+      {
+        "params.id": "nested"
+      },
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "not takes another filter",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "not": {
+            "contains": "A",
+            "ignoreCase": true
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "empty"
+      },
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "missing"
+      },
+      {
+        "params.id": "nested"
+      },
+      {
+        "params.id": "number"
+      }
+    ]
+  },
+  {
+    "name": "not null matches a missing field",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "not": null
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "upper"
+      },
+      {
+        "params.id": "both"
+      },
+      {
+        "params.id": "alex"
+      },
+      {
+        "params.id": "empty"
+      },
+      {
+        "params.id": "missing"
+      },
+      {
+        "params.id": "nested"
+      }
+    ]
+  },
+  {
+    "name": "not can be inside not",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "not": {
+            "not": "sam"
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "both"
+      }
+    ]
+  },
+  {
+    "name": "not a range matches every other type",
+    "files": {
+      "nine.md": "---\nv: 9\n---\n",
+      "ten.md": "---\nv: 10\n---\n",
+      "text.md": "---\nv: \"10\"\n---\n",
+      "word.md": "---\nv: b\n---\n",
+      "true.md": "---\nv: true\n---\n",
+      "null.md": "---\nv: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "list.md": "---\nv: [1, 9]\n---\n",
+      "map.md": "---\nv: { a: 9 }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": {
+            "gte": 9
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "text"
+      },
+      {
+        "params.id": "word"
+      },
+      {
+        "params.id": "true"
+      },
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "missing"
+      },
+      {
+        "params.id": "map"
+      }
+    ]
+  },
+  {
+    "name": "exists is false for missing, null and an empty list",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "exists": false
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "empty"
+      },
+      {
+        "params.id": "null"
+      },
+      {
+        "params.id": "missing"
+      }
+    ]
+  },
+  {
+    "name": "exists is true for every other value",
+    "files": {
+      "sam.md": "---\nto: sam\n---\n",
+      "upper.md": "---\nto: [SAM]\n---\n",
+      "both.md": "---\nto: [sam, alex]\n---\n",
+      "alex.md": "---\nto: alex\n---\n",
+      "empty.md": "---\nto: []\n---\n",
+      "null.md": "---\nto: null\n---\n",
+      "missing.md": "---\nother: 1\n---\n",
+      "nested.md": "---\nto: [[sam], { a: sam }]\n---\n",
+      "number.md": "---\nto: [7, null]\n---\n",
+      "blank.md": "---\nto: \"\"\n---\n",
+      "nulls.md": "---\nto: [null]\n---\n",
+      "map.md": "---\nto: { a: 1 }\n---\n",
+      "zero.md": "---\nto: 0\n---\n",
+      "false.md": "---\nto: false\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "to": {
+          "exists": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "sam"
+      },
+      {
+        "params.id": "upper"
+      },
+      {
+        "params.id": "both"
+      },
+      {
+        "params.id": "alex"
+      },
+      {
+        "params.id": "nested"
+      },
+      {
+        "params.id": "number"
+      },
+      {
+        "params.id": "blank"
+      },
+      {
+        "params.id": "nulls"
+      },
+      {
+        "params.id": "map"
+      },
+      {
+        "params.id": "zero"
+      },
+      {
+        "params.id": "false"
+      }
+    ]
+  },
+  {
+    "name": "not finds a field that comes after another filter's field",
+    "files": {
+      "a.md": "---\nx: 1\ny: 2\n---\n",
+      "b.md": "---\nx: 1\n---\n",
+      "c.md": "---\nx: 2\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "x": 1,
+        "y": {
+          "not": 2
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "not works when every field is selected",
+    "files": {
+      "a.md": "---\nx: 1\n---\n",
+      "b.md": "---\ny: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "x": {
+          "not": 1
+        }
+      },
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.y": 1
+      }
+    ]
+  },
+  {
+    "name": "word matches whole words",
+    "files": {
+      "whole.md": "---\nv: \"art\"\n---\n",
+      "start.md": "---\nv: \"art, music\"\n---\n",
+      "end.md": "---\nv: \"state of the art\"\n---\n",
+      "later.md": "---\nv: \"party art\"\n---\n",
+      "inside.md": "---\nv: \"party\"\n---\n",
+      "plural.md": "---\nv: \"arts\"\n---\n",
+      "number.md": "---\nv: \"art2\"\n---\n",
+      "under.md": "---\nv: \"snake_art\"\n---\n",
+      "quote.md": "---\nv: \"l'art\"\n---\n",
+      "capital.md": "---\nv: \"Art\"\n---\n",
+      "accent.md": "---\nv: \"árt art́\"\n---\n",
+      "mark.md": "---\nv: \"art́\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "art"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "whole"
+      },
+      {
+        "params.id": "start"
+      },
+      {
+        "params.id": "end"
+      },
+      {
+        "params.id": "later"
+      },
+      {
+        "params.id": "under"
+      },
+      {
+        "params.id": "quote"
+      }
+    ]
+  },
+  {
+    "name": "word can ignore case",
+    "files": {
+      "whole.md": "---\nv: \"art\"\n---\n",
+      "start.md": "---\nv: \"art, music\"\n---\n",
+      "end.md": "---\nv: \"state of the art\"\n---\n",
+      "later.md": "---\nv: \"party art\"\n---\n",
+      "inside.md": "---\nv: \"party\"\n---\n",
+      "plural.md": "---\nv: \"arts\"\n---\n",
+      "number.md": "---\nv: \"art2\"\n---\n",
+      "under.md": "---\nv: \"snake_art\"\n---\n",
+      "quote.md": "---\nv: \"l'art\"\n---\n",
+      "capital.md": "---\nv: \"Art\"\n---\n",
+      "accent.md": "---\nv: \"árt art́\"\n---\n",
+      "mark.md": "---\nv: \"art́\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "ART",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "whole"
+      },
+      {
+        "params.id": "start"
+      },
+      {
+        "params.id": "end"
+      },
+      {
+        "params.id": "later"
+      },
+      {
+        "params.id": "under"
+      },
+      {
+        "params.id": "quote"
+      },
+      {
+        "params.id": "capital"
+      }
+    ]
+  },
+  {
+    "name": "word knows letters outside ASCII",
+    "files": {
+      "a.md": "---\nv: \"été\"\n---\n",
+      "b.md": "---\nv: \"l'été\"\n---\n",
+      "c.md": "---\nv: \"étés\"\n---\n",
+      "d.md": "---\nv: \"привет мир\"\n---\n",
+      "e.md": "---\nv: \"한국어\"\n---\n",
+      "f.md": "---\nv: \"приветы\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": {
+            "word": "été"
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "word does not split a word in Korean",
+    "files": {
+      "a.md": "---\nv: \"한국어\"\n---\n",
+      "b.md": "---\nv: \"한국 여행\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "한국"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "word matches a phrase as it is written",
+    "files": {
+      "a.md": "---\nv: \"the door code is 1\"\n---\n",
+      "b.md": "---\nv: \"door  code\"\n---\n",
+      "c.md": "---\nv: \"indoor code\"\n---\n",
+      "d.md": "---\nv: \"door codes\"\n---\n",
+      "e.md": "---\nv: \"code door\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "door code"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "word finds an occurrence that overlaps another",
+    "files": {
+      "a.md": "---\nv: \"xa a a\"\n---\n",
+      "b.md": "---\nv: \"xa ax\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "a a"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "word matches inside text in Han characters",
+    "files": {
+      "japanese.md": "---\nv: \"日本語\"\n---\n",
+      "katakana.md": "---\nv: \"カタカナ\"\n---\n",
+      "thai.md": "---\nv: \"ภาษาไทย\"\n---\n",
+      "beside.md": "---\nv: \"日本art\"\n---\n",
+      "mark.md": "---\nv: \"パン\"\n---\n",
+      "latin.md": "---\nv: \"nihon\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "本"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "japanese"
+      },
+      {
+        "params.id": "beside"
+      }
+    ]
+  },
+  {
+    "name": "word matches inside text in Katakana",
+    "files": {
+      "japanese.md": "---\nv: \"日本語\"\n---\n",
+      "katakana.md": "---\nv: \"カタカナ\"\n---\n",
+      "thai.md": "---\nv: \"ภาษาไทย\"\n---\n",
+      "beside.md": "---\nv: \"日本art\"\n---\n",
+      "mark.md": "---\nv: \"パン\"\n---\n",
+      "latin.md": "---\nv: \"nihon\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "タカ"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "katakana"
+      }
+    ]
+  },
+  {
+    "name": "word matches inside text in Thai",
+    "files": {
+      "japanese.md": "---\nv: \"日本語\"\n---\n",
+      "katakana.md": "---\nv: \"カタカナ\"\n---\n",
+      "thai.md": "---\nv: \"ภาษาไทย\"\n---\n",
+      "beside.md": "---\nv: \"日本art\"\n---\n",
+      "mark.md": "---\nv: \"パン\"\n---\n",
+      "latin.md": "---\nv: \"nihon\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "ไทย"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "thai"
+      }
+    ]
+  },
+  {
+    "name": "word matches letters beside Han characters",
+    "files": {
+      "japanese.md": "---\nv: \"日本語\"\n---\n",
+      "katakana.md": "---\nv: \"カタカナ\"\n---\n",
+      "thai.md": "---\nv: \"ภาษาไทย\"\n---\n",
+      "beside.md": "---\nv: \"日本art\"\n---\n",
+      "mark.md": "---\nv: \"パン\"\n---\n",
+      "latin.md": "---\nv: \"nihon\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "art"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "beside"
+      }
+    ]
+  },
+  {
+    "name": "word treats marks of these scripts as part of them",
+    "files": {
+      "japanese.md": "---\nv: \"日本語\"\n---\n",
+      "katakana.md": "---\nv: \"カタカナ\"\n---\n",
+      "thai.md": "---\nv: \"ภาษาไทย\"\n---\n",
+      "beside.md": "---\nv: \"日本art\"\n---\n",
+      "mark.md": "---\nv: \"パン\"\n---\n",
+      "latin.md": "---\nv: \"nihon\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "ハ"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "mark"
+      }
+    ]
+  },
+  {
+    "name": "word sees characters outside the basic plane as whole",
+    "files": {
+      "a.md": "---\nv: \"𐐀art\"\n---\n",
+      "b.md": "---\nv: \"🎉art\"\n---\n",
+      "c.md": "---\nv: \"𠀀art\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "art"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "word can be punctuation",
+    "files": {
+      "a.md": "---\nv: \"C++\"\n---\n",
+      "b.md": "---\nv: \"C++11\"\n---\n",
+      "c.md": "---\nv: \"C+\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "C++"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "word does not match numbers, but does match items of a list",
+    "files": {
+      "a.md": "---\nv: 10\n---\n",
+      "b.md": "---\nv: [10, party]\n---\n",
+      "c.md": "---\nv: [\"10\", x]\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "10"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "word keeps accents as they are written",
+    "files": {
+      "a.md": "---\nv: \"café\"\n---\n",
+      "b.md": "---\nv: \"café\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "café"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a scan reads params as numbers when the bound is a number",
+    "files": {
+      "9-a.md": "",
+      "10-b.md": "",
+      "0x9-c.md": "",
+      "1e1-d.md": "",
+      "x-e.md": "",
+      "09-f.md": "",
+      "--g.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "lt": 10
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "a scan with a text bound compares text",
+    "files": {
+      "9-a.md": "",
+      "10-b.md": "",
+      "0x9-c.md": "",
+      "1e1-d.md": "",
+      "x-e.md": "",
+      "09-f.md": "",
+      "--g.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "gte": "1",
+          "lt": "9"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "a scan in a list compares numbers as text",
+    "files": {
+      "9-a.md": "",
+      "10-b.md": "",
+      "0x9-c.md": "",
+      "1e1-d.md": "",
+      "x-e.md": "",
+      "09-f.md": "",
+      "--g.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "in": [
+            9,
+            "x"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "a scan for not a number compares it as text",
+    "files": {
+      "9-a.md": "",
+      "10-b.md": "",
+      "0x9-c.md": "",
+      "1e1-d.md": "",
+      "x-e.md": "",
+      "09-f.md": "",
+      "--g.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "not": 9
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "f"
+      },
+      {
+        "params.id": "g"
+      }
+    ]
+  },
+  {
+    "name": "a scan does not read spaces and infinity as numbers",
+    "files": {
+      " 9_a.md": "",
+      "9 _b.md": "",
+      "1e999_c.md": "",
+      "Infinity_d.md": "",
+      "9._e.md": ""
+    },
+    "collection": {
+      "path": "{n}_{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "gte": 0
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "a scan for not matches files without the param",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "not": "en"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan for exists false matches only files without the param",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "exists": false
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a scan for exists true matches only files with the param",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "exists": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a range matches only files with the param",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "gte": "a"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a null scan matches files without the param",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": null
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan for not null matches every file",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "not": null
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan for not equals null matches every file",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "not": {
+            "equals": null
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan for null in a list matches nothing by it",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "lang": {
+          "in": [
+            null,
+            "en"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a scan on an unknown param treats it as missing",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "nope": {
+          "not": "x"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan for exists true on an unknown param matches nothing",
+    "files": {
+      "a.md": "",
+      "b.en.md": "",
+      "c.fr.md": ""
+    },
+    "collection": {
+      "path": "{id}<.{lang}>.md"
+    },
+    "query": {
+      "scan": {
+        "nope": {
+          "exists": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a scan for a word tests directories",
+    "files": {
+      "art/a.md": "",
+      "party/b.md": "",
+      "my-art/c.md": ""
+    },
+    "collection": {
+      "path": "{dir}/{id}.md"
+    },
+    "query": {
+      "scan": {
+        "dir": {
+          "word": "art"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan for a word finds accents in either form",
+    "files": {
+      "café-a.md": "",
+      "café noir-b.md": "",
+      "cafe-c.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "word": "café"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a scan in a list finds accents in either form",
+    "files": {
+      "café-a.md": "",
+      "cafe-c.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "in": [
+            "café"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a range finds accents in either form",
+    "files": {
+      "café-a.md": "",
+      "cafe-c.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "gte": "café"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "a scan for not inside not keeps its conversions",
+    "files": {
+      "9-a.md": "",
+      "10-b.md": "",
+      "0x9-c.md": "",
+      "1e1-d.md": "",
+      "x-e.md": "",
+      "09-f.md": "",
+      "--g.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "not": {
+            "not": {
+              "lt": 10
+            }
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "does not open files that a range rules out",
+    "files": {
+      "2023-a.md": "no frontmatter",
+      "2024-b.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "gte": 2024
+        }
+      },
+      "filter": {
+        "v": 1
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a limit finds the first files in a range",
+    "files": {
+      "2022/a.md": "",
+      "2023/b.md": "",
+      "2024/c.md": "",
+      "2025/d.md": ""
+    },
+    "collection": {
+      "path": "{year}/{id}.md"
+    },
+    "query": {
+      "scan": {
+        "year": {
+          "lt": 2025
+        }
+      },
+      "sort": [
+        {
+          "path": "params.year",
+          "direction": "desc"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "rejects two tests",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": "x",
+          "exists": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a range with another test",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": 1,
+          "equals": 2
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects two lower bounds",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": 1,
+          "gte": 1
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects two upper bounds",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "lt": 1,
+          "lte": 1
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a bound that is null",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": null
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a bound that is a boolean",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "lt": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a bound that is a list",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gte": [
+            1
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects bounds of different types",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gte": 1,
+          "lt": "b"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects in without a list",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "in": "x"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a list inside in",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "in": [
+            "x",
+            [
+              "y"
+            ]
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an object inside in",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "in": [
+            {
+              "equals": "x"
+            }
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a list as a value",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": [
+          "x"
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects equals with a list",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "equals": [
+            "x"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects equals with an object",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "equals": {
+            "a": 1
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects not with a list",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": [
+            "x"
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects not with an invalid filter",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": {
+            "contain": "x"
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects not with an empty object",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": {}
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects exists that is not a boolean",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "exists": "yes"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an empty word",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": ""
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a word with only whitespace",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": " \n　﻿"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects a word that is not text",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "word": 1
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid word inside not",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": {
+            "word": " "
+          }
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects ignoreCase beside a range",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "gt": "a",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects ignoreCase beside not",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "not": "x",
+          "ignoreCase": true
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects ignoreCase beside exists, even when it is false",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "v": {
+          "exists": true,
+          "ignoreCase": false
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid scan",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "id": {
+          "gte": 1,
+          "lt": "b"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "rejects an invalid scan on an unknown param",
+    "files": {
+      "a.md": "---\nv: 1\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "scan": {
+        "nope": {
+          "in": [
+            [
+              "x"
+            ]
+          ]
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  }
+]

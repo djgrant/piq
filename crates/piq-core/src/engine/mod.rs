@@ -156,7 +156,7 @@ impl Plan {
         let mut exact = vec![None; self.pattern.params.len()];
         let mut required = vec![false; self.pattern.params.len()];
         for (index, constraint) in &self.scan {
-            required[*index] = true;
+            required[*index] |= !constraint.matches_param(None);
             exact[*index] = constraint.exact_str().map(str::to_owned);
         }
         let variants = self.pattern.variants(&exact, &required);
@@ -244,11 +244,7 @@ impl Plan {
         };
         self.scan
             .iter()
-            .all(|(i, constraint)| {
-                candidate
-                    .param(*i)
-                    .is_some_and(|p| constraint.matches_str(p))
-            })
+            .all(|(i, constraint)| constraint.matches_param(candidate.param(*i)))
             .then_some(candidate)
     }
 

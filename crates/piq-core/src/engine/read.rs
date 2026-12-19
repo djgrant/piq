@@ -61,9 +61,7 @@ impl Visitor for PlanKeys<'_> {
 }
 
 fn accepts(constraint: &Option<Constraint>, value: Option<&Value>) -> bool {
-    constraint
-        .as_ref()
-        .is_none_or(|c| value.is_some_and(|v| c.matches(v)))
+    constraint.as_ref().is_none_or(|c| c.matches(value))
 }
 
 pub fn body_value(part: BodyPart, contents: &Contents) -> Value {

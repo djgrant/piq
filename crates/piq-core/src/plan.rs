@@ -31,7 +31,7 @@ pub struct Plan {
     pub(crate) base: String,
     pub(crate) pattern: PathPattern,
     pub(crate) scan: Vec<(usize, Constraint)>,
-    /// Set when a scan names a param the pattern does not have
+    /// Set when a scan needs a param that the pattern does not have
     pub(crate) matches_nothing: bool,
     /// Frontmatter keys to read, followed by their constraints if any
     pub(crate) keys: Vec<(String, Option<Constraint>)>,
@@ -51,10 +51,17 @@ impl Plan {
     /// Prepares a query. A relative `base` starts at `root`.
     pub fn new(root: &Path, collection: &Collection, query: &Query) -> Result<Self, Error> {
         let pattern = PathPattern::parse(&collection.path)?;
+        for (stage, constraints) in [("scan", &query.scan), ("filter", &query.filter)] {
+            for (name, constraint) in constraints {
+                constraint.check().map_err(|problem| {
+                    Error::new(format!("Invalid {stage} for '{name}'. {problem}."))
+                })?;
+            }
+        }
         let mut keys: Vec<(String, Option<Constraint>)> = query
             .filter
             .iter()
-            .map(|(k, c)| (k.clone(), Some(c.clone())))
+            .map(|(k, c)| (k.clone(), Some(c.for_field())))
             .collect();
 
         let mut scan = vec![];
@@ -65,7 +72,7 @@ impl Plan {
             };
             match pattern.params.iter().position(|p| p == name) {
                 Some(index) => scan.push((index, constraint)),
-                None => matches_nothing = true,
+                None => matches_nothing |= !constraint.matches_param(None),
             }
         }
 
