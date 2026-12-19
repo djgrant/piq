@@ -288,7 +288,7 @@ It looks in the body, in every path param and in every frontmatter field that is
 piq messages --search 'acme door code' --select file.path
 ```
 
-Double quotes find an exact phrase. The shell removes the outer quotes, so put the double quotes inside single quotes:
+Double quotes find a phrase. The shell removes the outer quotes, so put the double quotes inside single quotes:
 
 | Flag | Finds |
 | --- | --- |
@@ -297,9 +297,10 @@ Double quotes find an exact phrase. The shell removes the outer quotes, so put t
 | `--search '"door code"'` | Documents with the phrase |
 | `--search '"door code" acme'` | Documents with the phrase and the word |
 
-- A search ignores case and finds whole words, so `art` does not find `party`. These are the rules of the `iword` operator.
+- A search ignores case and finds whole words, so `art` does not find `party`. The `iword` operator has the same rules for a word.
 - Punctuation is part of a word. `code,` only finds text with the comma.
-- A phrase has to match exactly, including its spaces. Formatting splits a phrase, so `"door code"` does not find `The **door** code`. A line break between the two words also splits it. Search for the words without quotes to find these too.
+- A space in a phrase matches any spaces and line breaks, so `"door code"` also finds a phrase that is wrapped over two lines.
+- Formatting splits a phrase, so `"door code"` does not find `The **door** code`. Search for the words without quotes to find this too.
 - Numbers in frontmatter are not searched. Use `--filter` for those.
 - `--scan`, `--filter` and every `--search` all have to match. A search is slower than a scan or a filter, as it has to read whole documents. Add a `--scan` to read fewer files.
 - A search without any words, an empty phrase and a double quote that is not closed are errors.

@@ -70,9 +70,10 @@ const rows = await piq
 | Property | Value |
 | --- | --- |
 | `fields` | The path of every field that the records can have, such as `frontmatter.title` |
-| `resolve(query)` | Returns a promise of `{ records, searched?, warnings? }`. `query` is a `ResolverQuery<TRecord>` with `fields`, `fieldsWithoutSearch`, `scan`, `filter`, `search`, `sort` and `limit` |
+| `searches` | Optional. `true` when `resolve` applies the `search` of a query itself. The default is `false` |
+| `resolve(query)` | Returns a promise of `{ records, warnings? }`. `query` is a `ResolverQuery<TRecord>` with `fields`, `scan`, `filter`, `search`, `sort` and `limit` |
 
-`searched: true` says that the resolver has already applied the search. Otherwise, piq searches the records, and each of them needs text in `body.raw`. See [Search in a custom resolver](../manual/resolvers.md#search-in-a-custom-resolver).
+Without `searches: true`, piq searches the records. `fields` then needs `body.raw`, and each record needs text in it. See [Search in a custom resolver](../manual/resolvers.md#search-in-a-custom-resolver).
 
 `fileMarkdown` and `staticContent` return a `BuiltInResolver`. You can call its `resolve()` yourself, with a `QuerySpec` such as `{ select: ['params.*'] }`, to get rows that keep their namespaces.
 

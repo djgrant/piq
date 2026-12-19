@@ -100,7 +100,7 @@ Groups can contain other groups. This filter finds messages from Acme, and messa
 
 ## Text search
 
-`search` finds documents that contain every word of a text, in any order. Put double quotes around an exact phrase:
+`search` finds documents that contain every word of a text, in any order. Put double quotes around a phrase:
 
 ```swift
 let messages = try await mail.query()
@@ -114,7 +114,7 @@ let messages = try await mail.query()
 
 - It matches whole words, and always ignores case.
 - It looks in the body as it is written, in `params`, and in the text and lists of text in the frontmatter. The words can be in different places, but a phrase has to be in one of them.
-- Formatting can split a phrase. `"door code"` in double quotes does not match `The **door** code`.
+- A space in a phrase matches any spaces and line breaks, so `"door code"` also matches where a line is wrapped. Formatting can split a phrase, so it does not match `The **door** code`.
 - Only straight double quotes find a phrase. iOS and macOS often type curly quotes (`“` and `”`), which are part of the word beside them, so replace them in text that a person types.
 - A document has to match the scan, the filter and the search. A search cannot be in a group.
 - A search without any words is an error, and so is a double quote that is not closed. When a person types the text, catch the `PiqError` and show its message.
@@ -193,12 +193,11 @@ result.warnings   // ["3 emails could not be loaded"]
 
 | Property | Contains |
 | --- | --- |
-| `fields` | The fields that the query selects, filters or sorts by. With a search, also every field that piq searches. Piq ignores the other values of a record |
-| `fieldsWithoutSearch` | The fields that are enough when the resolver [does the search itself](#search-the-text-of-records) |
+| `fields` | The fields that the query selects, filters or sorts by, and those that piq [searches](#search-the-text-of-records). Piq ignores the other values of a record |
 | `scan`, `filter` | A list of `Condition`, with one for each call. All of them have to match |
 | `search` | The text to search for, or nil. Several calls to `search` are joined with spaces |
 | `sort` | The path and direction of each sort key |
-| `limit` | The sum of the query's offset and limit, or nil when it needs every record |
+| `limit` | The sum of the query's offset and limit, or nil when it needs every record. It is always nil when piq searches the records |
 
 This resolver lets the database search for the sender, and leaves every other condition to piq:
 
@@ -227,14 +226,14 @@ A resolver can return too many records, because piq applies the conditions again
 - **New kinds of filters.** Later versions of piq may add cases to `Condition` and `Constraint.Test`. Give a `switch` over them a `default` that leaves the condition to piq, and so fetches more records.
 - **Part of an `any` group.** When the database cannot test one of the conditions in the group, leave the whole group to piq. You can ignore a condition of an `all` group, or a whole item of `query.filter`.
 - **Types in a scan.** Scans compare params as text, so `.scan("year", .equals(2026))` also matches the text `2026`. A scan that has to equal `nil` matches every record.
-- **The limit.** Only stop at `query.limit` when the database has applied every condition, the search and the sort exactly as piq does. Otherwise piq can leave out some of those records, and has too few rows.
+- **The limit.** Only stop at `query.limit` when the database has applied every condition and the sort exactly as piq does, and your own search if the resolver has one. Otherwise piq can leave out some of those records, and has too few rows.
 - **The offset.** Piq applies it. The resolver does not receive it, and has to return the records that it leaves out too. For `.offset(100).limit(50)`, the limit is 150.
 
 ### Search the text of records
 
 Piq can search the records, or the resolver can do it.
 
-**Piq searches** when the resolver ignores `query.search`. It then needs the text of each record, so add `body.raw` to `fields` and to the records:
+**Piq searches** by default. It then needs the text of each record, so add `body.raw` to `fields` and to the records:
 
 ```swift
 ResolverRecord(
@@ -248,23 +247,27 @@ ResolverRecord(
 - Only fetch bodies when `query.fields` contains `body.raw`.
 - A limit does not make this search faster, because piq receives every record that the resolver returns. Use the scan and the filter to fetch fewer records.
 
-**The resolver searches** when the database has a search of its own. Return `searched: true`, and piq does not search the records again:
+**The resolver searches** when its `searches` property is true. Use this when the database has a search of its own:
 
 ```swift
-func resolve(_ query: ResolverQuery) async throws -> Resolved {
-    guard let search = query.search else {
-        return Resolved(records: try await database.emails().map(record))
+struct MailResolver: Resolver {
+    let database: MailDatabase
+    let fields = ["params.id", "frontmatter.from", "frontmatter.subject"]
+    let searches = true
+
+    func resolve(_ query: ResolverQuery) async throws -> Resolved {
+        // Without a search, this returns every email
+        let emails = try await database.emails(matching: query.search)
+        return Resolved(records: emails.map(record))
     }
-    let emails = try await database.emails(matching: search)
-    return Resolved(records: emails.map(record), searched: true)
 }
 ```
 
+- The resolver has to apply every search, because piq does not search its records. Piq still applies the scan, the filter, the sort, the offset and the limit.
 - The database can follow other rules than piq, such as finding `codes` for `code`. Piq cannot check its results, so a record that it leaves out is missing from the rows.
 - `query.search` can contain phrases in double quotes. Convert the text if the database writes them in another way.
-- Piq still applies the scan, the filter, the sort, the offset and the limit.
-- The records only need the fields in `query.fieldsWithoutSearch`, so the resolver does not have to fetch bodies that the query does not select.
-- You can decide this for each query. Leave out `searched: true` when the database cannot do a search, and return the text of the records.
+- `query.fields` only contains `body.raw` when the query selects or sorts by it. The resolver does not need this field for a search.
+- If an app needs both kinds of search, declare `let searches: Bool` and set it when you create the resolver, such as `MailResolver(database: database, searches: false)`. Add `body.raw` to its `fields`, and only pass `query.search` to the database when `searches` is true.
 
 ### Test a resolver
 

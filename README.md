@@ -174,7 +174,7 @@ piq.from(messages)
 
 ### search()
 
-Finds documents that contain every word of a text. Double quotes find an exact phrase.
+Finds documents that contain every word of a text. Double quotes find a phrase.
 
 ```typescript
 piq.from(messages)

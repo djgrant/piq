@@ -263,17 +263,18 @@ A search looks in these places, and each word can be in a different one:
 - Every frontmatter field that is text or a list of text.
 - The body as it is written. You do not have to select the body, or expose it with the `body` option of `fileMarkdown`.
 
-Double quotes find an exact phrase:
+Double quotes find a phrase, which is words beside each other in the same order:
 
 | Search | Text | Matches | Why |
 | --- | --- | --- | --- |
 | `'door code'` | `The code for the door` | Yes | Both words are in the text |
 | `'"door code"'` | `The code for the door` | No | The phrase is not in the text |
+| `'"door code"'` | `door`, a line break, `code` | Yes | A space in a phrase matches any spaces and line breaks |
 | `'"door code"'` | `Door code.` | Yes | A search ignores case, and punctuation ends a word |
 | `'door'` | `Two doors` | No | A search finds [whole words](#whole-words), like the `word` constraint |
 | `'code,'` | `The code` | No | Punctuation in the search is part of the word |
 
-**Formatting can split a phrase.** `"door code"` does not match `The **door** code`, because the body is searched as it is written. A line break between the two words also splits the phrase. Search for the words without quotes to find these documents too.
+**Formatting can split a phrase.** `"door code"` does not match `The **door** code`, because the body is searched as it is written. Search for the words without quotes to find this document too.
 
 - `scan()`, `filter()` and `search()` all have to match. A search cannot be in a group.
 - Repeated `search()` calls all have to match too.
