@@ -8,6 +8,7 @@ Query options:
   --scan k[:op]=v     Constrain path params (repeatable, cheapest stage)
   --filter k[:op]=v   Constrain loaded fields (repeatable)
                       Both also take a JSON object
+  --search text       Find words in the body, params and fields (repeatable)
   --select a,b,c      Dot-paths to return (required for queries)
   --sort path[:desc]  Sort by dot-path (repeatable, asc default)
   --offset n          Leave out the first n results (applied after sort)
@@ -39,6 +40,14 @@ JSON objects:
   e.g. --filter '{"any": [{"from": {"contains": "acme"}},
                           {"subject": {"word": "invoice", "ignoreCase": true}}]}'
        --filter '{"date": {"not": {"gte": "2026-10-01", "lt": "2026-12-16"}}}'
+
+Search:
+  Finds documents that contain every word, in any order and in any place. It looks
+  for whole words and ignores case. Double quotes find an exact phrase, and have to
+  be inside the quotes of the shell.
+
+  e.g. --search 'door code'
+       --search '"door code" acme'
 
 Output options:
   --json              JSON array instead of JSON lines

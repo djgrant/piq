@@ -165,6 +165,7 @@ piq posts \
 | --- | --- | --- |
 | `--scan k[:op]=v` | `.scan({ k: ... })` | Repeatable; see [Operators](#operators) |
 | `--filter k[:op]=v` | `.filter({ k: ... })` | Repeatable; see [Operators](#operators) |
+| `--search text` | `.search('text')` | Repeatable; see [Text Search](#text-search) |
 | `--select a,b` | `.select('a', 'b')` | Required |
 | `--select file.path` | `.select('file.path')` | Source path of each record |
 | `--sort path:desc` | `.sort('path', 'desc')` | Repeatable; direction defaults to `asc` |
@@ -272,6 +273,36 @@ JSON can also express some filters on a single field that `field:op=value` canno
 - `--filter scores:gt=3 --filter scores:lt=6` matches the list `[1, 9]`, because 9 matches the first flag and 1 matches the second. The range in the table does not match this list.
 - Values in JSON are not converted, so `"2"` is text and `2` is a number. Params are always text, but a `--scan` still matches the number `2024` with the param `2024`.
 - Write each name only once in an object. A repeated name is an error. Use `all` to test a field twice.
+
+### Text Search
+
+`--search` finds documents that contain every word, in any order:
+
+```bash
+piq messages --search 'door code' --select file.path
+```
+
+It looks in the body, in every path param and in every frontmatter field that is text or a list of text. Each word can be in a different place. This query therefore finds an email from Acme that mentions a door in its subject and a code in its body:
+
+```bash
+piq messages --search 'acme door code' --select file.path
+```
+
+Double quotes find an exact phrase. The shell removes the outer quotes, so put the double quotes inside single quotes:
+
+| Flag | Finds |
+| --- | --- |
+| `--search 'door code'` | Documents with both words |
+| `--search "door code"` | The same, as the shell removes these quotes |
+| `--search '"door code"'` | Documents with the phrase |
+| `--search '"door code" acme'` | Documents with the phrase and the word |
+
+- A search ignores case and finds whole words, so `art` does not find `party`. These are the rules of the `iword` operator.
+- Punctuation is part of a word. `code,` only finds text with the comma.
+- A phrase has to match exactly, including its spaces. Formatting splits a phrase, so `"door code"` does not find `The **door** code`. A line break between the two words also splits it. Search for the words without quotes to find these too.
+- Numbers in frontmatter are not searched. Use `--filter` for those.
+- `--scan`, `--filter` and every `--search` all have to match. A search is slower than a scan or a filter, as it has to read whole documents. Add a `--scan` to read fewer files.
+- A search without any words, an empty phrase and a double quote that is not closed are errors.
 
 ### Errors
 

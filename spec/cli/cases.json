@@ -34,7 +34,8 @@
       "--filter k[:op]=v",
       "icontains",
       "--offset n",
-      "{\"any\": "
+      "{\"any\": ",
+      "--search text"
     ]
   },
   {
@@ -1298,6 +1299,140 @@
       "--raw"
     ],
     "stdout": ""
+  },
+  {
+    "name": "--search finds words in the body",
+    "args": [
+      "notes",
+      "--search",
+      "FIRST body",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "--search finds words in params and fields",
+    "args": [
+      "notes",
+      "--search",
+      "2025 beta",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "--search finds a phrase in double quotes",
+    "args": [
+      "notes",
+      "--search",
+      "\"body of the second\"",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "a search, a scan and a filter all apply",
+    "args": [
+      "notes",
+      "--search",
+      "body",
+      "--scan",
+      "year=2024",
+      "--filter",
+      "status=draft",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "repeated searches all apply",
+    "args": [
+      "notes",
+      "--search",
+      "body",
+      "--search",
+      "alpha",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "a search needs at least one word",
+    "args": [
+      "notes",
+      "--search",
+      " ",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "needs at least one word"
+    ]
+  },
+  {
+    "name": "another search does not hide one without words",
+    "args": [
+      "notes",
+      "--search",
+      "",
+      "--search",
+      "body",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "needs at least one word"
+    ]
+  },
+  {
+    "name": "two searches do not share a phrase",
+    "args": [
+      "notes",
+      "--search",
+      "\"first",
+      "--search",
+      "note\"",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "double quote is not closed"
+    ]
   },
   {
     "name": "--raw prints one value per line",

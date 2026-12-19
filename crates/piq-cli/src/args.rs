@@ -54,6 +54,7 @@ impl Args {
                     let text = parser.value()?.string()?;
                     query.add_filter(parse_conditions(&text, "filter", parse_scalar)?);
                 }
+                Long("search") => query.add_search(parser.value()?.string()?),
                 Long("select") => select = Some(parser.value()?.string()?),
                 Long("sort") => query.sort.push(parse_sort(&parser.value()?.string()?)?),
                 Long("offset") => {
