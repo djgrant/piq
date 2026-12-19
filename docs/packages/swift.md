@@ -115,6 +115,7 @@ let messages = try await mail.query()
 - It matches whole words, and always ignores case.
 - It looks in the body as it is written, in `params`, and in the text and lists of text in the frontmatter. The words can be in different places, but a phrase has to be in one of them.
 - Formatting can split a phrase. `"door code"` in double quotes does not match `The **door** code`.
+- Only straight double quotes find a phrase. iOS and macOS often type curly quotes (`“` and `”`), which are part of the word beside them, so replace them in text that a person types.
 - A document has to match the scan, the filter and the search. A search cannot be in a group.
 - A search without any words is an error, and so is a double quote that is not closed. When a person types the text, catch the `PiqError` and show its message.
 

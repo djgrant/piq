@@ -277,6 +277,7 @@ Double quotes find an exact phrase:
 
 - `scan()`, `filter()` and `search()` all have to match. A search cannot be in a group.
 - Repeated `search()` calls all have to match too.
+- Only straight double quotes (`"`) find a phrase. Phones and Macs often type curly quotes (`“` and `”`), which are part of the word beside them, so replace them in text that a person types.
 - Numbers and booleans in frontmatter are not searched. Use `filter()` for those.
 - piq has no search index, and does not rank the results. Use `sort()` to order them.
 
