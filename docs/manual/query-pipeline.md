@@ -280,7 +280,7 @@ Double quotes find a phrase, which is words beside each other in the same order:
 - Repeated `search()` calls all have to match too.
 - Only straight double quotes (`"`) find a phrase. Phones and Macs often type curly quotes (`“` and `”`), which are part of the word beside them, so replace them in text that a person types.
 - Numbers and booleans in frontmatter are not searched. Use `filter()` for those.
-- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field.
+- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field. A file that starts with a `---` line and has no closing one is always an error.
 - piq has no search index, and does not rank the results. Use `sort()` to order them.
 
 ### Cost of a search

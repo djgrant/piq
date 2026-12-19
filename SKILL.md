@@ -98,7 +98,7 @@ piq messages --search '"door code" acme' --sort params.date:desc --limit 10 --se
 - A space in a phrase matches any spaces and line breaks. `"door code"` does not find `**door** code`, because formatting is part of the text. Search without the double quotes to find this.
 - Only straight double quotes (`"`) find a phrase. Curly quotes (`“` and `”`) are part of the word beside them, so replace them.
 - Punctuation is part of a word, so leave out commas and full stops. Numbers in frontmatter are not searched.
-- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field.
+- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field. A file that starts with a `---` line and has no closing one is always an error.
 - It works together with `--scan` and `--filter`, and every `--search` has to match. A search without words, or with a double quote that is not closed, is an error.
 
 The `--scan` and `--filter` forms above need no shell quoting unless the value has spaces or other characters that the shell interprets.
