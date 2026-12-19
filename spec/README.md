@@ -5,6 +5,7 @@ piq's engine and command are written in Rust. Other languages describe collectio
 | Path | Defines | Run by |
 | --- | --- | --- |
 | `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript and Swift APIs |
+| `engine/records/cases.json` | How queries behave on the [records of a custom resolver](#custom-resolvers) | The Rust engine |
 | `cli/cases.json` | What the `piq` command prints | The native command |
 | `projects/` | One project, described in each supported language | The native command |
 
@@ -188,13 +189,58 @@ The sum of the offset and the limit can be larger than the largest integer of a 
 
 With both, the engine stops once it has enough rows for the two together. It does not read the bodies of the rows that it leaves out, unless the query sorts by the body. Without a filter, and when every sort key comes from the path, it does not open their files either.
 
+### Custom resolvers
+
+A custom resolver is code that fetches records from somewhere other than Markdown files, such as a database. **The resolver fetches the records, and piq does the rest.** The cases are in `engine/records/cases.json`:
+
+```json
+{
+  "name": "a resolver receives the sum of the offset and the limit",
+  "fields": ["params.id", "frontmatter.n"],
+  "records": [
+    { "params": { "id": "a" }, "frontmatter": { "n": 2 } },
+    { "params": { "id": "b" }, "frontmatter": { "n": 1 } }
+  ],
+  "query": { "sort": [{ "path": "frontmatter.n" }], "offset": 1, "limit": 2, "select": ["params.id"] },
+  "resolver": { "fields": ["params.id", "frontmatter.n"], "limit": 3 },
+  "rows": [{ "params.id": "a" }]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `fields` | Every field that the resolver has |
+| `records` | What the resolver returns. Cases with an `error` do not have it |
+| `resolver` | Optional. The fields and the limit that piq must give to the resolver. The order of the fields does not matter to a resolver |
+| `keys`, `rows`, `error` | The same as for files |
+
+A query runs in this order:
+
+1. Piq checks the query. Every `error` in the cases has to occur here, before the resolver is called.
+2. The resolver receives the query, with the list of fields that it uses and without its offset. It returns every record that might match. It can return others too.
+3. Piq applies the steps in [Offset and limit](#offset-and-limit) to the records, also when the resolver has already filtered or sorted them. It then selects.
+
+**Fields.** The resolver lists the full path of each of its fields, such as `frontmatter.from`. The namespaces are `params`, `frontmatter`, `body` and `file`. A wildcard is not a field, and is an error in this list.
+
+- A query that uses any other field is an error, in `select`, `scan`, `filter` or `sort`. This includes a scan for null, and a wildcard for a namespace without fields.
+- A wildcard in `select` stands for the fields in the list. Values that the resolver does not list are ignored.
+- The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded.
+
+**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, or when the sum is larger than 2<sup>53</sup> − 1. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does.
+
+**Records.** A record groups its values by namespace. A namespace can be missing or null when the record has no values in it.
+
+- Records that tie on every sort key keep the order in which the resolver returned them. Without a `sort`, all records do. Their `file.path` does not affect this.
+- Values are returned as the resolver gave them. Params can be numbers or booleans, and their accents keep their form.
+- A scan tests a param as the text that JavaScript's `String()` gives, in NFC. A param that is null counts as missing. A `sort` uses the value itself, so params that are numbers sort as numbers.
+
 ### Other tests
 
 Cases only cover what someone thought of, so other tests run random queries on random documents, or check what rows cannot show:
 
 | Test | Checks |
 | --- | --- |
-| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans and filters only remove rows. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans and filters only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit. Damaged files and invalid patterns never cause a crash |
 | `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |

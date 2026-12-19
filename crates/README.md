@@ -10,7 +10,7 @@ piq.config.swift ─ Swift ───────┘    (cache)                �
 
 | Crate | Responsibility | Does not know about |
 | --- | --- | --- |
-| `piq-core` | Runs a query against a collection | Config files, commands, other languages |
+| `piq-core` | Runs a query against a collection, or against records | Config files, commands, other languages |
 | `piq-config` | Finds a config, runs its generator, caches the manifest | Command-line arguments |
 | `piq-cli` | Parses arguments and formats rows | Where collections come from |
 | `piq-node` | Exposes `piq-core` to JavaScript | Config files |
@@ -25,6 +25,8 @@ Inside `piq-core`, a query passes through these modules:
 4. `engine/read` opens files and uses `document` to parse only the fields the plan needs.
 5. `engine` sorts, applies the offset and the limit, and decides when it can stop listing and reading.
 6. `rows` names the values and writes JSON.
+
+For the records of a custom resolver, `records` replaces steps 2 to 5. It uses the same code to test and compare values.
 
 `piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases. `Piq` in `sdks/swift` runs `piq-ffi`, which `pok build swift` packs for SwiftPM. On Linux it packs a build for glibc, and a build for musl that apps built with Swift's Static Linux SDK use.
 

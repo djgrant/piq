@@ -2729,5 +2729,28 @@
       ]
     },
     "error": {}
+  },
+  {
+    "name": "a number keeps every digit",
+    "files": {
+      "a.md": "---\nn: 1700000059.4987845\n---\n",
+      "b.md": "---\nn: 1700000059.4987843\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "filter": {
+        "n": 1700000059.4987845
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
   }
 ]

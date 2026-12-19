@@ -1,0 +1,1703 @@
+[
+  {
+    "name": "a filter applies to every record",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "from": "sam"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.from"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "not matches records without the field",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "e"
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "from": {
+          "not": "sam"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "a scan and a filter both have to match",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "id": {
+          "in": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "filter": {
+        "from": "sam"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "groups apply to records",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": {
+              "gt": 2
+            }
+          },
+          {
+            "from": "alex"
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.n",
+        "frontmatter.from"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "without a sort, records keep their order",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "records that tie keep their order",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "records that tie keep their order when descending",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a resolver receives the sum of the offset and the limit",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.n"
+      ],
+      "limit": 3
+    },
+    "rows": [
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "c"
+      }
+    ]
+  },
+  {
+    "name": "an offset without a limit",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "offset": 3,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "a limit of zero stays zero",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "offset": 3,
+      "limit": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id"
+      ],
+      "limit": 0
+    },
+    "rows": []
+  },
+  {
+    "name": "a limit that is too large is left out",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "offset": 1,
+      "limit": 9007199254740991,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "the largest limit is kept",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "limit": 9007199254740991,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id"
+      ],
+      "limit": 9007199254740991
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "a filter applies before the limit",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "n": 1
+      },
+      "limit": 1,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.n"
+      ],
+      "limit": 1
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "each field is listed once",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "id": {
+          "not": "x"
+        }
+      },
+      "filter": {
+        "n": {
+          "gte": 1
+        }
+      },
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        },
+        {
+          "path": "frontmatter.from"
+        }
+      ],
+      "limit": 1,
+      "select": [
+        "frontmatter.n",
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "frontmatter.n",
+        "params.id",
+        "frontmatter.from"
+      ],
+      "limit": 1
+    },
+    "rows": [
+      {
+        "frontmatter.n": 1,
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "a wildcard selects the fields that the resolver lists",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "n": 3,
+          "other": true,
+          "from": "sam"
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        }
+      }
+    ],
+    "query": {
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "frontmatter.from",
+        "frontmatter.n"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "frontmatter.from": "sam",
+        "frontmatter.n": 3
+      },
+      {}
+    ]
+  },
+  {
+    "name": "missing and null values",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "from": null
+        }
+      },
+      {
+        "frontmatter": {}
+      },
+      {
+        "frontmatter": null
+      },
+      {}
+    ],
+    "query": {
+      "select": [
+        "frontmatter.from"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.from": null
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  {
+    "name": "a scan tests params as text",
+    "fields": [
+      "params.year",
+      "params.slug"
+    ],
+    "records": [
+      {
+        "params": {
+          "year": 2024,
+          "slug": "a"
+        }
+      },
+      {
+        "params": {
+          "year": "2024",
+          "slug": "b"
+        }
+      },
+      {
+        "params": {
+          "year": 2023,
+          "slug": "c"
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "year": "2024"
+      },
+      "select": [
+        "params.year",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.year": 2024,
+        "params.slug": "a"
+      },
+      {
+        "params.year": "2024",
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "a scan reads text as a number for a range",
+    "fields": [
+      "params.year",
+      "params.slug"
+    ],
+    "records": [
+      {
+        "params": {
+          "year": 2024,
+          "slug": "a"
+        }
+      },
+      {
+        "params": {
+          "year": "2025",
+          "slug": "b"
+        }
+      },
+      {
+        "params": {
+          "year": 2023,
+          "slug": "c"
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "year": {
+          "gte": 2024
+        }
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      },
+      {
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "a param that is null counts as missing",
+    "fields": [
+      "params.year",
+      "params.slug"
+    ],
+    "records": [
+      {
+        "params": {
+          "year": null,
+          "slug": "a"
+        }
+      },
+      {
+        "params": {
+          "slug": "b"
+        }
+      },
+      {
+        "params": {
+          "year": 2023,
+          "slug": "c"
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "year": {
+          "exists": false
+        }
+      },
+      "select": [
+        "params.year",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.year": null,
+        "params.slug": "a"
+      },
+      {
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "accents in params match in both forms",
+    "fields": [
+      "params.year",
+      "params.slug"
+    ],
+    "records": [
+      {
+        "params": {
+          "slug": "é"
+        }
+      },
+      {
+        "params": {
+          "slug": "é"
+        }
+      },
+      {
+        "params": {
+          "slug": "e"
+        }
+      }
+    ],
+    "query": {
+      "scan": {
+        "slug": "é"
+      },
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "é"
+      },
+      {
+        "params.slug": "é"
+      }
+    ]
+  },
+  {
+    "name": "a filter does not convert types",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "n": "1"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "a filter matches any item of a list",
+    "fields": [
+      "frontmatter.to"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "to": [
+            "a@b.com",
+            "x@acme.com"
+          ]
+        }
+      },
+      {
+        "frontmatter": {
+          "to": []
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "to": {
+          "contains": "acme"
+        }
+      },
+      "select": [
+        "frontmatter.to"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.to": [
+          "a@b.com",
+          "x@acme.com"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "values of body and file",
+    "fields": [
+      "params.id",
+      "body.raw",
+      "file.path"
+    ],
+    "records": [
+      {
+        "body": {
+          "raw": "one"
+        },
+        "file": {
+          "path": "b"
+        }
+      },
+      {
+        "body": {
+          "raw": "two"
+        },
+        "file": {
+          "path": "a"
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "body.raw",
+        "file.path"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "body.raw",
+        "file.path"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "body.raw": "two",
+        "file.path": "a"
+      },
+      {
+        "body.raw": "one",
+        "file.path": "b"
+      }
+    ]
+  },
+  {
+    "name": "rows named by the last part of the path",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "select": [
+        "params.id",
+        "frontmatter.n"
+      ],
+      "limit": 1
+    },
+    "keys": "name",
+    "rows": [
+      {
+        "id": "a",
+        "n": 3
+      }
+    ]
+  },
+  {
+    "name": "numbers keep every digit",
+    "fields": [
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "n": 1700000059.4987845
+        }
+      },
+      {
+        "frontmatter": {
+          "n": 1700000059.4987843
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "n": {
+          "equals": 1700000059.4987845
+        }
+      },
+      "select": [
+        "frontmatter.n"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.n": 1700000059.4987845
+      }
+    ]
+  },
+  {
+    "name": "no records",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "an unknown field in a select",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "select": [
+        "frontmatter.form"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an unknown field in a filter",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "filter": {
+        "form": {
+          "not": "sam"
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an unknown field in a scan",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "scan": {
+        "from": "sam"
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an unknown field in a scan for null",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "scan": {
+        "idd": null
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an unknown field in a group",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "filter": {
+        "any": [
+          {
+            "n": 1
+          },
+          {
+            "form": "sam"
+          }
+        ]
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an unknown field in a sort",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a wildcard for a namespace without fields",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "select": [
+        "body.*"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a sort by a wildcard",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "params.*"
+        }
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an invalid filter",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "filter": {
+        "from": {
+          "word": " "
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an empty group",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "filter": {
+        "any": []
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a resolver field without a namespace",
+    "fields": [
+      "params.id",
+      "from"
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a resolver field in an unknown namespace",
+    "fields": [
+      "params.id",
+      "headers.from"
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a resolver field that is a wildcard",
+    "fields": [
+      "params.id",
+      "frontmatter.*"
+    ],
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  }
+]
