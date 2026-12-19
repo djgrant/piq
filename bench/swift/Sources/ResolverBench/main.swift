@@ -95,6 +95,7 @@ let queries: [(String, (DocumentQuery) -> DocumentQuery)] = [
     ),
     ("search, no match", { $0.search("absent").select("params.id") }),
     ("search, words in every body", { $0.search("shipping delays").select("params.id") }),
+    ("search, phrase", { $0.search("\"shipping delays\"").select("params.id") }),
     (
         "search, latest 10",
         {
