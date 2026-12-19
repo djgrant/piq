@@ -5,10 +5,10 @@ use crate::rows::Column;
 use crate::unicode::compose;
 use crate::value::compare;
 use crate::{Direction, Error, Query, Rows, Value};
-use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{de::IgnoredAny, Deserialize};
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::fmt;
+use std::collections::HashMap;
 
 const NAMESPACES: [&str; 4] = ["params", "frontmatter", "body", "file"];
 
@@ -107,11 +107,11 @@ impl RecordPlan {
             let index = index(&format!("frontmatter.{name}"))?;
             Ok(Some(Condition::Test(index, constraint.for_field())))
         })?;
-        let sort = query.sort.iter().map(|key| match wildcard_sort(&key.path) {
-            Some(error) => Err(error),
-            None => Ok((index(&key.path)?, key.direction)),
+        let sort = query.sort.iter().map(|key| {
+            wildcard_sort(&key.path)?;
+            Ok((index(&key.path)?, key.direction))
         });
-        let sort = sort.collect::<Result<_, _>>()?;
+        let sort = sort.collect::<Result<_, Error>>()?;
 
         Ok(Self {
             fields: used,
@@ -149,11 +149,12 @@ impl RecordPlan {
     /// such as `{"params": {"slug": "a"}}`. Values that the query does not use
     /// are ignored.
     pub fn run(&self, records: &str) -> Result<Rows, Error> {
-        let mut json = serde_json::Deserializer::from_str(records);
-        let found = Records(self).deserialize(&mut json);
-        let mut found = found
-            .and_then(|found| json.end().map(|()| found))
+        let records: Vec<Record> = serde_json::from_str(records)
             .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
+        let values = records
+            .into_iter()
+            .map(|mut record| self.fields.iter().map(|path| record.take(path)).collect());
+        let mut found: Vec<Values> = values.filter(|values| self.matches(values)).collect();
 
         found.sort_by(|a, b| {
             self.sort
@@ -195,12 +196,6 @@ impl RecordPlan {
             }
         }
     }
-
-    fn index(&self, namespace: &str, name: &str) -> Option<usize> {
-        self.fields
-            .iter()
-            .position(|field| field.split_once('.') == Some((namespace, name)))
-    }
 }
 
 fn check_field(field: &str) -> Result<(), Error> {
@@ -230,135 +225,31 @@ fn param_text(value: Option<&Value>) -> Option<Cow<'_, str>> {
     }
 }
 
-// The types below read records straight into the values of the plan's fields.
-// Records that do not match are dropped as they are read, so they never take
-// up memory together.
+type Fields = HashMap<String, Value>;
 
-/// Reads a list of records, and returns those that match.
-struct Records<'a>(&'a RecordPlan);
-
-impl<'de> DeserializeSeed<'de> for Records<'_> {
-    type Value = Vec<Values>;
-
-    fn deserialize<D: Deserializer<'de>>(self, json: D) -> Result<Self::Value, D::Error> {
-        json.deserialize_seq(self)
-    }
+/// The namespaces of a record. Each can be missing, or null, when it has no values.
+#[derive(Deserialize)]
+#[serde(expecting = "a record, which is an object of namespaces")]
+struct Record {
+    params: Option<Fields>,
+    frontmatter: Option<Fields>,
+    body: Option<Fields>,
+    file: Option<Fields>,
+    // Without a flattened field, serde also accepts a list of the four namespaces
+    #[serde(flatten)]
+    _unknown: IgnoredAny,
 }
 
-impl<'de> Visitor<'de> for Records<'_> {
-    type Value = Vec<Values>;
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("a list of records")
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut records: A) -> Result<Self::Value, A::Error> {
-        let mut found = vec![];
-        while let Some(values) = records.next_element_seed(Record(self.0))? {
-            if self.0.matches(&values) {
-                found.push(values);
-            }
-        }
-        Ok(found)
-    }
-}
-
-struct Record<'a>(&'a RecordPlan);
-
-impl<'de> DeserializeSeed<'de> for Record<'_> {
-    type Value = Values;
-
-    fn deserialize<D: Deserializer<'de>>(self, json: D) -> Result<Values, D::Error> {
-        json.deserialize_map(self)
-    }
-}
-
-impl<'de> Visitor<'de> for Record<'_> {
-    type Value = Values;
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("a record, which is an object of namespaces")
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut record: A) -> Result<Values, A::Error> {
-        let mut values = vec![None; self.0.fields.len()];
-        let find = |name: &str| NAMESPACES.into_iter().find(|namespace| *namespace == name);
-        while let Some(namespace) = record.next_key_seed(Key(find))? {
-            match namespace {
-                Some(namespace) => record.next_value_seed(Namespace {
-                    plan: self.0,
-                    namespace,
-                    values: &mut values,
-                })?,
-                None => {
-                    record.next_value::<IgnoredAny>()?;
-                }
-            }
-        }
-        Ok(values)
-    }
-}
-
-/// Reads the fields of a namespace, which can be null when it has none.
-struct Namespace<'a> {
-    plan: &'a RecordPlan,
-    namespace: &'static str,
-    values: &'a mut Values,
-}
-
-impl<'de> DeserializeSeed<'de> for Namespace<'_> {
-    type Value = ();
-
-    fn deserialize<D: Deserializer<'de>>(self, json: D) -> Result<(), D::Error> {
-        json.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for Namespace<'_> {
-    type Value = ();
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "an object of fields in `{}`", self.namespace)
-    }
-
-    fn visit_unit<E>(self) -> Result<(), E> {
-        Ok(())
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<(), A::Error> {
-        let find = |name: &str| self.plan.index(self.namespace, name);
-        while let Some(index) = fields.next_key_seed(Key(find))? {
-            match index {
-                Some(index) => self.values[index] = Some(fields.next_value()?),
-                None => {
-                    fields.next_value::<IgnoredAny>()?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Looks up an object's key without making a copy of it.
-struct Key<F>(F);
-
-impl<'de, T, F: FnOnce(&str) -> T> DeserializeSeed<'de> for Key<F> {
-    type Value = T;
-
-    fn deserialize<D: Deserializer<'de>>(self, json: D) -> Result<T, D::Error> {
-        json.deserialize_str(self)
-    }
-}
-
-impl<T, F: FnOnce(&str) -> T> Visitor<'_> for Key<F> {
-    type Value = T;
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("a name")
-    }
-
-    fn visit_str<E>(self, name: &str) -> Result<T, E> {
-        Ok((self.0)(name))
+impl Record {
+    fn take(&mut self, path: &str) -> Option<Value> {
+        let (namespace, name) = path.split_once('.')?;
+        let fields = match namespace {
+            "params" => &mut self.params,
+            "frontmatter" => &mut self.frontmatter,
+            "body" => &mut self.body,
+            _ => &mut self.file,
+        };
+        fields.as_mut()?.remove(name)
     }
 }
 
@@ -395,23 +286,19 @@ mod tests {
     fn malformed_records_are_errors() {
         let plan = plan(r#"{ "select": ["params.id"] }"#);
         for (records, expected) in [
-            ("{}", "expected a list of records"),
+            ("{}", "expected a sequence"),
             ("[1]", "expected a record"),
-            (
-                r#"[{"params":"a"}]"#,
-                "expected an object of fields in `params`",
-            ),
-            (
-                r#"[{"params":[]}]"#,
-                "expected an object of fields in `params`",
-            ),
+            ("[[{},{},{},{}]]", "expected a record"),
+            (r#"[{"params":"a"}]"#, "expected a map"),
+            (r#"[{"params":[]}]"#, "expected a map"),
             ("[] 1", "trailing characters"),
             ("[{}", "EOF"),
         ] {
             let error = plan.run(records).unwrap_err().message;
             assert!(error.contains(expected), "{records} gave {error}");
         }
-        assert_eq!(plan.run(r#"[{"params":null},{}]"#).unwrap().len(), 2);
+        let valid = r#"[{"params":null},{},{"other":[1]}]"#;
+        assert_eq!(plan.run(valid).unwrap().len(), 3);
     }
 
     #[test]

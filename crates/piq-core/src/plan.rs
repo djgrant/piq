@@ -118,11 +118,11 @@ impl Plan {
         let sort = query
             .sort
             .iter()
-            .map(|key| match wildcard_sort(&key.path) {
-                Some(error) => Err(error),
-                None => Ok((resolve(&key.path, &pattern, &mut keys), key.direction)),
+            .map(|key| {
+                wildcard_sort(&key.path)?;
+                Ok((resolve(&key.path, &pattern, &mut keys), key.direction))
             })
-            .collect::<Result<_, _>>()?;
+            .collect::<Result<_, Error>>()?;
 
         Ok(Self {
             dir: root.join(&collection.base),
@@ -158,9 +158,11 @@ pub(crate) fn check_constraints(query: &Query) -> Result<(), Error> {
 }
 
 /// Returns an error if a sort key is a wildcard.
-pub(crate) fn wildcard_sort(path: &str) -> Option<Error> {
-    path.ends_with(".*")
-        .then(|| Error::new(format!("Cannot sort by a wildcard: {path}")))
+pub(crate) fn wildcard_sort(path: &str) -> Result<(), Error> {
+    match path.ends_with(".*") {
+        true => Err(Error::new(format!("Cannot sort by a wildcard: {path}"))),
+        false => Ok(()),
+    }
 }
 
 /// Turns a name and a constraint into a test. Returns `None` when there is
