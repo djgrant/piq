@@ -4,10 +4,11 @@ import XCTest
 
 /// Runs the shared cases in `spec/engine` through the Swift API.
 final class SpecTests: XCTestCase {
+    private let specs = URL(fileURLWithPath: #filePath)
+        .appendingPathComponent("../../../../../spec/engine").standardizedFileURL
+
     func testEngineSpec() async throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .appendingPathComponent("../../../../..").standardizedFileURL
-        let directory = repository.appendingPathComponent("spec/engine")
+        let directory = specs
         let temporary = FileManager.default.temporaryDirectory
             .appendingPathComponent("piq-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -29,6 +30,75 @@ final class SpecTests: XCTestCase {
         }
         XCTAssertGreaterThan(count, 100)
     }
+
+    func testRecordsSpec() async throws {
+        let data = try Data(contentsOf: specs.appendingPathComponent("records/cases.json"))
+        let cases = try JSONDecoder().decode([RecordsCase].self, from: data)
+        for spec in cases { await spec.check() }
+        XCTAssertGreaterThan(cases.count, 30)
+    }
+}
+
+private struct RecordsCase: Decodable {
+    struct Expected: Decodable {
+        let fields: [String]
+        let limit: Int?
+    }
+
+    let name: String
+    let fields: [String]
+    let records: [[String: [String: DocumentValue]?]]?
+    let query: Query
+    let keys: String?
+    let resolver: Expected?
+    let rows: [[String: DocumentValue]]?
+    let error: DocumentValue?
+
+    /// Returns the records of the case, and keeps the query that it receives.
+    private actor CaseResolver: Resolver {
+        nonisolated let fields: [String]
+        private let records: [ResolverRecord]
+        private(set) var received: ResolverQuery?
+
+        init(fields: [String], records: [ResolverRecord]) {
+            self.fields = fields
+            self.records = records
+        }
+
+        func resolve(_ query: ResolverQuery) -> Resolved {
+            received = query
+            return Resolved(records: records)
+        }
+    }
+
+    func check() async {
+        let resolver = CaseResolver(
+            fields: fields,
+            records: (records ?? []).map { record in
+                func values(_ name: String) -> [String: DocumentValue] { (record[name] ?? nil) ?? [:] }
+                return ResolverRecord(
+                    params: values("params"), frontmatter: values("frontmatter"),
+                    body: values("body"), file: values("file"))
+            })
+        guard let query = query.apply(to: resolver.query()) else {
+            return XCTAssertNotNil(error, "\(name): Swift cannot write this query")
+        }
+        do {
+            let actual = try await query.rows(
+                as: [String: DocumentValue].self, keys: keys == "name" ? .name : .path)
+            XCTAssertNil(error, "\(name): expected an error")
+            XCTAssertEqual(actual, rows, name)
+        } catch {
+            XCTAssertNotNil(self.error, "\(name): \(error)")
+            XCTAssertTrue(error is PiqError, "\(name): \(error)")
+        }
+        let received = await resolver.received
+        if error != nil { XCTAssertNil(received, "\(name): the resolver was called") }
+        if let expected = self.resolver {
+            XCTAssertEqual(received?.fields.sorted(), expected.fields.sorted(), name)
+            XCTAssertEqual(received?.limit, expected.limit, name)
+        }
+    }
 }
 
 private struct Case: Decodable {
@@ -37,20 +107,6 @@ private struct Case: Decodable {
         let body: [String]?
     }
     struct Failure: Decodable { let file: String? }
-
-    struct SortKey: Decodable {
-        let path: String
-        let direction: String?
-    }
-
-    struct Query: Decodable {
-        let scan: DocumentValue?
-        let filter: DocumentValue?
-        let sort: [SortKey]?
-        let offset: DocumentValue?
-        let limit: Double?
-        let select: [String]
-    }
 
     let name: String
     let files: [String: String]
@@ -79,30 +135,10 @@ private struct Case: Decodable {
     }
 
     func check(base: String, file: String) async {
-        var query = DocumentCollection(base: base, path: collection.path).query()
-            .select(self.query.select)
-        func cannotWrite(_ value: DocumentValue) {
-            XCTAssertNotNil(error, "\(file): \(self.name): Swift cannot write \(value)")
+        let collection = DocumentCollection(base: base, path: collection.path)
+        guard let query = query.apply(to: collection.query()) else {
+            return XCTAssertNotNil(error, "\(file): \(name): Swift cannot write this query")
         }
-        if let scan = self.query.scan, scan != [:] {
-            guard let condition = condition(scan) else { return cannotWrite(scan) }
-            query = query.scan(condition)
-        }
-        if let filter = self.query.filter, filter != [:] {
-            guard let condition = condition(filter) else { return cannotWrite(filter) }
-            query = query.filter(condition)
-        }
-        for key in self.query.sort ?? [] {
-            query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
-        }
-        if let offset = self.query.offset {
-            guard case .number(let number) = offset, let count = Int(exactly: number) else {
-                return cannotWrite(offset)
-            }
-            query = query.offset(count)
-        }
-        if let limit = self.query.limit { query = query.limit(Int(exactly: limit) ?? .max) }
-
         let keys: DocumentQuery.Keys = self.keys == "name" ? .name : .path
         let result: Result<[[String: DocumentValue]], Error>
         do {
@@ -129,6 +165,44 @@ private struct Case: Decodable {
         case (.success, _?): XCTFail("\(label): expected an error")
         case (.failure(let failure), nil): XCTFail("\(label): \(failure)")
         }
+    }
+}
+
+private struct Query: Decodable {
+    struct SortKey: Decodable {
+        let path: String
+        let direction: String?
+    }
+
+    let scan: DocumentValue?
+    let filter: DocumentValue?
+    let sort: [SortKey]?
+    let offset: DocumentValue?
+    let limit: Double?
+    let select: [String]
+
+    /// Returns nil for an invalid query, which Swift code cannot write.
+    func apply(to query: DocumentQuery) -> DocumentQuery? {
+        var query = query.select(select)
+        if let scan, scan != [:] {
+            guard let condition = condition(scan) else { return nil }
+            query = query.scan(condition)
+        }
+        if let filter, filter != [:] {
+            guard let condition = condition(filter) else { return nil }
+            query = query.filter(condition)
+        }
+        for key in sort ?? [] {
+            query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
+        }
+        if let offset {
+            guard case .number(let number) = offset, let count = Int(exactly: number) else {
+                return nil
+            }
+            query = query.offset(count)
+        }
+        if let limit { query = query.limit(Int(exactly: limit) ?? .max) }
+        return query
     }
 
     /// Returns nil for an invalid condition, which Swift code cannot write.

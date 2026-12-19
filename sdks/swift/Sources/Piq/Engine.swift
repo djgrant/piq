@@ -3,25 +3,87 @@ import Foundation
 
 /// The Rust engine. See `crates/piq-ffi/include/piq.h` for the JSON format.
 enum Engine {
-    static func run(_ query: DocumentQuery, keys: DocumentQuery.Keys) throws -> Data {
-        let collection = query.collection
-        let request = try JSONEncoder().encode(
-            Request(
-                collection: .init(base: collection.base, path: collection.path),
-                query: query.options, keys: keys.rawValue))
+    /// Queries files.
+    static func query<Row: Decodable>(
+        _ collection: DocumentCollection, _ options: DocumentQuery.Options, keys: DocumentQuery.Keys
+    ) throws -> [Row] {
+        let request = FilesRequest(
+            collection: .init(base: collection.base, path: collection.path),
+            query: options, keys: keys.rawValue)
+        return try call(piq_query, JSONEncoder().encode(request), as: Rows<Row>.self).rows
+    }
+
+    /// Checks a query for a resolver, and returns what to ask the resolver for.
+    static func prepare(
+        _ options: DocumentQuery.Options, fields: [String], keys: DocumentQuery.Keys
+    ) throws -> Prepared {
+        let request = RecordsRequest(fields: fields, query: options, keys: keys.rawValue)
+        return try call(piq_prepare_records, JSONEncoder().encode(request), as: Prepared.self)
+    }
+
+    /// Queries records.
+    ///
+    /// - Parameters:
+    ///   - needed: The fields from ``prepare(_:fields:keys:)``.
+    ///   - fields: Every field that the resolver has.
+    static func query<Row: Decodable>(
+        _ records: [ResolverRecord], needed: [String], _ options: DocumentQuery.Options,
+        fields: [String], keys: DocumentQuery.Keys
+    ) throws -> [Row] {
+        let request = RecordsRequest(fields: fields, query: options, keys: keys.rawValue)
+        var json = RecordWriter(request: try JSONEncoder().encode(request), fields: needed)
+        try json.write(records)
+        return try call(piq_query_records, json.bytes, as: Rows<Row>.self).rows
+    }
+
+    private typealias Function = (UnsafePointer<UInt8>?, Int) -> UnsafeMutablePointer<CChar>?
+
+    private static func call<Response: Decodable>(
+        _ function: Function, _ request: some ContiguousBytes, as type: Response.Type
+    ) throws -> Response {
         let response = request.withUnsafeBytes { bytes in
-            piq_query(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
+            function(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
         guard let response else { throw PiqError(message: "The piq engine failed", file: nil) }
-        return Data(
+        let data = Data(
             bytesNoCopy: response, count: strlen(response),
             deallocator: .custom { pointer, _ in
                 piq_free(pointer.assumingMemoryBound(to: CChar.self))
             })
+        return try JSONDecoder().decode(Answer<Response>.self, from: data).response
     }
 }
 
-private struct Request: Encodable {
+/// What the engine needs from a resolver.
+struct Prepared: Decodable {
+    let fields: [String]
+    let limit: Int?
+}
+
+private struct Rows<Row: Decodable>: Decodable {
+    let rows: [Row]
+}
+
+/// Throws the engine's error when there is one.
+private struct Answer<Response: Decodable>: Decodable {
+    struct Failure: Decodable {
+        let message: String
+        let file: String?
+    }
+    enum CodingKeys: CodingKey { case error }
+
+    let response: Response
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let error = try container.decodeIfPresent(Failure.self, forKey: .error) {
+            throw PiqError(message: error.message, file: error.file)
+        }
+        response = try Response(from: decoder)
+    }
+}
+
+private struct FilesRequest: Encodable {
     struct Collection: Encodable {
         let base: String
         let path: String
@@ -31,6 +93,12 @@ private struct Request: Encodable {
 
     let root = FileManager.default.currentDirectoryPath
     let collection: Collection
+    let query: DocumentQuery.Options
+    let keys: String
+}
+
+private struct RecordsRequest: Encodable {
+    let fields: [String]
     let query: DocumentQuery.Options
     let keys: String
 }

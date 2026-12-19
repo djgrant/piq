@@ -9,28 +9,23 @@
 ///         .field("from", .contains("acme")),
 ///         .field("subject", .contains(word: "invoice"))))
 /// ```
-public struct Condition: Equatable, Sendable {
-    /// The condition in the engine's format.
-    let object: [String: DocumentValue]
+public enum Condition: Equatable, Sendable {
+    /// Tests one value. The name is a param in ``DocumentQuery/scan(_:)``, and a
+    /// frontmatter field in ``DocumentQuery/filter(_:)``.
+    case field(_ name: String, _ constraint: Constraint)
 
-    /// Tests one value.
-    ///
-    /// - Parameter name: A param in ``DocumentQuery/scan(_:)``, and a
-    ///   frontmatter field in ``DocumentQuery/filter(_:)``.
-    public static func field(_ name: String, _ constraint: Constraint) -> Self {
-        Self(object: [name: .object(constraint.tests)])
-    }
+    /// Matches when at least one of the conditions does. The query throws an
+    /// error when the list is empty.
+    case any(_ conditions: [Condition])
+
+    /// Matches when every condition does. The query throws an error when the
+    /// list is empty.
+    case all(_ conditions: [Condition])
 
     /// Matches when at least one of the conditions does. The query throws an
     /// error when there are none.
     public static func any(_ conditions: Condition...) -> Self {
         any(conditions)
-    }
-
-    /// Matches when at least one of the conditions does. The query throws an
-    /// error when the list is empty.
-    public static func any(_ conditions: [Condition]) -> Self {
-        Self(object: ["any": .array(conditions.map { .object($0.object) })])
     }
 
     /// Matches when every condition does. The query throws an error when there
@@ -39,9 +34,12 @@ public struct Condition: Equatable, Sendable {
         all(conditions)
     }
 
-    /// Matches when every condition does. The query throws an error when the
-    /// list is empty.
-    public static func all(_ conditions: [Condition]) -> Self {
-        Self(object: ["all": .array(conditions.map { .object($0.object) })])
+    /// The condition in the engine's format.
+    var value: DocumentValue {
+        switch self {
+        case .field(let name, let constraint): return [name: constraint.value]
+        case .any(let conditions): return ["any": .array(conditions.map(\.value))]
+        case .all(let conditions): return ["all": .array(conditions.map(\.value))]
+        }
     }
 }

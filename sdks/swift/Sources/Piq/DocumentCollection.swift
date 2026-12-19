@@ -31,7 +31,7 @@ public struct DocumentCollection: Equatable, Sendable {
 
     /// Starts a query. Nothing is read until you ask for its rows.
     public func query() -> DocumentQuery {
-        DocumentQuery(collection: self)
+        DocumentQuery(source: .files(self))
     }
 }
 
