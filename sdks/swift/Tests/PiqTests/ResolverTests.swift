@@ -1,0 +1,162 @@
+import Foundation
+import Piq
+import XCTest
+
+final class ResolverTests: XCTestCase {
+    private struct MailResolver: Resolver {
+        let fields = [
+            "params.id", "frontmatter.from", "frontmatter.n", "frontmatter.other", "body.raw",
+        ]
+        var resolved: @Sendable (ResolverQuery) async throws -> Resolved
+
+        func resolve(_ query: ResolverQuery) async throws -> Resolved {
+            try await resolved(query)
+        }
+    }
+
+    private struct Row: Decodable, Equatable {
+        let id: String
+        let n: Int?
+    }
+
+    private func mail(_ records: [ResolverRecord], warnings: [String] = []) -> MailResolver {
+        MailResolver { _ in Resolved(records: records, warnings: warnings) }
+    }
+
+    func testReturnsRowsAndWarnings() async throws {
+        let resolver = mail(
+            [
+                ResolverRecord(params: ["id": "a"], frontmatter: ["from": "sales@acme.com", "n": 1]),
+                ResolverRecord(params: ["id": "b"], frontmatter: ["from": "sam", "n": 2]),
+                ResolverRecord(params: ["id": "c"], frontmatter: ["from": "help@acme.com", "n": 3]),
+            ],
+            warnings: ["3 emails could not be loaded"])
+        let query = resolver.query()
+            .filter("from", .contains("acme"))
+            .sort("frontmatter.n", .descending)
+            .select("params.id", "frontmatter.n")
+        let result = try await query.result(as: Row.self)
+        XCTAssertEqual(result.rows, [Row(id: "c", n: 3), Row(id: "a", n: 1)])
+        XCTAssertEqual(result.warnings, ["3 emails could not be loaded"])
+
+        let second = try await query.offset(1).first(as: Row.self)
+        XCTAssertEqual(second, Row(id: "a", n: 1))
+    }
+
+    func testFilesHaveNoWarnings() async throws {
+        let content = URL(fileURLWithPath: #filePath)
+            .appendingPathComponent("../../../../../spec/projects/content").standardizedFileURL
+        let notes = DocumentCollection(base: content.path, path: "{year}/{slug}.md")
+        let result = try await notes.query().select("params.slug").result(as: [String: String].self)
+        XCTAssertEqual(result.rows.count, 3)
+        XCTAssertEqual(result.warnings, [])
+    }
+
+    func testResolverCanReadTheWholeQuery() async throws {
+        let resolver = MailResolver { query in
+            XCTAssertEqual(
+                Set(query.fields),
+                ["params.id", "frontmatter.from", "frontmatter.n", "body.raw"])
+            XCTAssertEqual(query.scan, [.field("id", .in(["a", "b"]))])
+            XCTAssertEqual(query.sort.map(\.path), ["frontmatter.n"])
+            XCTAssertEqual(query.sort.map(\.direction), [.descending])
+            XCTAssertEqual(query.limit, 15)
+
+            // Each call is a condition of its own
+            XCTAssertEqual(query.filter.count, 2)
+            guard case .field("n", let range) = query.filter[0],
+                case .range(let lower?, let upper?) = range.test,
+                case .any(let items) = query.filter[1],
+                case .field("from", let contains) = items[0],
+                case .contains("acme", ignoringCase: true) = contains.test,
+                case .field("from", let not) = items[1],
+                case .not(let inner) = not.test,
+                case .exists(true) = inner.test
+            else {
+                XCTFail("unexpected \(query.filter)")
+                return Resolved(records: [])
+            }
+            XCTAssertEqual(lower.value, 1)
+            XCTAssertTrue(lower.isIncluded)
+            XCTAssertEqual(upper.value, 5)
+            XCTAssertFalse(upper.isIncluded)
+            return Resolved(records: [])
+        }
+        let rows = try await resolver.query()
+            .scan("id", .in(["a", "b"]))
+            .filter("n", .atLeast(1, lessThan: 5))
+            .filter(
+                .any(
+                    .field("from", .contains("acme", ignoringCase: true)),
+                    .field("from", .not(.exists()))))
+            .sort("frontmatter.n", .descending)
+            .offset(5).limit(10)
+            .select("body.raw")
+            .rows(as: [String: String].self)
+        XCTAssertEqual(rows, [])
+    }
+
+    func testErrors() async throws {
+        struct Offline: Error {}
+        let offline = MailResolver { _ in throw Offline() }
+        do {
+            _ = try await offline.query().select("params.id").rows(as: Row.self)
+            XCTFail("expected an error")
+        } catch {
+            XCTAssertTrue(error is Offline, "\(error)")
+        }
+
+        // Piq finds these before it calls the resolver
+        for (path, message) in [
+            ("frontmatter.form", "frontmatter.form"), ("frontmatter.*", "can have the same name"),
+        ] {
+            do {
+                _ = try await offline.query().select("params.id", path).rows(as: Row.self)
+                XCTFail("expected an error")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains(message), error.message)
+            }
+        }
+    }
+
+    func testValuesDoNotChange() async throws {
+        let values: [DocumentValue] = [
+            nil, true, false, 0, 1, -1, 1.5, 1700000059.4987845, 1e21, 5e-324, 9007199254740991,
+            .number(9223372036854775808), "", "é e\u{301} 🎉 日本", "\" \\ / \u{0} \n \u{1f} \u{7f} \u{2028}", ",",
+            [], [:], [1, [], [:], "a,"], ["a \"b\"": [nil, ["c": ","]], "": false],
+        ]
+        let records = values.map { ResolverRecord(frontmatter: ["other": $0]) }
+        let rows = try await mail(records).query().select("frontmatter.other")
+            .rows(as: [String: DocumentValue].self)
+        // `==` ignores the form of accents
+        func bytes(_ value: DocumentValue?) -> [UInt8]? {
+            if case .string(let text)? = value { return Array(text.utf8) } else { return nil }
+        }
+        XCTAssertEqual(rows.count, values.count)
+        for (row, value) in zip(rows, values) {
+            XCTAssertEqual(row["other"], value)
+            XCTAssertEqual(bytes(row["other"]), bytes(value))
+        }
+
+        // Foundation makes this text, which does not store its characters as UTF-8
+        let bridged = NSString(format: "%@ \"é\"", "日本") as String
+        let text = try await mail([ResolverRecord(params: ["id": .string(bridged)])]).query()
+            .scan("id", .equals(bridged)).select("params.id").rows(as: [String: String].self)
+        XCTAssertEqual(text, [["id": "日本 \"é\""]])
+    }
+
+    func testNumbersThatJSONCannotRepresent() async throws {
+        for number in [Double.nan, .infinity] {
+            let resolver = mail([ResolverRecord(params: ["id": "a"], frontmatter: ["n": .number(number)])])
+            do {
+                _ = try await resolver.query().select("frontmatter.n").rows(as: [String: Double].self)
+                XCTFail("expected an error")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains("\(number)"), error.message)
+            }
+            // The query does not need the value
+            let rows = try await resolver.query().select("params.id").rows(as: Row.self)
+            XCTAssertEqual(rows.count, 1)
+        }
+    }
+}
