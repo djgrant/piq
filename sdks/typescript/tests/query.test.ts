@@ -665,6 +665,32 @@ describe("repeated and grouped constraints", () => {
     expect(spec.filter).toEqual({ a: "x" })
   })
 
+  test("changing a nested list or object after the call does not change the query", async () => {
+    const values = ["x"]
+    const not = { equals: "x" }
+    const items: object[] = [{ a: { in: values } }, { b: { not } }]
+    const spec = await received((query) => {
+      query.scan({ any: items }).filter({ any: items })
+      values.push("y")
+      not.equals = "y"
+      items.push({ a: "z" })
+      return query
+    })
+    const expected = { any: [{ a: { in: ["x"] } }, { b: { not: { equals: "x" } } }] }
+    expect(spec).toEqual({ scan: expected, filter: expected })
+  })
+
+  test.each<[string, unknown, string]>([
+    ["function", { equals: () => "x" }, "A value to match must be"],
+    ["date", { equals: new Date() }, "A value to match must be"],
+    ["date as a constraint", new Date(), "Use one of equals"],
+    ["set", { in: new Set(["x"]) }, "`in` must be a list"],
+    ["gap in a list", { in: ["x", , "y"] }, "A value to match must be"],
+  ])("says what is wrong with a nested %s", async (_, constraint, message) => {
+    const result = received((query) => query.filter({ any: [{ a: constraint }] }))
+    await expect(result).rejects.toThrow(message)
+  })
+
   test.each<[string, unknown[]]>([
     ["a group without items, also when a later call adds to it", [{ all: [] }, { a: "x" }]],
     ["an invalid constraint that a later call repeats", [{ a: { word: "" } }, { a: "x" }]],

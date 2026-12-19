@@ -44,12 +44,15 @@ type ResolverFilter<R> = R extends Resolver<any, infer TFilter, any>
 type SortablePaths<R> = Exclude<SelectablePaths<ResolverResult<R>>, `${string}.*`>
 
 /**
- * Copies the outer object, so that a builder does not change when its caller
- * reuses the object. Keeps invalid values, for `exec()` to reject.
+ * Copies conditions, so that a builder does not change when its caller changes
+ * them later. Invalid values stay invalid, for `exec()` to reject.
  */
-function copy<T>(conditions: T): T {
-  const isObject = typeof conditions === "object" && conditions !== null
-  return isObject && !Array.isArray(conditions) ? { ...conditions } : conditions
+function copy<T>(value: T): T {
+  // structuredClone would throw its own error for a function
+  if (typeof value !== "object" || value === null) return value
+  if (Array.isArray(value)) return value.map(copy) as T
+  // A date or a map becomes an empty object, which is not a valid value either
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copy(item)])) as T
 }
 
 // =============================================================================
