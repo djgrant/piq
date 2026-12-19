@@ -7,6 +7,7 @@ final class ResolverTests: XCTestCase {
         let fields = [
             "params.id", "frontmatter.from", "frontmatter.n", "frontmatter.other", "body.raw",
         ]
+        var searches = false
         var resolved: @Sendable (ResolverQuery) async throws -> Resolved
 
         func resolve(_ query: ResolverQuery) async throws -> Resolved {
@@ -97,26 +98,23 @@ final class ResolverTests: XCTestCase {
     }
 
     func testResolverCanSearch() async throws {
-        let resolver = MailResolver { query in
+        let resolver = MailResolver(searches: true) { query in
             XCTAssertEqual(query.search, "\"door code\" berlin")
-            XCTAssertEqual(
-                Set(query.fields),
-                ["params.id", "frontmatter.from", "frontmatter.n", "frontmatter.other", "body.raw"])
-            XCTAssertEqual(Set(query.fieldsWithoutSearch), ["params.id", "frontmatter.n"])
-            return Resolved(
-                records: [
-                    ResolverRecord(params: ["id": "a"], frontmatter: ["n": 1]),
-                    ResolverRecord(params: ["id": "b"], frontmatter: ["n": 2]),
-                    // Piq ignores values that the query does not need
-                    ResolverRecord(
-                        params: ["id": "c"], frontmatter: ["n": 3], body: ["raw": .number(.nan)]),
-                ],
-                searched: true)
+            XCTAssertEqual(Set(query.fields), ["params.id", "frontmatter.n"])
+            XCTAssertEqual(query.limit, 5)
+            return Resolved(records: [
+                ResolverRecord(params: ["id": "a"], frontmatter: ["n": 1]),
+                ResolverRecord(params: ["id": "b"], frontmatter: ["n": 2]),
+                // Piq ignores values that the query does not need
+                ResolverRecord(
+                    params: ["id": "c"], frontmatter: ["n": 3], body: ["raw": .number(.nan)]),
+            ])
         }
         let rows = try await resolver.query()
             .search("\"door code\"")
             .search("berlin")
             .filter("n", .atLeast(2))
+            .limit(5)
             .select("params.id")
             .rows(as: Row.self)
         XCTAssertEqual(rows.map(\.id), ["b", "c"])
@@ -131,6 +129,17 @@ final class ResolverTests: XCTestCase {
         let query = resolver.query().select("params.id")
         let rows = try await query.search("door code").rows(as: Row.self)
         XCTAssertEqual(rows.map(\.id), ["a", "b"])
+
+        // Piq gives no limit, as the resolver would stop before the matches
+        let stopping = MailResolver { query in
+            let records = ["a", "b"].map {
+                ResolverRecord(params: ["id": .string($0)], body: ["raw": .string($0)])
+            }
+            return Resolved(records: Array(records.prefix(query.limit ?? .max)))
+        }
+        let last = try await stopping.query().search("b").limit(1).select("params.id")
+            .rows(as: Row.self)
+        XCTAssertEqual(last.map(\.id), ["b"])
 
         // Piq finds an invalid search before it calls the resolver
         let uncalled = MailResolver { query in
@@ -148,7 +157,6 @@ final class ResolverTests: XCTestCase {
     func testResolverRunsWithoutAQuery() async throws {
         let resolver = MailResolver { query in
             XCTAssertEqual(query.scan, [])
-            XCTAssertEqual(query.fieldsWithoutSearch, ["params.id"])
             XCTAssertNil(query.search)
             XCTAssertNil(query.limit)
             return Resolved(records: [], warnings: query.fields + query.sort.map(\.path))

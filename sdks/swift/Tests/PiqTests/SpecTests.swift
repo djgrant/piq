@@ -42,14 +42,13 @@ final class SpecTests: XCTestCase {
 private struct RecordsCase: Decodable {
     struct Expected: Decodable {
         let fields: [String]
-        let fieldsWithoutSearch: [String]?
         let limit: Int?
     }
 
     let name: String
     let fields: [String]
+    let searches: Bool?
     let records: [[String: [String: DocumentValue]?]]?
-    let searched: Bool?
     let query: Query
     let keys: String?
     let resolver: Expected?
@@ -59,11 +58,13 @@ private struct RecordsCase: Decodable {
     /// Returns the records of the case, and keeps the query that it receives.
     private actor CaseResolver: Resolver {
         nonisolated let fields: [String]
+        nonisolated let searches: Bool
         private let resolved: Resolved
         private(set) var received: ResolverQuery?
 
-        init(fields: [String], resolved: Resolved) {
+        init(fields: [String], searches: Bool, resolved: Resolved) {
             self.fields = fields
+            self.searches = searches
             self.resolved = resolved
         }
 
@@ -81,7 +82,7 @@ private struct RecordsCase: Decodable {
                 body: values("body"), file: values("file"))
         }
         let resolver = CaseResolver(
-            fields: fields, resolved: Resolved(records: records, searched: searched ?? false))
+            fields: fields, searches: searches ?? false, resolved: Resolved(records: records))
         guard let query = query.apply(to: resolver.query()) else {
             return XCTAssertNotNil(error, "\(name): Swift cannot write this query")
         }
@@ -99,9 +100,6 @@ private struct RecordsCase: Decodable {
         XCTAssertEqual(received == nil, error != nil && self.records == nil, name)
         if let expected = self.resolver {
             XCTAssertEqual(received?.fields.sorted(), expected.fields.sorted(), name)
-            XCTAssertEqual(
-                received?.fieldsWithoutSearch.sorted(),
-                (expected.fieldsWithoutSearch ?? expected.fields).sorted(), name)
             XCTAssertEqual(received?.limit, expected.limit, name)
         }
     }

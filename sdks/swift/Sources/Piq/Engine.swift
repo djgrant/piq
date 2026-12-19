@@ -14,27 +14,18 @@ enum Engine {
     }
 
     /// Checks a query for a resolver, and returns what to ask the resolver for.
-    static func prepare(
-        _ options: DocumentQuery.Options, fields: [String], keys: DocumentQuery.Keys
-    ) throws -> Prepared {
-        let request = RecordsRequest(
-            fields: fields, query: options, keys: keys.rawValue, searched: nil)
-        return try call(piq_prepare_records, JSONEncoder().encode(request), as: Prepared.self)
+    static func prepare(_ request: RecordsRequest) throws -> Prepared {
+        try call(piq_prepare_records, JSONEncoder().encode(request), as: Prepared.self)
     }
 
     /// Queries the records of a resolver.
     ///
-    /// - Parameter fields: Every field that the resolver has.
+    /// - Parameter fields: The fields that the query needs.
     static func query<Row: Decodable>(
-        _ resolved: Resolved, _ prepared: Prepared, _ options: DocumentQuery.Options,
-        fields: [String], keys: DocumentQuery.Keys
+        _ records: [ResolverRecord], fields: [String], _ request: RecordsRequest
     ) throws -> [Row] {
-        let request = RecordsRequest(
-            fields: fields, query: options, keys: keys.rawValue, searched: resolved.searched)
-        var json = RecordWriter(
-            request: try JSONEncoder().encode(request),
-            fields: resolved.searched ? prepared.fieldsWithoutSearch : prepared.fields)
-        try json.write(resolved.records)
+        var json = RecordWriter(request: try JSONEncoder().encode(request), fields: fields)
+        try json.write(records)
         return try call(piq_query_records, json.bytes, as: Rows<Row>.self).rows
     }
 
@@ -59,8 +50,6 @@ enum Engine {
 /// What the engine needs from a resolver.
 struct Prepared: Decodable {
     let fields: [String]
-    /// The fields that are enough when the resolver has searched the text.
-    let fieldsWithoutSearch: [String]
     let limit: Int?
 }
 
@@ -102,10 +91,11 @@ private struct FilesRequest: Encodable {
     let keys: String
 }
 
-private struct RecordsRequest: Encodable {
+/// A query for a resolver.
+struct RecordsRequest: Encodable {
+    /// Every field that the resolver has.
     let fields: [String]
+    let searches: Bool
     let query: DocumentQuery.Options
     let keys: String
-    /// Nil before the resolver has returned.
-    let searched: Bool?
 }
