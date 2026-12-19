@@ -15,6 +15,7 @@ import { from, staticContent, type ResolverQuery, type StandardSchema } from "pi
 import { fileMarkdown } from "piqit/resolvers"
 import * as engine from "../src/engine.js"
 import { checkConstraints } from "../src/resolvers/filter.js"
+import { parseSearch } from "../src/resolvers/search.js"
 
 const numRuns = Number(process.env.PIQ_RANDOM_CASES ?? 300)
 
@@ -47,11 +48,27 @@ const documents = fc.uniqueArray(
   fc.record({
     slug: fc.constantFrom(...slugs),
     frontmatter: fc.dictionary(fc.constantFrom(...fields), fieldValue),
-    body: fc.constantFrom("", "a", "B"),
+    body: fc.constantFrom("", "a", "B", "party art", "The **Door** code", "door\ncode, É", "日本art 10", "e\u0301a ΟΔΟΣ"),
   }),
   // Some file systems cannot store names that differ only in case
   { selector: ({ slug }) => slug.toLowerCase(), maxLength: 12 }
 )
+
+/** Words and phrases, which can touch each other as in `a"b c"`. */
+const searchText = fc
+  .array(
+    fc
+      .tuple(
+        fc.constantFrom(
+          ...["a", "B", "art", "ART", "door", "Code", "code,", "**", "door code", "door\ncode", " code", "a a"],
+          ...["é", "É", "e\u0301", "e\u0301a", "e", "10", "9", "true", "null", "ΟΔΟΣ", "本", "🎉", "❤", "ﬀ", "a+"]
+        ),
+        fc.boolean()
+      )
+      .map(([term, quoted]) => (quoted || /\s/.test(term) ? `"${term}"` : `${term} `)),
+    { minLength: 1, maxLength: 3 }
+  )
+  .map((terms) => terms.join(""))
 
 const ignoreCase = fc.constantFrom(true, false, undefined)
 const words = strings.filter((text) => text.trim() !== "")
@@ -101,7 +118,7 @@ const conditions = (names: fc.Arbitrary<string>, constraint: fc.Arbitrary<unknow
 
 const paths = ["params.slug", "body.raw", ...fields.map((field) => `frontmatter.${field}`)]
 const query = fc.record({
-  // Each item is a call of scan() or filter()
+  // Each item is a call of scan(), filter() or search()
   scans: fc.array(
     conditions(
       fc.constant("slug"),
@@ -121,6 +138,10 @@ const query = fc.record({
     ),
     { maxLength: 2 }
   ),
+  searches: fc.oneof(
+    { weight: 3, arbitrary: fc.constant([]) },
+    { weight: 1, arbitrary: fc.array(searchText, { minLength: 1, maxLength: 2 }) }
+  ),
   select: fc.uniqueArray(fc.constantFrom(...paths, "params.*", "frontmatter.*", "body.*"), {
     minLength: 1,
   }),
@@ -131,20 +152,31 @@ const query = fc.record({
   limit: fc.option(fc.nat(6), { nil: undefined }),
 })
 
-/** Returns records that only have the fields which piq asks for. */
-function customResolver(records: Array<Record<string, Record<string, unknown>>>) {
+/**
+ * Returns records that only have the fields which piq asks for. With `searches`,
+ * the resolver applies the search itself.
+ */
+function customResolver(all: Array<Record<string, Record<string, unknown>>>, searches = false) {
   return {
     fields: ["params.slug", "body.raw", ...[...fields, "missing"].map((name) => `frontmatter.${name}`)],
-    resolve: async (query: ResolverQuery) => ({
-      records: records.map((record) => {
-        const copy: typeof record = {}
-        for (const [namespace, name] of query.fields.map((path) => path.split("."))) {
-          const values = record[namespace]
-          if (name in values) copy[namespace] = { ...copy[namespace], [name]: values[name] }
-        }
-        return copy
-      }),
-    }),
+    resolve: async (query: ResolverQuery) => {
+      const { search } = query
+      const records = searches
+        ? await staticContent(all).resolve({ search, select: ["params.*", "frontmatter.*", "body.*"] })
+        : all
+      const needed = searches ? query.fieldsWithoutSearch : query.fields
+      return {
+        searched: searches,
+        records: records.map((record) => {
+          const copy: typeof record = {}
+          for (const [namespace, name] of needed.map((path) => path.split("."))) {
+            const values = record[namespace] ?? {}
+            if (name in values) copy[namespace] = { ...copy[namespace], [name]: values[name] }
+          }
+          return copy
+        }),
+      }
+    },
   }
 }
 
@@ -174,12 +206,13 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
           body: { raw: true },
         })
 
-        for (const { scans, filters, select, sort, offset, limit } of queries) {
+        for (const { scans, filters, searches, select, sort, offset, limit } of queries) {
           // The queries are plain data, so the builder's static types do not apply
           const run = async (resolver: any) => {
             let builder = from(resolver) as any
             for (const scan of scans) builder = builder.scan(scan)
             for (const filter of filters) builder = builder.filter(filter)
+            for (const search of searches) builder = builder.search(search)
             for (const [path, direction] of sort) builder = builder.sort(path, direction)
             if (offset !== undefined) builder = builder.offset(offset)
             if (limit !== undefined) builder = builder.limit(limit)
@@ -193,6 +226,7 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
           const expected = await run(files)
           expect(await run(staticContent(exported))).toEqual(expected)
           expect(await run(customResolver(exported))).toEqual(expected)
+          expect(await run(customResolver(exported, true))).toEqual(expected)
         }
       } finally {
         await rm(base, { recursive: true, force: true })
@@ -263,6 +297,24 @@ test("the same groups are invalid as in the engine, without any documents", asyn
       const check = () => checkConstraints(query.scan, query.filter)
       if (isValid) check()
       else expect(check).toThrow("Invalid")
+    }),
+    { numRuns: numRuns * 10 }
+  )
+  await rm(base, { recursive: true })
+}, 60 * 60 * 1000)
+
+test("the same searches are invalid as in the engine, without any documents", async () => {
+  const base = await mkdtemp(path.join(tmpdir(), "piq-random-"))
+  const anySearch = fc
+    .array(fc.constantFrom("a", '"', '"', " ", "\n", "\u0085", "\ufeff", "\u180e", "“"), { maxLength: 7 })
+    .map((parts) => parts.join(""))
+  await fc.assert(
+    fc.asyncProperty(anySearch, async (search) => {
+      const isValid = await engine
+        .query(base, { base, path: "{slug}.md" }, { search, select: ["params.slug"] })
+        .then(() => true, () => false)
+      if (isValid) parseSearch(search)
+      else expect(() => parseSearch(search)).toThrow("Invalid search")
     }),
     { numRuns: numRuns * 10 }
   )

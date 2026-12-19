@@ -129,3 +129,24 @@ describe("staticContent missing values", () => {
     expect(await subjects({ scan: { subject: { equals: null } }, select: [] })).toHaveLength(3)
   })
 })
+
+describe("staticContent search", () => {
+  const items = staticContent([
+    { params: { id: 2024 }, frontmatter: { to: ["sam", ["alex"]] }, body: { raw: "The **door** code" } },
+    { params: { id: "b" }, body: { raw: "" } },
+  ])
+  const ids = async (search: string) =>
+    (await items.resolve({ search, select: ["params.id"] })).map((row) => row.params?.id)
+
+  test("looks in every param and frontmatter field, and in the body", async () => {
+    expect(await ids("2024 SAM door")).toEqual([2024])
+    expect(await ids("alex")).toEqual([])
+    expect(await ids('"door code"')).toEqual([])
+  })
+
+  test("an item without a body is an error", async () => {
+    await expect(messages.resolve({ search: "planning", select: [] })).rejects.toThrow(
+      "without text in 'body.raw'"
+    )
+  })
+})
