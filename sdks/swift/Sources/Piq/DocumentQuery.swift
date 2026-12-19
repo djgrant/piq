@@ -115,11 +115,12 @@ public struct DocumentQuery: Sendable {
     }
 
     /// Keeps documents that contain every word of a text, in any order. Put
-    /// double quotes around an exact phrase, as in `search("\"door code\" berlin")`.
+    /// double quotes around a phrase, as in `search("\"door code\" berlin")`.
     ///
     /// This looks for whole words and ignores case. It looks in the body as it is
     /// written, in `params`, and in the text and lists of text in the frontmatter.
     /// The words can be in different places, but a phrase has to be in one of them.
+    /// A space in a phrase matches any spaces and line breaks.
     ///
     /// This has to read every file that the scan keeps, unless the query finds
     /// enough rows for its limit earlier. When you call this several times, every
@@ -228,16 +229,17 @@ extension DocumentQuery {
             }
             return QueryResult(rows: rows, warnings: [])
         case .resolver(let resolver):
-            let fields = resolver.fields
-            let prepared = try Engine.prepare(options, fields: fields, keys: keys)
+            let request = RecordsRequest(
+                fields: resolver.fields, searches: resolver.searches, query: options,
+                keys: keys.rawValue)
+            let prepared = try Engine.prepare(request)
             let resolved = try await resolver.resolve(
                 ResolverQuery(
-                    fields: prepared.fields, fieldsWithoutSearch: prepared.fieldsWithoutSearch,
-                    scan: options.scan.calls, filter: options.filter.calls, search: options.search,
-                    sort: options.sort, limit: prepared.limit))
+                    fields: prepared.fields, scan: options.scan.calls,
+                    filter: options.filter.calls, search: options.search, sort: options.sort,
+                    limit: prepared.limit))
             let rows: [Row] = try await onAnotherThread {
-                try Engine.query(
-                    resolved, prepared, options, fields: fields, keys: keys)
+                try Engine.query(resolved.records, fields: prepared.fields, request)
             }
             return QueryResult(rows: rows, warnings: resolved.warnings)
         }
