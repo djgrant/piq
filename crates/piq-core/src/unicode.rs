@@ -24,19 +24,12 @@ pub fn compose(text: &str) -> Cow<'_, str> {
 /// Reports whether the text contains a word or phrase that does not start or
 /// end inside another word.
 pub fn contains_word(text: &str, word: &str) -> bool {
-    let mut from = 0;
-    while let Some(found) = text[from..].find(word) {
-        let start = from + found;
-        if is_word_boundary(text, start) && is_word_boundary(text, start + word.len()) {
-            return true;
-        }
-        // Occurrences can overlap, so the search moves by one character
-        let Some(first) = text[start..].chars().next() else {
-            return false;
-        };
-        from = start + first.len_utf8();
-    }
-    false
+    // Unlike `match_indices`, this also finds occurrences that overlap
+    text.char_indices().any(|(start, _)| {
+        text[start..].starts_with(word)
+            && is_word_boundary(text, start)
+            && is_word_boundary(text, start + word.len())
+    })
 }
 
 fn is_word_boundary(text: &str, at: usize) -> bool {

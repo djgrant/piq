@@ -1,5 +1,5 @@
 use crate::unicode::{compose, contains_word};
-use crate::value::{compare_str, js_number, js_number_to_string, js_trim, Value};
+use crate::value::{compare_str, js_number, js_trim, Value};
 use serde::ser::SerializeMap;
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
@@ -81,7 +81,9 @@ impl Constraint {
 
     /// Prepares the constraint for [`Self::matches`].
     pub(crate) fn for_field(&self) -> Self {
-        self.convert(&Value::clone, &str::to_owned)
+        let mut constraint = self.clone();
+        constraint.prepare(false);
+        constraint
     }
 
     /// Prepares the constraint for [`Self::matches_param`]. Params are always
@@ -94,71 +96,53 @@ impl Constraint {
         {
             return None;
         }
-        let text = |text: &str| compose(text).into_owned();
-        let value = |value: &Value| match value {
-            Value::Bool(b) => Value::String(b.to_string()),
-            Value::Number(n) => Value::String(js_number_to_string(*n)),
-            Value::String(s) => Value::String(text(s)),
-            other => other.clone(),
-        };
-        Some(self.convert(&value, &text))
+        let mut constraint = self.clone();
+        constraint.prepare(true);
+        Some(constraint)
     }
 
-    /// Converts the values to equal and the other text, and then puts text in
-    /// lower case if the constraint ignores case.
-    fn convert(&self, value: &dyn Fn(&Value) -> Value, text: &dyn Fn(&str) -> String) -> Self {
-        let fold_text = |s: &str, ignore_case: bool| match ignore_case {
-            true => text(s).to_lowercase(),
-            false => text(s),
+    /// Puts text in lower case if the constraint ignores case. For a param,
+    /// also composes text, and converts numbers and booleans to equal to text.
+    fn prepare(&mut self, is_param: bool) {
+        let prepare_text = |text: &mut String, ignore_case: bool| {
+            if is_param {
+                *text = compose(text).into_owned();
+            }
+            if ignore_case {
+                *text = text.to_lowercase();
+            }
         };
-        let fold_value = |v: &Value, ignore_case: bool| match value(v) {
-            Value::String(s) if ignore_case => Value::String(s.to_lowercase()),
-            other => other,
-        };
-        let bound = |bound: &Option<Bound>| {
-            bound.as_ref().map(|Bound { value, inclusive }| Bound {
-                value: match value {
-                    Value::String(s) => Value::String(text(s)),
-                    number => number.clone(),
-                },
-                inclusive: *inclusive,
-            })
+        let prepare_value = |value: &mut Value, ignore_case: bool| {
+            if is_param && matches!(value, Value::Bool(_) | Value::Number(_)) {
+                *value = Value::String(value.to_js_string());
+            }
+            if let Value::String(text) = value {
+                prepare_text(text, ignore_case);
+            }
         };
         match self {
-            &Self::Equals {
-                ref value,
+            Self::Equals { value, ignore_case } => prepare_value(value, *ignore_case),
+            Self::In {
+                values,
                 ignore_case,
-            } => Self::Equals {
-                value: fold_value(value, ignore_case),
-                ignore_case,
-            },
-            &Self::Contains {
-                ref text,
-                ignore_case,
-            } => Self::Contains {
-                text: fold_text(text, ignore_case),
-                ignore_case,
-            },
-            &Self::Word {
-                ref text,
-                ignore_case,
-            } => Self::Word {
-                text: fold_text(text, ignore_case),
-                ignore_case,
-            },
-            &Self::In {
-                ref values,
-                ignore_case,
-            } => Self::In {
-                values: values.iter().map(|v| fold_value(v, ignore_case)).collect(),
-                ignore_case,
-            },
-            Self::Not(inner) => Self::Not(Box::new(inner.convert(value, text))),
-            Self::Exists(expected) => Self::Exists(*expected),
-            Self::Range(range) => Self::Range(Range {
-                lower: bound(&range.lower),
-                upper: bound(&range.upper),
-            }),
+            } => {
+                for value in values {
+                    prepare_value(value, *ignore_case);
+                }
+            }
+            Self::Contains { text, ignore_case } | Self::Word { text, ignore_case } => {
+                prepare_text(text, *ignore_case)
+            }
+            Self::Not(inner) => inner.prepare(is_param),
+            Self::Exists(_) => {}
+            Self::Range(Range { lower, upper }) => {
+                // A number stays a number, as it compares with params as one
+                for bound in [lower, upper].into_iter().flatten() {
+                    if let Value::String(text) = &mut bound.value {
+                        prepare_text(text, false);
+                    }
+                }
+            }
         }
     }
 
