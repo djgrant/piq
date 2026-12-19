@@ -12,6 +12,15 @@ export function isGroup<C>(conditions: C): conditions is Extract<C, Group<unknow
   return Array.isArray(any) || Array.isArray(all)
 }
 
+/** Tells whether a value is an object like `{}`, and not a list, a `Map` or a class instance. */
+export function isPlainObject(value: unknown): value is object {
+  if (value === null || typeof value !== "object") return false
+  const prototype = Object.getPrototypeOf(value)
+  // Objects from another realm, such as a test runner's, have their own
+  // Object.prototype
+  return prototype === null || Object.getPrototypeOf(prototype) === null
+}
+
 /**
  * Combines conditions that all have to match. Returns a plain object of
  * fields when possible, as those are easier for resolvers to read.

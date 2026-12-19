@@ -250,6 +250,8 @@ An invalid constraint throws an error when the query runs, even if the collectio
 
 `undefined` is also an error as a filter, a test or a bound, because ignoring it would return documents that the filter should leave out. In `scan()`, a whole constraint that is `undefined` is ignored.
 
+The conditions have to be a plain object. A `Map` or an instance of a class is an error.
+
 A group without items is an error, so check that a list which your code creates is not empty. An item of `any` without a constraint, such as `{}`, is an error too, because it would make the group match everything.
 
 With `fileMarkdown`, a scan on a param that the path pattern does not have is an error too. `staticContent` has no path pattern, so it treats the param as missing from every item.
@@ -301,7 +303,9 @@ An offset past the last row returns no rows. `single()` returns the first row af
 
 When the first sort key is a whole directory name, `fileMarkdown` also stops listing directories once the limit is met. With files stored as `{year}/{date} - {slug}.md`, sorting by `params.year` and then `params.date` lists only the newest years. Sorting by `params.date` alone lists every year, because the resolver does not know that the two are related.
 
-`fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body. If the query also has no `filter()`, and only sorts by `params` and `file.path`, it does not open the files of these rows either.
+With a `limit()`, `fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body.
+
+When a query has no `filter()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`.
 
 If the first sort key is a frontmatter field, every file that matches the scan must be read.
 

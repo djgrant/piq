@@ -18,7 +18,7 @@ import type {
   SortDirection,
   SortKey,
 } from "./types.js"
-import { combineConditions } from "./conditions.js"
+import { combineConditions, isPlainObject } from "./conditions.js"
 import { checkConstraints } from "./resolvers/filter.js"
 import { runSpec } from "./run.js"
 import { undot, undotWithAliases } from "./undot.js"
@@ -51,7 +51,8 @@ function copy<T>(value: T): T {
   // structuredClone would throw its own error for a function
   if (typeof value !== "object" || value === null) return value
   if (Array.isArray(value)) return value.map(copy) as T
-  // A date or a map becomes an empty object, which is not a valid value either
+  // A copy of a map or a date would look like an empty object
+  if (!isPlainObject(value)) return value
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copy(item)])) as T
 }
 
