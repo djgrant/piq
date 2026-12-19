@@ -9,25 +9,24 @@ const files = {
     export default { collections: { links: staticContent(links) } }`,
 }
 // What the piq command sends when a query has only a select
-const query = { scan: {}, filter: {}, select: ["params.id"], sort: [], offset: null, limit: null }
+const query = { scan: {}, filter: {}, select: ["params.id"], sort: [], limit: null }
 const rows = (...ids: string[]) => ids.map((id) => ({ params: { id } }))
 
-test("applies groups, the sort, the offset and the limit", async () => {
+test("applies groups, the sort and the limit", async () => {
   await using project = await createProject(files)
   const run = (changes: object) =>
     runQuery(project.config, { collection: "links", query: { ...query, ...changes } })
 
   expect(await run({})).toEqual(rows("a", "b", "c", "d"))
-  expect(await run({ offset: 1 })).toEqual(rows("b", "c", "d"))
-  expect(await run({ offset: 1, limit: 2 })).toEqual(rows("b", "c"))
+  expect(await run({ limit: 2 })).toEqual(rows("a", "b"))
+  expect(await run({ limit: 0 })).toEqual([])
   expect(
     await run({
       scan: { any: [{ id: "a" }, { id: { gte: "c" } }] },
       filter: { all: [{ n: { gte: 0 } }, { n: { lt: 3 } }] },
       sort: [{ path: "params.id", direction: "desc" }],
-      offset: 1,
     })
-  ).toEqual(rows("a"))
+  ).toEqual(rows("c", "a"))
 })
 
 test("rejects what it would otherwise ignore", async () => {

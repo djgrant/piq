@@ -8,7 +8,7 @@ use crate::{Error, Input};
 use indexmap::IndexMap;
 use piq_core::{Query, Rows};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -136,11 +136,28 @@ impl Generator {
 
     /// Runs a query against a collection that the engine cannot read.
     pub fn query(&self, collection: &str, query: &Query) -> Result<Rows, Error> {
-        let request = serde_json::json!({ "collection": collection, "query": query }).to_string();
-        let text = self.output(None, Some(&request))?;
+        let offset = query.offset.unwrap_or(0);
+        let limit = match query.limit {
+            Some(0) => Some(0),
+            // No collection has more rows than a sum that overflows, so then
+            // the query does not need a limit
+            Some(limit) => limit.checked_add(offset),
+            None => None,
+        };
+        let mut request = json!({ "collection": collection, "query": query });
+        let sent = &mut request["query"];
+        sent["limit"] = json!(limit);
+        // The project can have an older piqit, which would ignore the offset
+        // and return the wrong rows
+        sent.as_object_mut()
+            .expect("a query is an object")
+            .remove("offset");
+
+        let text = self.output(None, Some(&request.to_string()))?;
         let answer: Answer = serde_json::from_slice(&text)
             .map_err(|e| Error::file(&self.config, format!("invalid query result: {e}")))?;
-        Ok(Rows::from_documents(&query.select, &answer.rows))
+        let rows = answer.rows.get(offset..).unwrap_or_default();
+        Ok(Rows::from_documents(&query.select, rows))
     }
 
     fn output(&self, cache_dir: Option<&Path>, query: Option<&str>) -> Result<Vec<u8>, Error> {

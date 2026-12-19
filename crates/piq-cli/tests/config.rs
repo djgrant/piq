@@ -5,6 +5,7 @@
 
 #![cfg(unix)]
 
+use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -280,12 +281,11 @@ fn a_generator_can_answer_queries_itself() {
         serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
     assert_eq!(
         request,
-        serde_json::json!({ "collection": "docs", "query": {
+        json!({ "collection": "docs", "query": {
             "scan": { "id": { "equals": "X", "ignoreCase": true } },
             "filter": {},
             "select": ["params.id", "frontmatter.*"],
             "sort": [{ "path": "params.id", "direction": "desc" }],
-            "offset": null,
             "limit": 3,
         }})
     );
@@ -298,6 +298,45 @@ fn a_generator_can_answer_queries_itself() {
     assert!(run(&["docs", "--select", "params.ix"])
         .1
         .contains("Unknown select path 'params.ix'"));
+}
+
+/// An older `piqit` ignores an offset, so piq applies it to the answer.
+#[test]
+fn a_generator_does_not_receive_the_offset() {
+    let project = Project::new(
+        r#"if [ -n "$PIQ_QUERY" ]; then
+             printf %s "$PIQ_QUERY" > query.json
+             echo '{"rows":[{"params":{"id":"a"}},{"params":{"id":"b"}},{"params":{"id":"c"}}]}'
+           else
+             echo '{"version":1,"collections":{"docs":{"host":"it is in a database"}}}'
+           fi > "$PIQ_OUTPUT""#,
+    );
+    let max = usize::MAX.to_string();
+    let cases = [
+        (vec!["--offset", "1"], json!(null), "b\nc\n"),
+        (vec!["--offset", "1", "--limit", "2"], json!(3), "b\nc\n"),
+        (vec!["--offset", "3", "--limit", "2"], json!(5), ""),
+        (vec!["--offset", "4"], json!(null), ""),
+        (vec!["--offset", "4", "--limit", "0"], json!(0), ""),
+        (vec!["--offset", "2", "--limit", &max], json!(null), "c\n"),
+        (vec!["--offset", &max, "--limit", "1"], json!(null), ""),
+    ];
+    for (flags, limit, rows) in cases {
+        let output = project
+            .piq(&["docs", "--select", "params.id", "--raw"])
+            .args(&flags)
+            .output()
+            .unwrap();
+        assert_eq!(
+            (text(&output.stdout), text(&output.stderr)),
+            (rows.into(), String::new()),
+            "{flags:?}"
+        );
+        let request: serde_json::Value =
+            serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
+        assert_eq!(request["query"]["limit"], limit, "{flags:?}");
+        assert!(request["query"].get("offset").is_none(), "{flags:?}");
+    }
 }
 
 #[test]

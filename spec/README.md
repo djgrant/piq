@@ -266,19 +266,20 @@ To query such a collection, piq runs the generator again with `PIQ_QUERY` set:
     "filter": { "url": { "contains": "docs" } },
     "select": ["params.id"],
     "sort": [{ "path": "params.id", "direction": "asc" }],
-    "offset": null,
     "limit": null
   }
 }
 ```
 
-`scan` and `filter` can be [groups](#groups). `offset` and `limit` are null when the query does not have them.
+`scan` and `filter` can be [groups](#groups). `limit` is null when the query does not have one.
 
-The generator must follow the same rules as the engine. An invalid filter or group is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the sort, the offset and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
+The generator must follow the same rules as the engine. An invalid filter or group is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the sort and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
 
 ```json
 { "rows": [{ "params": { "id": "docs" } }] }
 ```
+
+The generator does not receive the query's `offset`. For `--offset 100 --limit 50`, piq sends a `limit` of 150, and then leaves out the first 100 rows of the answer itself. A limit of 0 stays 0, and `limit` is null when the sum is too large for an integer. piq works this way because the `piq` command can be newer than the generator's library, and an older library would ignore an offset.
 
 ### Choosing a generator
 
