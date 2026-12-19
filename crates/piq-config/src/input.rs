@@ -63,21 +63,67 @@ fn modified(path: &Path) -> Option<(u64, SystemTime)> {
 }
 
 /// Returns when a path last changed. Moving an older file into place keeps its
-/// modified time, but on Unix it updates the time of the status change.
+/// modified time, but updates the time of its last status change.
+#[cfg(unix)]
 fn last_change(path: &Path) -> Option<SystemTime> {
+    use std::os::unix::fs::MetadataExt;
     let metadata = std::fs::metadata(path).ok()?;
     let modified = metadata.modified().ok()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let since = Duration::new(
-            metadata.ctime().try_into().unwrap_or(0),
-            metadata.ctime_nsec().try_into().unwrap_or(0),
-        );
-        Some(modified.max(SystemTime::UNIX_EPOCH + since))
+    let since = Duration::new(
+        metadata.ctime().try_into().unwrap_or(0),
+        metadata.ctime_nsec().try_into().unwrap_or(0),
+    );
+    Some(modified.max(SystemTime::UNIX_EPOCH + since))
+}
+
+/// Returns when a path last changed. Moving an older file into place keeps its
+/// modified time, but updates its change time on NTFS. Some other file systems,
+/// such as FAT, have no change time, so only the modified time counts there.
+#[cfg(windows)]
+fn last_change(path: &Path) -> Option<SystemTime> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileBasicInfo, GetFileInformationByHandleEx, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_READ_ATTRIBUTES,
+    };
+
+    let file = std::fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        // Windows needs this flag to open a directory
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .ok()?;
+    let modified = file.metadata().ok()?.modified().ok()?;
+    let mut info = FILE_BASIC_INFO::default();
+    // SAFETY: the handle is open, and the size is that of the struct that
+    // `FileBasicInfo` fills in
+    let found = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileBasicInfo,
+            (&raw mut info).cast(),
+            size_of::<FILE_BASIC_INFO>() as u32,
+        )
+    };
+    if found == 0 {
+        return Some(modified);
     }
-    #[cfg(not(unix))]
-    Some(modified)
+    Some(modified.max(from_windows_time(info.ChangeTime)))
+}
+
+/// Converts a Windows file time, which counts units of 100 ns from the start of
+/// 1601.
+#[cfg(windows)]
+fn from_windows_time(time: i64) -> SystemTime {
+    const UNITS_PER_SECOND: u64 = 10_000_000;
+    const FROM_1601_TO_1970: Duration = Duration::from_secs(11_644_473_600);
+    let time = u64::try_from(time).unwrap_or(0);
+    let since_1601 = Duration::new(
+        time / UNITS_PER_SECOND,
+        (time % UNITS_PER_SECOND) as u32 * 100,
+    );
+    SystemTime::UNIX_EPOCH - FROM_1601_TO_1970 + since_1601
 }
 
 pub(crate) fn hash(bytes: &[u8]) -> String {
