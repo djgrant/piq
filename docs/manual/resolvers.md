@@ -107,6 +107,8 @@ The resolver only reads the form of the filter that it knows, which is a plain v
 **The resolver can return too many records, but must never leave out one that might match.** piq cannot notice a missing record. These mistakes are easy to make:
 
 - **`not` in SQL.** `sender NOT LIKE '%acme%'` leaves out the rows where `sender` is null. `{ not: { contains: 'acme' } }` matches them. Add `OR sender IS NULL`.
+- **A looser test inside `not`.** `LIKE` in SQLite ignores the case of the letters A to Z, so it finds more than `{ contains: 'acme' }` does. `NOT LIKE` then leaves out `ACME`, which `{ not: { contains: 'acme' } }` matches. Only pass on a `not` when the database applies the test inside it exactly as piq does.
+- **Part of an `any` group.** When the database cannot test one of the items, leave the whole group to piq. You can ignore an item of an `all` group.
 - **`ignoreCase` in SQLite.** piq ignores the case of every letter, but `LIKE` and `lower()` in SQLite only ignore the case of the letters A to Z. `LIKE '%émile%'` therefore leaves out `Émile`, which `{ contains: 'émile', ignoreCase: true }` matches. Leave constraints with `ignoreCase` to piq.
 - **Accents in a scan.** Unicode can store `é` as one character, or as `e` and an accent. A scan treats both forms as the same text, because piq converts them to the first form, NFC. `WHERE id = ?` in a database only finds the form that it receives. Store params in NFC and pass `text.normalize('NFC')` to the database, or leave the scan to piq.
 - **Missing fields.** When the query uses a field in `fields` that a record does not return, piq treats the value as missing.
