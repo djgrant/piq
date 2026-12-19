@@ -460,18 +460,6 @@ describe("QueryBuilder", () => {
     expect(specs[1]).toEqual(expect.objectContaining({ limit: 0 }))
   })
 
-  test("select creates new builder for immutability", async () => {
-    const base = from(resolver)
-    const withFilter = base.filter({ draft: false })
-    const withSelect = withFilter.select("params.slug")
-
-    // filter() returns 'this' for chaining (same instance)
-    expect(base).toBe(withFilter)
-
-    // select() creates a NEW builder (different instance)
-    // This is important so you can branch queries
-    expect(withFilter).not.toBe(withSelect)
-  })
 })
 
 // =============================================================================
@@ -649,6 +637,34 @@ describe("repeated and grouped constraints", () => {
     }
   })
 
+  test("each method returns a copy, so queries can share a start", async () => {
+    const specs: any[] = []
+    const base = from({
+      schema: {} as any,
+      resolve: async (spec: unknown) => (specs.push(spec), []),
+    } as any) as any
+    const shared = base.filter({ a: "x" }).select("params.id")
+    const all = shared.scan({ b: 1 }).filter({ c: 2 }).sort("params.id").offset(1).limit(2)
+    const variation = shared.filter({ d: 3 })
+    for (const query of [all, variation, shared, base.select("params.id")]) await query.exec()
+    await shared.single().exec()
+
+    const plain = { scan: undefined, select: ["params.id"], sort: undefined, limit: undefined }
+    expect(specs).toEqual([
+      {
+        scan: { b: 1 },
+        filter: { a: "x", c: 2 },
+        select: ["params.id"],
+        sort: [{ path: "params.id", direction: "asc" }],
+        limit: 3,
+      },
+      { ...plain, filter: { a: "x", d: 3 } },
+      { ...plain, filter: { a: "x" } },
+      { ...plain, filter: undefined },
+      { ...plain, filter: { a: "x" }, limit: 1 },
+    ])
+  })
+
   test("a query without constraints has no scan or filter", async () => {
     expect(await received((query) => query)).toEqual({ scan: undefined, filter: undefined })
   })
@@ -661,9 +677,9 @@ describe("repeated and grouped constraints", () => {
   test("changing an object after the call does not change the query", async () => {
     const filter = { a: "x" }
     const spec = await received((query) => {
-      query.filter(filter)
+      const filtered = query.filter(filter)
       filter.a = "y"
-      return query
+      return filtered
     })
     expect(spec.filter).toEqual({ a: "x" })
   })
@@ -673,11 +689,11 @@ describe("repeated and grouped constraints", () => {
     const not = { equals: "x" }
     const items: object[] = [{ a: { in: values } }, { b: { not } }]
     const spec = await received((query) => {
-      query.scan({ any: items }).filter({ any: items })
+      const filtered = query.scan({ any: items }).filter({ any: items })
       values.push("y")
       not.equals = "y"
       items.push({ a: "z" })
-      return query
+      return filtered
     })
     const expected = { any: [{ a: { in: ["x"] } }, { b: { not: { equals: "x" } } }] }
     expect(spec).toEqual({ scan: expected, filter: expected })

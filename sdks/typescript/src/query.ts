@@ -61,7 +61,8 @@ function copy<T>(value: T): T {
 // =============================================================================
 
 /**
- * Fluent query builder for piq queries.
+ * Fluent query builder for piq queries. Each method returns a changed copy, so
+ * several queries can start from the same one.
  *
  * @template TResolver - The resolver type
  * @template TResult - The result type (defaults to resolver's result, changes after select)
@@ -95,14 +96,13 @@ export class QueryBuilder<
    * all of the constraints have to match.
    *
    * @param conditions - Scan parameters, or a group with `any` or `all`
-   * @returns This builder for chaining
+   * @returns A new builder
    *
    * @example
    * query.scan({ year: '2024', subject: { contains: 'kickoff', ignoreCase: true } })
    */
-  scan(conditions: ScanConditions<ResolverScan<TResolver>>): this {
-    this._scans = [...this._scans, copy(conditions)]
-    return this
+  scan(conditions: ScanConditions<ResolverScan<TResolver>>): QueryBuilder<TResolver, TResult> {
+    return this.with((query) => (query._scans = [...this._scans, copy(conditions)]))
   }
 
   // ===========================================================================
@@ -119,7 +119,7 @@ export class QueryBuilder<
    * match, even those on the same field.
    *
    * @param conditions - Filter parameters, or a group with `any` or `all`
-   * @returns This builder for chaining
+   * @returns A new builder
    *
    * @example
    * query.filter({
@@ -132,9 +132,8 @@ export class QueryBuilder<
    * @example
    * query.filter({ any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] })
    */
-  filter(conditions: FilterConditions<ResolverFilter<TResolver>>): this {
-    this._filters = [...this._filters, copy(conditions)]
-    return this
+  filter(conditions: FilterConditions<ResolverFilter<TResolver>>): QueryBuilder<TResolver, TResult> {
+    return this.with((query) => (query._filters = [...this._filters, copy(conditions)]))
   }
 
   // ===========================================================================
@@ -149,14 +148,14 @@ export class QueryBuilder<
    *
    * @param path - Concrete dot-path to sort by (wildcards not allowed)
    * @param direction - 'asc' (default) or 'desc'
-   * @returns This builder for chaining
+   * @returns A new builder
    *
    * @example
    * query.sort('params.date', 'desc').sort('frontmatter.title')
    */
-  sort(path: SortablePaths<TResolver>, direction: SortDirection = "asc"): this {
-    this._sortKeys = [...(this._sortKeys || []), { path: path as string, direction }]
-    return this
+  sort(path: SortablePaths<TResolver>, direction: SortDirection = "asc"): QueryBuilder<TResolver, TResult> {
+    const key = { path: path as string, direction }
+    return this.with((query) => (query._sortKeys = [...(this._sortKeys || []), key]))
   }
 
   /**
@@ -164,31 +163,29 @@ export class QueryBuilder<
    * limit. An offset past the last result gives no results.
    *
    * @param count - Number of rows to leave out
-   * @returns This builder for chaining
+   * @returns A new builder
    *
    * @example
    * query.sort('params.date', 'desc').offset(50).limit(50)
    */
-  offset(count: number): this {
+  offset(count: number): QueryBuilder<TResolver, TResult> {
     if (!Number.isInteger(count) || count < 0) {
       throw new Error(`offset() requires a non-negative integer, got ${count}`)
     }
-    this._offset = count
-    return this
+    return this.with((query) => (query._offset = count))
   }
 
   /**
    * Limit the number of results, applied after sorting and the offset.
    *
    * @param count - Maximum number of rows to return
-   * @returns This builder for chaining
+   * @returns A new builder
    */
-  limit(count: number): this {
+  limit(count: number): QueryBuilder<TResolver, TResult> {
     if (!Number.isInteger(count) || count < 0) {
       throw new Error(`limit() requires a non-negative integer, got ${count}`)
     }
-    this._limit = count
-    return this
+    return this.with((query) => (query._limit = count))
   }
 
   // ===========================================================================
@@ -227,23 +224,12 @@ export class QueryBuilder<
   select(
     ...args: string[] | [Record<string, string>]
   ): QueryBuilder<TResolver, any> {
-    // Create a new builder to maintain immutability
-    const newBuilder = new QueryBuilder<TResolver, any>(this.resolver)
-    newBuilder._scans = this._scans
-    newBuilder._filters = this._filters
-    newBuilder._sortKeys = this._sortKeys
-    newBuilder._offset = this._offset
-    newBuilder._limit = this._limit
-
-    if (args.length === 1 && typeof args[0] === "object" && !Array.isArray(args[0])) {
-      // Object form (aliases)
-      newBuilder._selectAliases = args[0] as Record<string, string>
-    } else {
-      // Variadic form
-      newBuilder._selectPaths = args as string[]
-    }
-
-    return newBuilder
+    const [aliases] = args
+    const isAliases = typeof aliases === "object" && !Array.isArray(aliases)
+    return this.with((query) => {
+      query._selectAliases = isAliases ? { ...aliases } : undefined
+      query._selectPaths = isAliases ? undefined : (args as string[])
+    })
   }
 
   // ===========================================================================
@@ -303,10 +289,7 @@ export class QueryBuilder<
    * @returns A SingleQueryBuilder for accessing the first result after the offset
    */
   single(): SingleQueryBuilder<TResult> {
-    const first = new QueryBuilder<TResolver, TResult>(this.resolver)
-    Object.assign(first, this)
-    first._limit = Math.min(this._limit ?? 1, 1)
-    return new SingleQueryBuilder(first)
+    return new SingleQueryBuilder(this.limit(Math.min(this._limit ?? 1, 1)))
   }
 
   /**
@@ -324,6 +307,19 @@ export class QueryBuilder<
   // ===========================================================================
   // Internal
   // ===========================================================================
+
+  /**
+   * Returns a copy after changing it. The copy shares its lists with this
+   * builder, so `change` has to replace a list and not add to it.
+   */
+  private with(
+    change: (query: QueryBuilder<TResolver, TResult>) => void
+  ): QueryBuilder<TResolver, TResult> {
+    const query = new QueryBuilder<TResolver, TResult>(this.resolver)
+    Object.assign(query, this)
+    change(query)
+    return query
+  }
 
   private getSelectPaths(): string[] {
     if (this._selectPaths) {

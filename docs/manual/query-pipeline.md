@@ -195,11 +195,11 @@ Each item is an object of fields, or another group. When an item has several fie
 
 ### Repeated calls
 
-You can call `scan()` and `filter()` several times, and all of the calls have to match. This is useful when a part of the query is optional:
+You can call `scan()` and `filter()` several times, and all of the calls have to match. This is useful when a part of the query is optional. Each method returns a new query and leaves the original as it was, so assign the result:
 
 ```typescript
-const query = piq.from(messages).filter({ to: 'sam' })
-if (onlyLarge) query.filter({ size: { gt: 1_000_000 } })
+let query = piq.from(messages).filter({ to: 'sam' })
+if (onlyLarge) query = query.filter({ size: { gt: 1_000_000 } })
 ```
 
 Calls on the same field also all have to match. A later call never replaces an earlier one:
@@ -211,23 +211,12 @@ Calls on the same field also all have to match. A later call never replaces an e
 
 For a list such as `to`, each call can match a different item. `.filter({ n: { gt: 3 } }).filter({ n: { lt: 6 } })` therefore matches the list `[1, 9]`, although the range `{ n: { gt: 3, lt: 6 } }` does not.
 
-#### Variations of a query
-
-`scan()` and `filter()` change the query that you call them on, and return the same query. If you start two variations from a shared query, the filters of both are combined:
+Several queries can start from the same one, as they do not affect each other:
 
 ```typescript
 const toSam = piq.from(messages).filter({ to: 'sam' })
 const large = toSam.filter({ size: { gt: 1_000_000 } })
-const withFiles = toSam.filter({ attachments: { exists: true } })
-// large and withFiles are the same query, and have all three filters
-```
-
-Start a new query for each variation. A function can contain the part that they share:
-
-```typescript
-const toSam = () => piq.from(messages).filter({ to: 'sam' })
-const large = toSam().filter({ size: { gt: 1_000_000 } })
-const withFiles = toSam().filter({ attachments: { exists: true } })
+const withFiles = toSam.filter({ attachments: { exists: true } })  // also finds small messages
 ```
 
 ### Constraints in `scan()`
