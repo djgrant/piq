@@ -7,9 +7,11 @@ Usage:
 Query options:
   --scan k[:op]=v     Constrain path params (repeatable, cheapest stage)
   --filter k[:op]=v   Constrain loaded fields (repeatable)
+                      Both also take a JSON object
   --select a,b,c      Dot-paths to return (required for queries)
   --sort path[:desc]  Sort by dot-path (repeatable, asc default)
-  --limit n           Cap result count (applied after sort)
+  --offset n          Leave out the first n results (applied after sort)
+  --limit n           Cap result count (applied after the offset)
 
 Operators (op defaults to eq):
   eq                  Equals
@@ -26,8 +28,17 @@ Operators (op defaults to eq):
        --filter date:gte=2026-10-01 --filter date:lt=2026-12-16
        --filter from:not:contains=noreply
 
-  A lower and an upper bound on a field make a range. Otherwise, a second --scan
-  or --filter on the same field replaces the first.
+  Every --scan and --filter has to match, also when several test the same field.
+
+JSON objects:
+  A --scan or --filter that starts with { is JSON. Each field has a value to
+  equal, or an object with one of these tests: equals, contains, word, in, exists,
+  not, or a range with gt, gte, lt and lte. "ignoreCase": true ignores case.
+  A group has a list under "any" or "all", which says how many items must match.
+
+  e.g. --filter '{"any": [{"from": {"contains": "acme"}},
+                          {"subject": {"word": "invoice", "ignoreCase": true}}]}'
+       --filter '{"date": {"not": {"gte": "2026-10-01", "lt": "2026-12-16"}}}'
 
 Output options:
   --json              JSON array instead of JSON lines

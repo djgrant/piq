@@ -168,7 +168,10 @@ piq posts \
 | `--select a,b` | `.select('a', 'b')` | Required |
 | `--select file.path` | `.select('file.path')` | Source path of each record |
 | `--sort path:desc` | `.sort('path', 'desc')` | Repeatable; direction defaults to `asc` |
-| `--limit n` | `.limit(n)` | Applied after sort |
+| `--offset n` | `.offset(n)` | Leaves out the first `n` rows, after sort |
+| `--limit n` | `.limit(n)` | Applied after sort and offset |
+
+`--scan` and `--filter` also take a [JSON object](#json-objects-and-groups).
 
 ### Operators
 
@@ -197,7 +200,7 @@ piq posts \
 - `exists=false` matches documents where the field is missing, null or an empty list.
 - `not` goes in front of any other operator. It also matches documents without the field.
 
-A lower bound (`gt` or `gte`) and an upper bound (`lt` or `lte`) on the same field make one range. This query finds messages from October 1 up to and including December 15:
+Every `--scan` and `--filter` has to match, also when several of them test the same field. This query finds messages from October 1 up to and including December 15:
 
 ```bash
 piq messages \
@@ -206,7 +209,7 @@ piq messages \
   --select file.path
 ```
 
-A second lower bound replaces the first lower bound, and a second upper bound replaces the first upper bound. In all other cases, a second `--filter` on the same field replaces the first, and so does a second `--scan`. This includes two bounds with `not`.
+When a field is a list, a different item can match each flag. `--filter tags=alpha --filter tags=beta` therefore finds documents with both tags.
 
 Each operator applies to one flag only. For example, this search ignores case for the sender and subject, which come from the file name, but matches the `labels` frontmatter field exactly:
 
@@ -225,12 +228,52 @@ Values are parsed as follows:
 - `--filter` converts `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null` and numbers to JSON values, so `--filter priority=3` matches the number `3`.
 - `--scan` keeps these values as strings, because params are always text. A param that the collection's path does not have is an error, which lists the valid ones.
 - `gt`, `gte`, `lt` and `lte` values that are plain decimal numbers, such as `10` or `-1.5`, become numbers in both flags. Other bounds are text.
-- A bound that is a number does not match a date such as `2026-10-05`, in `--filter` or in `--scan`. `date:gte=2026` therefore matches none of these dates, and `date:not:gte=2026` matches every document. Use a full date instead, such as `date:gte=2026-01-01`.
+- A bound that is a number does not match a date such as `2026-10-05`, in `--filter` or in `--scan`. `date:gte=2026` therefore matches none of these dates, and `date:not:gte=2026` matches every document. Use a full date instead, such as `date:gte=2026-01-01`, or write the bound as text in [JSON](#json-objects-and-groups).
 - `in` and `iin` take values separated by commas, and remove the spaces around each value. When a value contains a comma, use a JSON list in quotes, such as `--filter 'from:in=["Smith, Sam", "Alex"]'`. A value that starts with `[` is always read as a JSON list.
 - `gt`, `gte`, `lt`, `lte`, `in` and `iin` need a value. `--filter "date:gte=$SINCE"` is therefore an error when `SINCE` is not set, instead of a query that matches every date. Use `in=[]` for an empty list.
 - `exists` takes `true` or `false`.
 - `contains`, `icontains`, `word` and `iword` values stay strings.
 - The value is everything after the first `=`, so it may contain `=` and `:`.
+
+### JSON Objects and Groups
+
+A `--scan` or `--filter` that starts with `{` is a JSON object, in the same form as the query builder takes. Put it in single quotes, so that the shell does not change it.
+
+Use a group to find documents that match only some of the filters. This query finds messages from Acme, and messages with “invoice” in the subject:
+
+```bash
+piq messages \
+  --filter '{ "any": [
+    { "from": { "contains": "acme" } },
+    { "subject": { "word": "invoice", "ignoreCase": true } }
+  ] }' \
+  --select file.path
+```
+
+| JSON | Matches |
+| --- | --- |
+| `{ "from": "sam", "status": "draft" }` | When every field in the object matches |
+| `{ "any": [...] }` | When at least one item in the list matches |
+| `{ "all": [...] }` | When every item in the list matches |
+
+Each item is an object of fields or another group. A group without items is an error. You can combine JSON with other flags, and all of them have to match.
+
+The tests have the names from the query builder, which are `equals`, `contains`, `word`, `in`, `gt`, `gte`, `lt`, `lte`, `exists` and `not`. The short names for ignoring case, such as `icontains`, do not work in JSON. Write `"ignoreCase": true` beside the test instead.
+
+JSON can also express some filters on a single field that `field:op=value` cannot:
+
+| Filter | Example |
+| --- | --- |
+| A range that a single item of a list has to match | `{ "scores": { "gt": 3, "lt": 6 } }` |
+| Everything outside a range | `{ "date": { "not": { "gte": "2026-10-01", "lt": "2026-12-16" } } }` |
+| A text bound that looks like a number | `{ "date": { "gte": "2026" } }` |
+| Text that looks like another type | `{ "version": "2" }` |
+
+- `--filter scores:gt=3 --filter scores:lt=6` matches the list `[1, 9]`, because 9 matches the first flag and 1 matches the second. The range in the table does not match this list.
+- Values in JSON are not converted, so `"2"` is text and `2` is a number. Params are always text, but a `--scan` still matches the number `2024` with the param `2024`.
+- Write each name only once in an object. If a name is repeated, `piq` only uses its last value. Use `all` to test a field twice.
+
+### Errors
 
 An unknown operator is an error that lists the valid operators. `--filter title~=release` from earlier versions is an error that suggests `--filter title:contains=release`.
 

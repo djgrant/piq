@@ -76,13 +76,32 @@ piq posts --sort params.date:desc --limit 5 --select params.slug,frontmatter.tit
 | `not` | What another operator does not match, such as `from:not:contains=noreply`. `status:not=draft` excludes a plain value. Also matches documents without the field |
 
 ```bash
-# A lower and an upper bound on the same field make a range
+# Every flag has to match, so two bounds select the dates between them
 piq messages --filter date:gte=2026-10-01 --filter date:lt=2026-12-16 --select file.path
+
+# The second page of 50 rows
+piq messages --sort frontmatter.date:desc --offset 50 --limit 50 --select file.path
 ```
 
 These forms need no shell quoting unless the value has spaces or other characters that the shell interprets.
 
-`--scan`, `--filter`, and `--sort` are repeatable. Apart from the two bounds of a range, a second `--scan` or `--filter` on the same field replaces the first. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. `date:gte=2026` matches no dates such as `2026-10-05`, and `date:not:gte=2026` matches all of them. Raw output requires exactly one selected scalar path.
+`--scan` and `--filter` also take a JSON object in single quotes. Use it for groups, where `any` matches when at least one item does, and `all` when every item does. Items are objects of fields or other groups:
+
+```bash
+# From Acme, or with "invoice" in the subject
+piq messages --select file.path --filter '{ "any": [
+  { "from": { "contains": "acme" } },
+  { "subject": { "word": "invoice", "ignoreCase": true } }
+] }'
+
+# Outside a range of dates
+piq messages --select file.path \
+  --filter '{ "date": { "not": { "gte": "2026-10-01", "lt": "2026-12-16" } } }'
+```
+
+The tests in JSON are `equals`, `contains`, `word`, `in`, `gt`, `gte`, `lt`, `lte`, `exists` and `not`, with `"ignoreCase": true` to ignore case. JSON values are not converted, so `"2"` is text and `2` is a number.
+
+`--scan`, `--filter`, and `--sort` are repeatable. Every `--scan` and `--filter` has to match, even those on the same field. In a field with a list, each flag can match a different item, so `--filter tags=a --filter tags=b` finds documents with both. For a range that a single item has to match, use JSON with both bounds, such as `{ "scores": { "gt": 3, "lt": 6 } }`. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. `date:gte=2026` matches no dates such as `2026-10-05`, and `date:not:gte=2026` matches all of them. Raw output requires exactly one selected scalar path.
 
 **Full docs:** [CLI](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md)
 
