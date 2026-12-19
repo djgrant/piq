@@ -729,6 +729,81 @@
     ]
   },
   {
+    "name": "an empty bound is an error",
+    "args": [
+      "notes",
+      "--filter",
+      "title:gte=",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter title:gte= needs a value"
+    ]
+  },
+  {
+    "name": "an empty bound in a scan is an error",
+    "args": [
+      "notes",
+      "--scan",
+      "year:lt=",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--scan year:lt= needs a value"
+    ]
+  },
+  {
+    "name": "an empty bound after not is an error",
+    "args": [
+      "notes",
+      "--filter",
+      "title:not:gt=",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter title:not:gt= needs a value"
+    ]
+  },
+  {
+    "name": "in needs a value",
+    "args": [
+      "notes",
+      "--filter",
+      "title:in=",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter title:in= needs a value"
+    ]
+  },
+  {
+    "name": "iin needs a value",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:iin=",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--scan slug:iin= needs a value"
+    ]
+  },
+  {
     "name": "not excludes a plain value",
     "args": [
       "notes",

@@ -189,6 +189,11 @@ fn parse_constraint(
         Some(rest) if rest.starts_with(':') => (true, &rest[1..]),
         _ => (false, operator),
     };
+    // Usually an unset shell variable. All text is after an empty lower bound, so
+    // the query would return almost everything
+    if text.is_empty() && matches!(operator, "gt" | "gte" | "lt" | "lte" | "in" | "iin") {
+        return Err(format!("--{flag} {input} needs a value after the =").into());
+    }
     let bound = |inclusive| {
         Some(Bound {
             value: parse_decimal(text).unwrap_or_else(|| Value::String(text.to_owned())),
