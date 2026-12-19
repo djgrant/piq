@@ -2,7 +2,7 @@
 /// items does.
 public struct Constraint: Equatable, Sendable {
     /// The tests by name, in the engine's format.
-    private let tests: [String: DocumentValue]
+    let tests: [String: DocumentValue]
 
     private init(_ name: String, _ value: DocumentValue, ignoringCase: Bool = false) {
         tests = ignoringCase ? [name: value, "ignoreCase": true] : [name: value]
@@ -10,12 +10,6 @@ public struct Constraint: Equatable, Sendable {
 
     private init(range bounds: [String: any ConstraintBound]) {
         tests = bounds.mapValues(\._documentValue)
-    }
-}
-
-extension Constraint: Encodable {
-    public func encode(to encoder: Encoder) throws {
-        try tests.encode(to: encoder)
     }
 }
 

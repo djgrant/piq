@@ -44,9 +44,10 @@ private struct Case: Decodable {
     }
 
     struct Query: Decodable {
-        let scan: [String: DocumentValue]?
-        let filter: [String: DocumentValue]?
+        let scan: DocumentValue?
+        let filter: DocumentValue?
         let sort: [SortKey]?
+        let offset: DocumentValue?
         let limit: Double?
         let select: [String]
     }
@@ -80,22 +81,25 @@ private struct Case: Decodable {
     func check(base: String, file: String) async {
         var query = DocumentCollection(base: base, path: collection.path).query()
             .select(self.query.select)
-        for (name, value) in self.query.scan ?? [:] {
-            guard let constraint = constraint(value) else {
-                XCTAssertNotNil(error, "\(file): \(self.name): Swift cannot write \(value)")
-                return
-            }
-            query = query.scan(name, constraint)
+        func cannotWrite(_ value: DocumentValue) {
+            XCTAssertNotNil(error, "\(file): \(self.name): Swift cannot write \(value)")
         }
-        for (name, value) in self.query.filter ?? [:] {
-            guard let constraint = constraint(value) else {
-                XCTAssertNotNil(error, "\(file): \(self.name): Swift cannot write \(value)")
-                return
-            }
-            query = query.filter(name, constraint)
+        if let scan = self.query.scan, scan != [:] {
+            guard let condition = condition(scan) else { return cannotWrite(scan) }
+            query = query.scan(condition)
+        }
+        if let filter = self.query.filter, filter != [:] {
+            guard let condition = condition(filter) else { return cannotWrite(filter) }
+            query = query.filter(condition)
         }
         for key in self.query.sort ?? [] {
             query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
+        }
+        if let offset = self.query.offset {
+            guard case .number(let number) = offset, let count = Int(exactly: number) else {
+                return cannotWrite(offset)
+            }
+            query = query.offset(count)
         }
         if let limit = self.query.limit { query = query.limit(Int(exactly: limit) ?? .max) }
 
@@ -125,6 +129,24 @@ private struct Case: Decodable {
         case (.success, _?): XCTFail("\(label): expected an error")
         case (.failure(let failure), nil): XCTFail("\(label): \(failure)")
         }
+    }
+
+    /// Returns nil for an invalid condition, which Swift code cannot write.
+    private func condition(_ value: DocumentValue) -> Condition? {
+        guard case .object(let object) = value else { return nil }
+        for name in ["any", "all"] {
+            guard case .array(var items)? = object[name] else { continue }
+            // Swift has no condition without a name, which has no effect in `all`
+            if name == "all" { items.removeAll { $0 == [:] } }
+            let conditions = items.compactMap(condition)
+            guard object.count == 1, conditions.count == items.count else { return nil }
+            return name == "any" ? .any(conditions) : .all(conditions)
+        }
+        let fields = object.compactMap { name, value in
+            constraint(value).map { Condition.field(name, $0) }
+        }
+        guard fields.count == object.count else { return nil }
+        return fields.count == 1 ? fields[0] : .all(fields)
     }
 
     /// Returns nil for an invalid constraint, which Swift code cannot write.
