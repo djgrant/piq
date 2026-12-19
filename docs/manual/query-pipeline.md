@@ -211,6 +211,25 @@ Calls on the same field also all have to match. A later call never replaces an e
 
 For a list such as `to`, each call can match a different item. `.filter({ n: { gt: 3 } }).filter({ n: { lt: 6 } })` therefore matches the list `[1, 9]`, although the range `{ n: { gt: 3, lt: 6 } }` does not.
 
+#### Variations of a query
+
+`scan()` and `filter()` change the query that you call them on, and return the same query. If you start two variations from a shared query, the filters of both are combined:
+
+```typescript
+const toSam = piq.from(messages).filter({ to: 'sam' })
+const large = toSam.filter({ size: { gt: 1_000_000 } })
+const withFiles = toSam.filter({ attachments: { exists: true } })
+// large and withFiles are the same query, and have all three filters
+```
+
+Start a new query for each variation. A function can contain the part that they share:
+
+```typescript
+const toSam = () => piq.from(messages).filter({ to: 'sam' })
+const large = toSam().filter({ size: { gt: 1_000_000 } })
+const withFiles = toSam().filter({ attachments: { exists: true } })
+```
+
 ### Constraints in `scan()`
 
 `fileMarkdown` checks scans against path params without opening any files. Exact values do the most to narrow the search:
