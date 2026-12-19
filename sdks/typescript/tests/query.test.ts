@@ -459,7 +459,6 @@ describe("QueryBuilder", () => {
     expect(await from(stopsEarly).offset(1000).limit(0).select("params.slug").exec()).toEqual([])
     expect(specs[1]).toEqual(expect.objectContaining({ limit: 0 }))
   })
-
 })
 
 // =============================================================================
