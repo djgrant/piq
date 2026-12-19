@@ -7,39 +7,41 @@ interface WithOffset {
 
 // A bundler can make a copy of this module for each entry point of the
 // package, and all copies have to use the same symbol
-const APPLIES_OFFSET = Symbol.for("piqit.appliesOffset")
+const RUNS_WHOLE_QUERY = Symbol.for("piqit.runsWholeQuery")
 
 /**
- * Marks a `resolve` function that applies the offset itself, so that it can
- * avoid reading the rows that the offset leaves out. It receives the query's
- * own `offset` and `limit`.
+ * Marks a `resolve` function that runs the whole query, so that piq returns its
+ * rows as they are. The function has to apply the scan, the filter, the sort,
+ * the offset and the limit. It receives the query's own `offset` and `limit`.
  *
  * The mark is on the function, and not on the resolver, so that a copy of the
  * resolver with another `resolve` function does not have it.
  */
-export function appliesOffset<Spec, Rows>(
+export function runsWholeQuery<Spec, Rows>(
   resolve: (spec: Spec & WithOffset) => Promise<Rows>
 ): (spec: Spec) => Promise<Rows> {
-  return Object.assign(resolve as (spec: Spec) => Promise<Rows>, { [APPLIES_OFFSET]: true })
+  return Object.assign(resolve as (spec: Spec) => Promise<Rows>, { [RUNS_WHOLE_QUERY]: true })
 }
 
 /**
- * Runs a query whose constraints have been checked. Sorts the rows and applies
- * the offset and the limit, as resolvers can ignore these.
+ * Runs a query whose constraints have been checked.
  *
- * @returns Rows with their values grouped by namespace, which include the sort keys
+ * @returns Rows with their values grouped by namespace. They can also have
+ * values that the query does not select, such as its sort keys
  */
 export async function runSpec(
   resolver: Resolver<any, any, any>,
-  { offset = 0, ...query }: QuerySpec<any, any, string> & WithOffset
+  query: QuerySpec<any, any, string> & WithOffset
 ): Promise<object[]> {
-  const { sort = [], limit } = query
-  const select = [...new Set([...query.select, ...sort.map(({ path }) => path)])]
-  const end = limit === undefined ? undefined : offset + limit
+  if (RUNS_WHOLE_QUERY in resolver.resolve) return resolver.resolve(query as never)
 
-  const resolverSkips = APPLIES_OFFSET in resolver.resolve
-  const spec = resolverSkips ? { ...query, select, offset } : { ...query, select, limit: end }
-  const rows: object[] = await resolver.resolve(spec as never)
+  // Other resolvers can ignore the sort and the limit, and do not know about
+  // the offset
+  const { offset = 0, ...spec } = query
+  const { sort = [], limit } = spec
+  const select = [...new Set([...spec.select, ...sort.map(({ path }) => path)])]
+  const end = limit === undefined ? undefined : offset + limit
+  const rows: object[] = await resolver.resolve({ ...spec, select, limit: end } as never)
   const sorted = sort.length > 0 ? [...rows].sort(createRowComparator(sort)) : rows
-  return resolverSkips ? sorted.slice(0, limit) : sorted.slice(offset, end)
+  return sorted.slice(offset, end)
 }
