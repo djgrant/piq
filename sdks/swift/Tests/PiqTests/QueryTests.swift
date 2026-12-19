@@ -58,20 +58,44 @@ final class QueryTests: XCTestCase {
 
     func testConstraints() async throws {
         func check(
-            _ expected: String?, line: UInt = #line, _ change: (DocumentQuery) -> DocumentQuery
+            _ expected: String..., line: UInt = #line,
+            _ change: (DocumentQuery) -> DocumentQuery
         ) async throws {
-            let rows = try await change(posts.query().select("params.slug"))
-                .rows(as: [String: String].self)
-            XCTAssertEqual(rows.map { $0["slug"] }, expected.map { [$0] } ?? [], line: line)
+            let query = posts.query().sort("params.slug").select("params.slug")
+            let rows = try await change(query).rows(as: [String: String].self)
+            XCTAssertEqual(rows.map { $0["slug"] }, expected, line: line)
         }
         let two = 2
         try await check("draft") { $0.filter("priority", .equals(two)) }
         try await check("draft") { $0.filter("priority", .equals(2.0)) }
         try await check("draft") { $0.filter("draft", .equals(true)) }
-        try await check(nil) { $0.filter("title", .equals("old")) }
+        try await check() { $0.filter("title", .equals("old")) }
         try await check("old") { $0.filter("title", .equals("old", ignoringCase: true)) }
         try await check("draft") { $0.scan("slug", .contains("RAF", ignoringCase: true)) }
         try await check("old") { $0.filter("tags", .contains("a")) }
+
+        // Literals and variables of each type compile without annotations
+        let (numbers, texts, half) = ([1, 2], ["New 🎉", "Old"], 1.5)
+        try await check("draft", "old") { $0.filter("priority", .in(numbers)) }
+        try await check("draft", "old") { $0.filter("priority", .in([1, 2.0])) }
+        try await check("new", "old") { $0.filter("title", .in(texts)) }
+        try await check("old") { $0.filter("title", .in(["OLD", "x"], ignoringCase: true)) }
+        try await check("draft", "old") { $0.filter("title", .in(["Old", 2, nil, "Draft"])) }
+        try await check() { $0.filter("title", .in([])) }
+
+        try await check("new") { $0.filter("priority", .greaterThan(two)) }
+        try await check("draft") { $0.filter("priority", .atLeast(two, lessThan: 3)) }
+        try await check("draft") { $0.filter("priority", .greaterThan(half, atMost: 2)) }
+        try await check("draft") { $0.filter("priority", .greaterThan(1, lessThan: 2.5)) }
+        try await check("draft") { $0.filter("title", .atLeast("Draft", lessThan: "New")) }
+        try await check("old") { $0.scan("year", .lessThan(2026)) }
+        try await check("old") { $0.scan("year", .atMost("2025")) }
+
+        try await check("new") { $0.filter("title", .contains(word: "NEW", ignoringCase: true)) }
+        try await check() { $0.filter("title", .contains(word: "raft")) }
+        try await check("old") { $0.filter("tags", .exists()) }
+        try await check("draft", "new") { $0.filter("tags", .exists(false)) }
+        try await check("draft", "new") { $0.filter("tags", .not(.contains("a"))) }
     }
 
     func testNamesRowsByPathWhenNamesRepeat() async throws {

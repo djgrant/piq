@@ -1,24 +1,143 @@
-/// A test for a param or a frontmatter field.
-public struct Constraint: Equatable, Sendable, Encodable {
-    var equals: DocumentValue?
-    var contains: String?
-    var ignoreCase = false
+/// A test for a param or a frontmatter field. A list matches when any of its
+/// items does.
+public struct Constraint: Equatable, Sendable {
+    /// The tests by name, in the engine's format.
+    private let tests: [String: DocumentValue]
 
-    /// Matches a value of the same type. Lists and maps never match.
+    private init(_ name: String, _ value: DocumentValue, ignoringCase: Bool = false) {
+        tests = ignoringCase ? [name: value, "ignoreCase": true] : [name: value]
+    }
+
+    private init(range bounds: [String: any ConstraintBound]) {
+        tests = bounds.mapValues(\.documentValue)
+    }
+}
+
+extension Constraint: Encodable {
+    public func encode(to encoder: Encoder) throws {
+        try tests.encode(to: encoder)
+    }
+}
+
+// MARK: - Values and text
+
+extension Constraint {
+    /// Matches a value of the same type. The query throws an error when `value`
+    /// is a list or a map.
     public static func equals(_ value: DocumentValue) -> Self {
-        Self(equals: value)
+        Self("equals", value)
     }
 
     public static func equals(_ text: String, ignoringCase: Bool = false) -> Self {
-        Self(equals: .string(text), ignoreCase: ignoringCase)
+        Self("equals", .string(text), ignoringCase: ignoringCase)
     }
 
     public static func equals(_ number: some BinaryInteger) -> Self {
-        Self(equals: .number(Double(number)))
+        Self("equals", .number(Double(number)))
     }
 
-    /// Matches text that has `text` in it, and lists with an item that does.
+    // Without the attribute, `.in([])` does not compile, as it is also a list of text
+
+    /// Matches what `equals` matches for any of the values. An empty list
+    /// matches nothing.
+    @_disfavoredOverload
+    public static func `in`(_ values: [DocumentValue], ignoringCase: Bool = false) -> Self {
+        Self("in", .array(values), ignoringCase: ignoringCase)
+    }
+
+    public static func `in`(_ texts: [String], ignoringCase: Bool = false) -> Self {
+        Self("in", .array(texts.map(DocumentValue.string)), ignoringCase: ignoringCase)
+    }
+
+    public static func `in`(_ numbers: [some BinaryInteger]) -> Self {
+        Self("in", .array(numbers.map { .number(Double($0)) }))
+    }
+
+    /// Matches text that has `text` in it.
     public static func contains(_ text: String, ignoringCase: Bool = false) -> Self {
-        Self(contains: text, ignoreCase: ignoringCase)
+        Self("contains", .string(text), ignoringCase: ignoringCase)
+    }
+
+    /// Matches text that has `word` in it as a whole word or phrase, so `art`
+    /// does not match `party`. The query throws an error when `word` is empty.
+    public static func contains(word: String, ignoringCase: Bool = false) -> Self {
+        Self("word", .string(word), ignoringCase: ignoringCase)
+    }
+
+    /// Matches when there is a value, or when there is none if `expected` is
+    /// false. Null and an empty list do not count as a value.
+    public static func exists(_ expected: Bool = true) -> Self {
+        Self("exists", .bool(expected))
+    }
+
+    /// Matches exactly what `constraint` does not. This includes documents
+    /// without the field, and excludes lists where any item matches
+    /// `constraint`.
+    public static func not(_ constraint: Constraint) -> Self {
+        Self("not", .object(constraint.tests))
+    }
+}
+
+// MARK: - Ranges
+
+/// A number or text that a range starts or ends at. `Piq` defines all of the
+/// types that work, so do not add others.
+public protocol ConstraintBound: Sendable {
+    var documentValue: DocumentValue { get }
+}
+
+extension String: ConstraintBound {
+    public var documentValue: DocumentValue { .string(self) }
+}
+
+extension Double: ConstraintBound {
+    public var documentValue: DocumentValue { .number(self) }
+}
+
+extension Int: ConstraintBound {
+    public var documentValue: DocumentValue { .number(Double(self)) }
+}
+
+/// Number bounds match numbers, and params that can be read as a number. Text
+/// bounds match text, in the order that ``DocumentQuery/sort(_:_:)`` uses.
+extension Constraint {
+    public static func greaterThan(_ lower: some ConstraintBound) -> Self {
+        Self(range: ["gt": lower])
+    }
+
+    public static func greaterThan<Bound: ConstraintBound>(
+        _ lower: Bound, lessThan upper: Bound
+    ) -> Self {
+        Self(range: ["gt": lower, "lt": upper])
+    }
+
+    public static func greaterThan<Bound: ConstraintBound>(
+        _ lower: Bound, atMost upper: Bound
+    ) -> Self {
+        Self(range: ["gt": lower, "lte": upper])
+    }
+
+    public static func atLeast(_ lower: some ConstraintBound) -> Self {
+        Self(range: ["gte": lower])
+    }
+
+    public static func atLeast<Bound: ConstraintBound>(
+        _ lower: Bound, lessThan upper: Bound
+    ) -> Self {
+        Self(range: ["gte": lower, "lt": upper])
+    }
+
+    public static func atLeast<Bound: ConstraintBound>(
+        _ lower: Bound, atMost upper: Bound
+    ) -> Self {
+        Self(range: ["gte": lower, "lte": upper])
+    }
+
+    public static func lessThan(_ upper: some ConstraintBound) -> Self {
+        Self(range: ["lt": upper])
+    }
+
+    public static func atMost(_ upper: some ConstraintBound) -> Self {
+        Self(range: ["lte": upper])
     }
 }
