@@ -125,6 +125,11 @@ from(resolver).filter({ priority: { gt: 1, gte: 1 } })
 // @ts-expect-error - a range has one upper bound
 from(resolver).filter({ priority: { gt: 1, lt: 3, lte: 3 } })
 
+// The manual shows this for an optional bound
+from(resolver).filter({
+  subject: maybeText === undefined ? { gte: "a" } : { gte: "a", lt: maybeText },
+})
+
 // @ts-expect-error - a bound that may be undefined would be an error in the query
 from(resolver).filter({ subject: { gte: "a", lt: maybeText } })
 
