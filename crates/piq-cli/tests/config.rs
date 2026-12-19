@@ -300,6 +300,34 @@ fn a_generator_can_answer_queries_itself() {
         .contains("Unknown select path 'params.ix'"));
 }
 
+/// An older `piqit` rejects every key that it does not know, so the key is
+/// missing from a query without a search.
+#[test]
+fn a_generator_receives_a_search() {
+    let project = Project::new(
+        r#"if [ -n "$PIQ_QUERY" ]; then
+             printf %s "$PIQ_QUERY" > query.json
+             echo '{"rows":[]}'
+           else
+             echo '{"version":1,"collections":{"docs":{"host":"it is in a database"}}}'
+           fi > "$PIQ_OUTPUT""#,
+    );
+    for (flags, expected) in [
+        (vec![], None),
+        (vec!["--search", "door"], Some(json!("door"))),
+        (
+            vec!["--search", "door", "--search", "\"a b\""],
+            Some(json!("door \"a b\"")),
+        ),
+    ] {
+        let mut command = project.piq(&["docs", "--select", "params.id"]);
+        assert!(command.args(&flags).output().unwrap().status.success());
+        let request: serde_json::Value =
+            serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
+        assert_eq!(request["query"].get("search"), expected.as_ref());
+    }
+}
+
 /// An older `piqit` ignores an offset, so piq applies it to the answer.
 #[test]
 fn a_generator_does_not_receive_the_offset() {
