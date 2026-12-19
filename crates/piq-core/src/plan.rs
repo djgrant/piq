@@ -27,7 +27,7 @@ pub(crate) enum Field {
 pub(crate) type Key = (String, Vec<Constraint>);
 
 /// [`Conditions`] with indexes instead of names.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Condition {
     Test(usize, Constraint),
     Any(Vec<Condition>),
@@ -53,10 +53,8 @@ pub struct Plan {
     /// The base as the collection gives it, which starts every `file.path`
     pub(crate) base: String,
     pub(crate) pattern: PathPattern,
-    /// The tests of params that always have to match
-    pub(crate) scan: Vec<(usize, Constraint)>,
-    /// The rest of the scan, which also has to match
-    pub(crate) scan_groups: Vec<Condition>,
+    /// Conditions on params, which all have to match
+    pub(crate) scan: Vec<Condition>,
     /// Frontmatter keys to read, with the tests that always have to match
     pub(crate) keys: Vec<Key>,
     /// The rest of the filter, which also has to match
@@ -82,7 +80,7 @@ impl Plan {
             conditions.check(stage).map_err(Error::new)?;
         }
 
-        let found = flatten(&query.scan, &mut |name, constraint| {
+        let mut scan = flatten(&query.scan, &mut |name, constraint| {
             // With `not`, a typo in the name would match every file
             let index = pattern.params.iter().position(|p| p == name);
             let index = index.ok_or_else(|| {
@@ -94,16 +92,20 @@ impl Plan {
             let constraint = constraint.for_param();
             Ok(constraint.map(|constraint| Condition::Test(index, constraint)))
         })?;
-        let (scan, scan_groups) = split_tests(found);
+        // A single test is cheaper than a group, and can rule out the path first
+        scan.sort_by_key(|condition| !matches!(condition, Condition::Test(..)));
 
         let mut keys = vec![];
         let found = flatten(&query.filter, &mut |name, constraint| {
             let index = key_index(name, &mut keys);
             Ok(Some(Condition::Test(index, constraint.for_field())))
         })?;
-        let (tests, filter_groups) = split_tests(found);
-        for (index, constraint) in tests {
-            keys[index].1.push(constraint);
+        let mut filter_groups = vec![];
+        for condition in found {
+            match condition {
+                Condition::Test(index, constraint) => keys[index].1.push(constraint),
+                group => filter_groups.push(group),
+            }
         }
 
         let select = query
@@ -129,7 +131,6 @@ impl Plan {
             base: collection.base.clone(),
             pattern,
             scan,
-            scan_groups,
             keys,
             filter_groups,
             columns,
@@ -184,18 +185,6 @@ fn flatten(conditions: &Conditions, prepare: &mut Prepare) -> Result<Vec<Conditi
     Ok(found)
 }
 
-/// Separates the tests in a list from the groups.
-fn split_tests(conditions: Vec<Condition>) -> (Vec<(usize, Constraint)>, Vec<Condition>) {
-    let (mut tests, mut groups) = (vec![], vec![]);
-    for condition in conditions {
-        match condition {
-            Condition::Test(index, constraint) => tests.push((index, constraint)),
-            group => groups.push(group),
-        }
-    }
-    (tests, groups)
-}
-
 /// Returns the index of a key, which is added if it is new.
 fn key_index(name: &str, keys: &mut Vec<Key>) -> usize {
     keys.iter().position(|(k, _)| k == name).unwrap_or_else(|| {
@@ -232,7 +221,7 @@ mod tests {
     use crate::{Collection, Query};
 
     /// Only tests in `keys` can reject a document before all of it is parsed,
-    /// and only tests in `scan` can limit which directories are listed.
+    /// and only tests directly in `scan` can limit which directories are listed.
     #[test]
     fn tests_that_always_have_to_match_are_not_in_groups() {
         let plan = |query: &str| {
@@ -247,7 +236,7 @@ mod tests {
             }"#,
         );
         assert_eq!((&groups.scan, &groups.keys), (&plain.scan, &plain.keys));
-        assert!(groups.scan_groups.is_empty() && groups.filter_groups.is_empty());
+        assert!(groups.filter_groups.is_empty());
 
         let both = plan(r#"{ "filter": { "all": [{ "c": 3 }, { "c": 4 }] } }"#);
         assert_eq!(both.keys[0].1.len(), 2);

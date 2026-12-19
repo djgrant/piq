@@ -19,7 +19,7 @@ mod parallel;
 mod read;
 
 use crate::path_pattern::Segment;
-use crate::plan::{Field, Plan};
+use crate::plan::{Condition, Field, Plan};
 use crate::unicode::{compose, is_composed};
 use crate::value::{compare, compare_present, compare_str};
 use crate::{BodyPart, Direction, Error, Rows, Value};
@@ -160,7 +160,11 @@ impl Plan {
 
         let mut exact = vec![None; self.pattern.params.len()];
         let mut required = vec![false; self.pattern.params.len()];
-        for (index, constraint) in &self.scan {
+        for condition in &self.scan {
+            // A param in a group does not always have to match
+            let Condition::Test(index, constraint) = condition else {
+                continue;
+            };
             required[*index] |= !constraint.matches_param(None);
             if let Some(value) = constraint.exact_str() {
                 exact[*index] = Some(value.to_owned());
@@ -251,11 +255,7 @@ impl Plan {
         };
         self.scan
             .iter()
-            .all(|(i, constraint)| constraint.matches_param(candidate.param(*i)))
-            .then_some(())?;
-        self.scan_groups
-            .iter()
-            .all(|group| group.matches(&|i, c| c.matches_param(candidate.param(i))))
+            .all(|condition| condition.matches(&|i, c| c.matches_param(candidate.param(i))))
             .then_some(candidate)
     }
 
