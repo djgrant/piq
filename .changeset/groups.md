@@ -14,6 +14,7 @@ The `piq` command has `--offset`, and its `--scan` and `--filter` flags also tak
 
 Breaking changes:
 
+- In TypeScript, `scan()`, `filter()`, `sort()`, `offset()` and `limit()` return a new query, as `select()` does, and no longer change the query that you call them on. Code that ignores the result, such as `if (recent) query.filter(...)`, now has no effect. Write `query = query.filter(...)` instead.
 - When `scan()` or `filter()` is called again for the same field, both calls have to match. Before, the second call replaced the first. This also applies to repeated `--scan` and `--filter` flags, and to Swift.
 - With `--filter scores:gt=3 --filter scores:lt=6`, a different item of a list can match each flag. Before, the two flags were one range that a single item had to match. For such a range, use `--filter '{ "scores": { "gt": 3, "lt": 6 } }'`.
 - An object with a list under `any` or `all` is a group. Filters on fields with these names still work, as a filter is never a list.

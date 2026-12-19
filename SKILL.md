@@ -213,7 +213,7 @@ Several fields in an object all have to match. Use a group when only some of the
 - A group cannot have other keys. `scan()` takes groups of params, and `filter()` takes groups of frontmatter fields.
 - A group without items is an error, so check lists that your code creates.
 
-Repeated `scan()` and `filter()` calls all have to match, even those on the same field. Each call can match a different item of a list, so `.filter({ tags: 'a' }).filter({ tags: 'b' })` finds documents with both tags.
+Every query method returns a new query and does not change the original, so use the result: `query = query.filter(...)`. Repeated `scan()` and `filter()` calls all have to match, even those on the same field. Each call can match a different item of a list, so `.filter({ tags: 'a' }).filter({ tags: 'b' })` finds documents with both tags.
 
 **Full docs:** [Quick start](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/quickstart.md) · [Query pipeline](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/query-pipeline.md) · [Recipes](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/recipes.md)
 
