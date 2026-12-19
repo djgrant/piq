@@ -33,17 +33,12 @@ The methods mean the same as in the [query pipeline](../manual/query-pipeline.md
 
 `Piq` needs macOS 11, or Linux with glibc 2.34 and Swift 6.2.
 
-There is no release with the Swift engine yet. Until there is, build it from a checkout of this repository, which needs Rust, Node.js and pnpm:
-
-```bash
-pnpm install
-pnpm exec pok build swift
-```
-
-Then depend on the checkout:
+Version 1 is a release candidate, so ask for an exact version:
 
 ```swift
-dependencies: [.package(path: "../piq")],
+dependencies: [
+    .package(url: "https://github.com/djgrant/piq.git", exact: "1.0.0-rc.2")
+],
 targets: [
     .target(name: "MyApp", dependencies: [.product(name: "Piq", package: "piq")])
 ]

@@ -16,13 +16,13 @@ Run `piq skill` to print the bundled agent skill. This command does not require 
 On macOS or Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/djgrant/piq/main/install.sh | PIQ_VERSION=1.0.0-rc.1 sh
+curl -fsSL https://raw.githubusercontent.com/djgrant/piq/main/install.sh | PIQ_VERSION=1.0.0-rc.2 sh
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-$env:PIQ_VERSION = '1.0.0-rc.1'
+$env:PIQ_VERSION = '1.0.0-rc.2'
 irm https://raw.githubusercontent.com/djgrant/piq/main/install.ps1 | iex
 ```
 
