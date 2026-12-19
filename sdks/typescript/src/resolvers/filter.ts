@@ -211,7 +211,7 @@ function compileConditions(conditions: unknown, stage: Stage): Conditions {
       isConstrained: items.some(({ isConstrained }) => isConstrained),
     }
   }
-  // It would make the whole group match everything
+  // An item without a constraint matches everything, so the whole group would too
   if (!items.every(({ isConstrained }) => isConstrained)) {
     throw fail("An item of `any` has no constraint")
   }
@@ -237,7 +237,7 @@ function filterMatchers(filter: object): NamedMatcher[] {
   })
 }
 
-/** Leaves out the params that the scan does not constrain. */
+/** Compiles the constraints on params, without those that have no effect. */
 function scanMatchers(scan: object): NamedMatcher[] {
   const matchers: NamedMatcher[] = []
   for (const [name, constraint] of Object.entries(scan)) {

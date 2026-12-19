@@ -1,8 +1,8 @@
 //! A second engine, written from `spec/README.md`.
 //!
 //! It looks at every document, then filters and sorts, and then applies the
-//! offset and the limit. It must
-//! stay simple enough to check by reading, and must not use the real engine.
+//! offset and the limit. It must stay simple enough to check by reading, and
+//! must not use the real engine.
 
 use crate::generate::Collection;
 use crate::Row;

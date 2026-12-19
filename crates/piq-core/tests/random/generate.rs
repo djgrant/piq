@@ -368,7 +368,7 @@ fn range(bound: impl Strategy<Value = Value> + Clone) -> impl Strategy<Value = V
 }
 
 /// Returns an object of fields, or a group. Each object in a group has a
-/// constraint, as `any` needs.
+/// constraint, because an item of `any` without one is an error.
 fn conditions(
     names: &'static [&'static str],
     constraint: impl Strategy<Value = Value> + 'static,

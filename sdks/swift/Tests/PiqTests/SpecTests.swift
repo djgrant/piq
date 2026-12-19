@@ -136,7 +136,8 @@ private struct Case: Decodable {
         guard case .object(let object) = value else { return nil }
         for name in ["any", "all"] {
             guard case .array(var items)? = object[name] else { continue }
-            // Swift has no condition without a name, which has no effect in `all`
+            // Swift code cannot write an empty object as a condition. It has no
+            // effect in `all`, so it can be left out
             if name == "all" { items.removeAll { $0 == [:] } }
             let conditions = items.compactMap(condition)
             guard object.count == 1, conditions.count == items.count else { return nil }

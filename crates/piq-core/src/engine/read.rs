@@ -24,8 +24,8 @@ pub struct Contents {
 /// Frontmatter is usually shorter than this, so one read is enough.
 const READ_SIZE: usize = 8192;
 
-/// Finds the plan's keys, and stops at the first value that a test which always
-/// has to match rejects.
+/// Finds the values of [`Plan::keys`], and stops at the first value that does
+/// not match the constraints of its key.
 struct PlanKeys<'a> {
     keys: &'a [Key],
     values: Vec<Option<Value>>,
