@@ -126,6 +126,18 @@ piq does not convert frontmatter to match its schema, so dates stay as text. Fil
 .filter({ sent: { gte: '2026-10-01' } })
 ```
 
+In text order, `2026-10-05T09:00` comes after `2026-10-05`, because longer text comes after the text that it starts with. `{ lte: '2026-10-05' }` therefore leaves out messages that were sent during October 5. To include that day, use `lt` with the next day:
+
+```typescript
+.filter({ sent: { gte: '2026-10-01', lt: '2026-10-06' } })
+```
+
+A bound that is `undefined` is an error. When a bound is optional, choose between two ranges:
+
+```typescript
+.filter({ sent: end === undefined ? { gte: start } : { gte: start, lt: end } })
+```
+
 ### Missing fields
 
 `not` is the exact opposite of the constraint inside it, so it also matches documents that lack the field. `{ status: { not: 'draft' } }` returns documents without a `status`.
