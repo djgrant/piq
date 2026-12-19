@@ -29,6 +29,38 @@ let recent = try await posts.query()
 
 The methods mean the same as in the [query pipeline](../manual/query-pipeline.md). A second `scan` or `filter` on the same name replaces the first.
 
+## Filters
+
+`scan` and `filter` take a `Constraint`:
+
+| Constraint | Matches |
+| --- | --- |
+| `.equals("draft")`, `.equals(3)` | The same value |
+| `.in(["draft", "review"])` | Any of the values |
+| `.contains("release")` | Text that contains this text |
+| `.contains(word: "art")` | Text that contains this whole word or phrase, so not `party` |
+| `.greaterThan(3)`, `.atLeast(3)` | Values after the bound. `atLeast` includes the bound |
+| `.lessThan(3)`, `.atMost(3)` | Values before the bound. `atMost` includes the bound |
+| `.exists()` | Any value except null and an empty list |
+| `.exists(false)` | A missing field, null or an empty list |
+| `.not(.contains("noreply"))` | Everything that the other constraint does not match |
+
+A range can have a lower and an upper bound. For example, this query finds messages from October 1 up to and including December 15, and leaves out automatic senders:
+
+```swift
+let messages = try await mail.query()
+    .filter("date", .atLeast("2026-10-01", lessThan: "2026-12-16"))
+    .filter("from", .not(.contains("noreply", ignoringCase: true)))
+    .select("file.path", "frontmatter.subject")
+    .rows(as: Message.self)
+```
+
+- The bounds of a range are both numbers or both text. Other combinations do not compile.
+- Number bounds only match numbers, and text bounds only match text. Params are always text, but a number bound reads them as numbers, so `.scan("year", .atLeast(2024))` works.
+- `ignoringCase: true` works with text in `equals`, `in` and `contains`.
+- A list matches when any of its items does. `.not(.equals("sam"))` therefore does not match the list `[sam, alex]`.
+- `not` also matches documents without the field.
+
 ## Install
 
 `Piq` works on ARM and x86-64 processors:

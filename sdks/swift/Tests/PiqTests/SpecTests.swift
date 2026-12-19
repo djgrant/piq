@@ -81,11 +81,17 @@ private struct Case: Decodable {
         var query = DocumentCollection(base: base, path: collection.path).query()
             .select(self.query.select)
         for (name, value) in self.query.scan ?? [:] {
-            guard let constraint = constraint(value) else { return }
+            guard let constraint = constraint(value) else {
+                XCTAssertNotNil(error, "\(file): \(self.name): Swift cannot write \(value)")
+                return
+            }
             query = query.scan(name, constraint)
         }
         for (name, value) in self.query.filter ?? [:] {
-            guard let constraint = constraint(value) else { return }
+            guard let constraint = constraint(value) else {
+                XCTAssertNotNil(error, "\(file): \(self.name): Swift cannot write \(value)")
+                return
+            }
             query = query.filter(name, constraint)
         }
         for key in self.query.sort ?? [] {
@@ -123,13 +129,49 @@ private struct Case: Decodable {
 
     /// Returns nil for an invalid constraint, which Swift code cannot write.
     private func constraint(_ value: DocumentValue) -> Constraint? {
-        guard case .object(var operation) = value else { return .equals(value) }
-        let ignoreCase = operation.removeValue(forKey: "ignoreCase") ?? false
-        guard case .bool(let ignoringCase) = ignoreCase, operation.count == 1 else { return nil }
-        switch operation.first! {
+        guard case .object(var tests) = value else { return .equals(value) }
+        let ignoreCase = tests.removeValue(forKey: "ignoreCase")
+        guard case .bool(let ignoringCase) = ignoreCase ?? false else { return nil }
+        guard tests.count == 1, let (name, value) = tests.first else {
+            return ignoreCase == nil ? range(tests) : nil
+        }
+        switch (name, value) {
         case ("contains", .string(let text)): return .contains(text, ignoringCase: ignoringCase)
+        case ("word", .string(let text)): return .contains(word: text, ignoringCase: ignoringCase)
         case ("equals", .string(let text)): return .equals(text, ignoringCase: ignoringCase)
-        case ("equals", let value): return .equals(value)
+        case ("equals", _): return .equals(value)
+        case ("in", .array(let values)): return .in(values, ignoringCase: ignoringCase)
+        case _ where ignoreCase != nil: return nil
+        case ("exists", .bool(let expected)): return .exists(expected)
+        case ("not", _): return constraint(value).map { .not($0) }
+        default: return range(tests)
+        }
+    }
+
+    private func range(_ bounds: [String: DocumentValue]) -> Constraint? {
+        let texts = bounds.compactMapValues { value -> String? in
+            if case .string(let text) = value { return text } else { return nil }
+        }
+        let numbers = bounds.compactMapValues { value -> Double? in
+            if case .number(let number) = value { return number } else { return nil }
+        }
+        if texts.count == bounds.count { return range(of: texts) }
+        if numbers.count == bounds.count { return range(of: numbers) }
+        return nil
+    }
+
+    private func range<Bound: ConstraintBound>(of bounds: [String: Bound]) -> Constraint? {
+        let names = bounds.keys.sorted()
+        let values = names.map { bounds[$0]! }
+        switch names {
+        case ["gt"]: return .greaterThan(values[0])
+        case ["gte"]: return .atLeast(values[0])
+        case ["lt"]: return .lessThan(values[0])
+        case ["lte"]: return .atMost(values[0])
+        case ["gt", "lt"]: return .greaterThan(values[0], lessThan: values[1])
+        case ["gt", "lte"]: return .greaterThan(values[0], atMost: values[1])
+        case ["gte", "lt"]: return .atLeast(values[0], lessThan: values[1])
+        case ["gte", "lte"]: return .atLeast(values[0], atMost: values[1])
         default: return nil
         }
     }
