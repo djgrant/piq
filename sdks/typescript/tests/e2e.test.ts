@@ -56,14 +56,15 @@ describe("piq with fileMarkdown", () => {
     ])
   })
 
-  test("a repeated filter replaces the earlier value", async () => {
-    const rows = await piq
-      .from(posts)
-      .filter({ status: "published" })
-      .filter({ status: "draft" })
+  test("repeated filters on a field all have to match", async () => {
+    const published = piq.from(posts).filter({ status: "published" })
+    const rows = await published
+      .filter({ status: { not: "draft" } })
+      .sort("params.slug")
       .select("params.slug")
       .exec()
-    expect(rows).toEqual([{ slug: "draft-post" }])
+    expect(rows).toEqual([{ slug: "hello-world" }, { slug: "old-post" }])
+    expect(await published.filter({ status: "draft" }).select("params.slug").exec()).toEqual([])
   })
 
   test("streams rows in order", async () => {

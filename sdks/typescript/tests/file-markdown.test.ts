@@ -112,6 +112,27 @@ describe("early termination", () => {
     expect(row).toEqual({ id: "190" })
   })
 
+  test("an offset does not open the files that it leaves out", async () => {
+    const all = from(fileMarkdown({ base, path: "{id}.md", frontmatter: kindSchema, body: { raw: true } }))
+    const rows = await all
+      .sort("params.id")
+      .offset(100)
+      .limit(2)
+      .select("params.id", "frontmatter.kind", "body.raw")
+      .exec()
+    expect(rows).toEqual([
+      { id: "100", kind: "invoice", raw: "" },
+      { id: "101", kind: "other", raw: "" },
+    ])
+  })
+
+  test("an offset works with a copy of the resolver that runs its own code", async () => {
+    const resolver = fileMarkdown({ base, path: "{id}.md", frontmatter: kindSchema })
+    const copy: typeof resolver = { ...resolver, resolve: (spec) => resolver.resolve(spec) }
+    const rows = await from(copy).sort("params.id").offset(3).limit(2).select("params.id").exec()
+    expect(rows).toEqual([{ id: "003" }, { id: "004" }])
+  })
+
   test("reads every file when sorting by frontmatter", async () => {
     const result = query().sort("frontmatter.kind").limit(1).select("params.id").exec()
     await expect(result).rejects.toThrow("missing YAML frontmatter block")

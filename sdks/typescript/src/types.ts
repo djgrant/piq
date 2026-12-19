@@ -152,6 +152,45 @@ export type ScanConstraints<T> = {
 
 type ScanBoundOf<V> = BoundOf<V> | (V extends string ? number : never)
 
+/**
+ * Combines several conditions. With `any`, at least one item has to match. With
+ * `all`, every item has to. A list makes the object a group, so a field that is
+ * called `any` or `all` can still be filtered.
+ */
+export type Group<Item> = AnyGroup<Item> | AllGroup<Item>
+
+// Interfaces, as types can only refer to themselves through these
+interface AnyGroup<Item> {
+  any: readonly Item[]
+  all?: never
+}
+
+interface AllGroup<Item> {
+  all: readonly Item[]
+  any?: never
+}
+
+/** Without this, a mistake inside a group would be accepted as an unknown field. */
+type NotGroup<T> = { [K in Exclude<"any" | "all", keyof T>]?: never }
+
+/**
+ * What `filter()` accepts: an object of fields that all have to match, or a
+ * {@link Group} of these objects and other groups.
+ *
+ * @example
+ * { any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] }
+ */
+export type FilterConditions<T> =
+  | (Constraints<T> & NotGroup<T>)
+  | AnyGroup<FilterConditions<T>>
+  | AllGroup<FilterConditions<T>>
+
+/** What `scan()` accepts. It has the same form as {@link FilterConditions}. */
+export type ScanConditions<T> =
+  | (ScanConstraints<T> & NotGroup<T>)
+  | AnyGroup<ScanConditions<T>>
+  | AllGroup<ScanConditions<T>>
+
 // =============================================================================
 // QuerySpec
 // =============================================================================
@@ -178,16 +217,20 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
    * These narrow down which files/items to consider.
    * The query builder has checked that the constraints are valid.
    * See {@link ConstraintOperator} for what they match.
+   *
+   * This can be a group, so use `isGroup` before you read a param from it.
    */
-  scan?: ScanConstraints<TScan>
+  scan?: ScanConditions<TScan>
 
   /**
    * Parameters for filtering scanned items.
    * Applied after scan to further reduce the result set.
    * The query builder has checked that the constraints are valid.
    * See {@link ConstraintOperator} for what they match.
+   *
+   * This can be a group, so use `isGroup` before you read a field from it.
    */
-  filter?: Constraints<TFilter>
+  filter?: FilterConditions<TFilter>
 
   /**
    * Fields to include in the result using dot-notation paths.
@@ -202,8 +245,11 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
   sort?: SortKey[]
 
   /**
-   * The number of rows the caller wants, after sorting. The query builder
+   * The number of rows the query needs, after sorting. The query builder
    * always applies it, so a resolver can ignore it.
+   *
+   * When the query has an offset, this number includes the rows that the
+   * offset leaves out. The query builder leaves them out afterwards.
    *
    * A resolver may leave out rows only when it has applied the whole filter
    * and can tell that the missing rows come after the first `limit` rows in

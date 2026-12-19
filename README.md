@@ -148,7 +148,7 @@ piq.from(posts)
   .filter({ status: 'published' })
 ```
 
-Filter parameters match the frontmatter schema. Only items that match every filter are included.
+Filter parameters match the frontmatter schema. Only items that match every filter are included, also when you call `filter()` several times.
 
 ### Operators
 
@@ -164,6 +164,13 @@ piq.from(messages)
 ```
 
 The operators are `equals`, `in`, `contains`, `word`, `gt`, `gte`, `lt`, `lte`, `exists` and `not`. A list matches when any of its items does. Matching is case-sensitive unless `ignoreCase` is `true`. The [query pipeline](docs/manual/query-pipeline.md#constraint-operators) page describes each operator.
+
+Use a group to find items that match any of several constraints:
+
+```typescript
+piq.from(messages)
+  .filter({ any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] })
+```
 
 ### select()
 

@@ -1,9 +1,11 @@
 /**
  * Scan and Filter Matching
  *
- * The TypeScript version of the rules in the "Filters" section of
- * `spec/README.md`, for resolvers that do not use the Rust engine.
+ * The TypeScript version of the rules in the "Filters" and "Groups" sections
+ * of `spec/README.md`, for resolvers that do not use the Rust engine.
  */
+
+import { isGroup } from "../conditions.js"
 
 /** Tests a param or field, which is undefined when the document lacks it. */
 export type Matcher = (actual: unknown) => boolean
@@ -174,9 +176,50 @@ function compileNamed(name: string, constraint: unknown, target: Target): Matche
   }
 }
 
-function matchAll(
-  matchers: Array<readonly [string, Matcher]>
-): (record: Record<string, unknown>) => boolean {
+type Predicate = (record: Record<string, unknown>) => boolean
+
+interface Conditions {
+  matches: Predicate
+  /** Whether the conditions have any constraint, even one that always matches */
+  isConstrained: boolean
+}
+
+type Stage = "scan" | "filter"
+
+/** Compiles an object of fields or a group. */
+function compileConditions(conditions: unknown, stage: Stage): Conditions {
+  const fail = (problem: string) => new Error(`Invalid ${stage}: ${problem}.`)
+  if (conditions === null || typeof conditions !== "object" || Array.isArray(conditions)) {
+    throw fail("Expected an object of fields, or a group with `any` or `all`")
+  }
+  if (!isGroup(conditions)) {
+    const matchers = stage === "scan" ? scanMatchers(conditions) : filterMatchers(conditions)
+    return { matches: matchAll(matchers), isConstrained: matchers.length > 0 }
+  }
+
+  const [name, ...others] = Object.keys(conditions)
+  if (others.length > 0) throw fail("A group with `any` or `all` cannot have other keys")
+  // Array.from turns the gaps of a sparse list into undefined, which is an error
+  const items = Array.from(Object.values(conditions)[0] as unknown[], (item) =>
+    compileConditions(item, stage)
+  )
+  if (items.length === 0) throw fail(`\`${name}\` needs at least one item`)
+  if (name === "all") {
+    return {
+      matches: (record) => items.every(({ matches }) => matches(record)),
+      isConstrained: items.some(({ isConstrained }) => isConstrained),
+    }
+  }
+  // It would make the whole group match everything
+  if (!items.every(({ isConstrained }) => isConstrained)) {
+    throw fail("An item of `any` has no constraint")
+  }
+  return { matches: (record) => items.some(({ matches }) => matches(record)), isConstrained: true }
+}
+
+type NamedMatcher = readonly [name: string, matches: Matcher]
+
+function matchAll(matchers: NamedMatcher[]): Predicate {
   return (record) =>
     matchers.every(([name, matches]) =>
       // Every object inherits names such as `constructor`. Other inherited
@@ -185,37 +228,18 @@ function matchAll(
     )
 }
 
-/**
- * Compiles filter constraints into a predicate over fields. Every constraint
- * must match.
- *
- * @throws Error when a constraint is invalid or undefined
- */
-export function compileFilter(
-  filter: object | undefined
-): (record: Record<string, unknown>) => boolean {
-  return matchAll(
-    Object.entries(filter ?? {}).map(([name, constraint]) => {
-      // Ignoring it would return documents that the filter should exclude
-      if (constraint === undefined) throw new Error(`The filter for '${name}' is undefined`)
-      return [name, compileNamed(name, constraint, FIELD)] as const
-    })
-  )
+function filterMatchers(filter: object): NamedMatcher[] {
+  return Object.entries(filter).map(([name, constraint]) => {
+    // Ignoring it would return documents that the filter should exclude
+    if (constraint === undefined) throw new Error(`The filter for '${name}' is undefined`)
+    return [name, compileNamed(name, constraint, FIELD)]
+  })
 }
 
-/**
- * Compiles scan constraints into a predicate over path params. Params are
- * compared as text, except with bounds that are numbers. A param that is null
- * counts as missing. Constraints that are undefined, null or `{ equals: null }`
- * are ignored.
- *
- * @throws Error when a constraint is invalid
- */
-export function compileScan(
-  scan: object | undefined
-): (params: Record<string, unknown>) => boolean {
-  const matchers: Array<readonly [string, Matcher]> = []
-  for (const [name, constraint] of Object.entries(scan ?? {})) {
+/** Leaves out the params that the scan does not constrain. */
+function scanMatchers(scan: object): NamedMatcher[] {
+  const matchers: NamedMatcher[] = []
+  for (const [name, constraint] of Object.entries(scan)) {
     if (constraint === undefined || constraint === null) continue
     const matches = compileNamed(name, constraint, PARAM)
     if (constraint.equals === null) continue
@@ -225,13 +249,34 @@ export function compileScan(
       (param) => matches(param == null ? undefined : String(param).normalize("NFC")),
     ])
   }
-  return matchAll(matchers)
+  return matchers
 }
 
 /**
- * Checks the constraints of a query, for code that does not compile them.
+ * Compiles a query's filter into a predicate over fields.
  *
- * @throws Error when a constraint is invalid, or a filter is undefined
+ * @throws Error when a constraint is invalid or undefined, or a group is invalid
+ */
+export function compileFilter(filter: object | undefined): Predicate {
+  return compileConditions(filter === undefined ? {} : filter, "filter").matches
+}
+
+/**
+ * Compiles a query's scan into a predicate over path params. Params are
+ * compared as text, except with bounds that are numbers. A param that is null
+ * counts as missing. Constraints that are undefined, null or `{ equals: null }`
+ * are ignored.
+ *
+ * @throws Error when a constraint or a group is invalid
+ */
+export function compileScan(scan: object | undefined): Predicate {
+  return compileConditions(scan === undefined ? {} : scan, "scan").matches
+}
+
+/**
+ * Checks the scan and the filter of a query, for code that does not compile them.
+ *
+ * @throws Error when a constraint or a group is invalid, or a filter is undefined
  */
 export function checkConstraints(scan: object | undefined, filter: object | undefined): void {
   compileScan(scan)

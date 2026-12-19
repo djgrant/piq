@@ -1,13 +1,15 @@
 import { checkConstraints } from "../resolvers/filter.js"
-import { createRowComparator } from "../sort.js"
+import { runSpec } from "../run.js"
 import type { QuerySpec, SortKey } from "../types.js"
 import { loadConfig } from "./config.js"
 
 export interface QueryRequest {
   collection: string
-  query: Pick<QuerySpec<any, any, string>, "scan" | "filter" | "limit"> & {
+  query: Pick<QuerySpec<any, any, string>, "scan" | "filter"> & {
     select: string[]
     sort: SortKey[]
+    offset?: number | null
+    limit?: number | null
   }
 }
 
@@ -20,13 +22,23 @@ export async function runQuery(
   configPath: string,
   { collection, query }: QueryRequest
 ): Promise<object[]> {
+  const { scan, filter, select, sort, offset, limit, ...unknown } = query
+  // A newer piq command could ask for something that this version would ignore
+  const [name] = Object.keys(unknown)
+  if (name !== undefined) {
+    throw new Error(`This version of piqit does not support '${name}' in a query`)
+  }
+
   const { collections } = await loadConfig(configPath)
   const resolver = collections[collection]
   if (!resolver) throw new Error(`${configPath} has no collection '${collection}'`)
-  checkConstraints(query.scan, query.filter)
-  const select = [...new Set([...query.select, ...query.sort.map(({ path }) => path)])]
-  const rows = await resolver.resolve({ ...query, limit: query.limit ?? undefined, select } as never)
-  // Resolvers may ignore the sort and limit
-  if (query.sort.length > 0) rows.sort(createRowComparator(query.sort))
-  return rows.slice(0, query.limit ?? undefined) as object[]
+  checkConstraints(scan, filter)
+  return runSpec(resolver, {
+    scan,
+    filter,
+    select,
+    sort,
+    offset: offset ?? undefined,
+    limit: limit ?? undefined,
+  })
 }

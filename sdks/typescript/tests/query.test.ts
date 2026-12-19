@@ -10,6 +10,7 @@ import {
   undot,
   undotWithAliases,
   expandWildcards,
+  isGroup,
   type Resolver,
   type StandardSchema,
 } from "../src/index.js"
@@ -74,8 +75,10 @@ function createMockResolver(): Resolver<
       let results = [...mockData]
 
       // Apply filter
-      if (spec.filter?.draft !== undefined) {
-        results = results.filter((r) => r.frontmatter.draft === spec.filter!.draft)
+      const { filter } = spec
+      if (isGroup(filter)) throw new Error("This resolver does not support groups")
+      if (filter?.draft !== undefined) {
+        results = results.filter((r) => r.frontmatter.draft === filter.draft)
       }
 
       // Return partial results based on select
@@ -419,6 +422,41 @@ describe("QueryBuilder", () => {
     expect(() => from(resolver).limit(1.5)).toThrow("non-negative integer")
   })
 
+  test("offset leaves out rows after sorting and before the limit", async () => {
+    const query = () => from(resolver).sort("params.slug", "desc").offset(1)
+    const slugs = (rows: { slug: string }[]) => rows.map((row) => row.slug)
+
+    expect(slugs(await query().select("params.slug").exec())).toEqual(["second-post", "hello-world"])
+    expect(slugs(await query().limit(1).select("params.slug").exec())).toEqual(["second-post"])
+    expect(await query().offset(3).select("params.slug").exec()).toEqual([])
+  })
+
+  test("single returns the first row after the offset", async () => {
+    const query = from(resolver).sort("params.slug").offset(2).limit(5).select("params.slug")
+    expect(await query.single().exec()).toEqual({ slug: "third-post" })
+    expect(await query.offset(3).single().exec()).toBeUndefined()
+  })
+
+  test("offset rejects invalid counts", () => {
+    expect(() => from(resolver).offset(-1)).toThrow("non-negative integer")
+    expect(() => from(resolver).offset(1.5)).toThrow("non-negative integer")
+  })
+
+  test("a resolver that stops at the limit returns enough rows for the offset", async () => {
+    const specs: object[] = []
+    const stopsEarly: typeof resolver = {
+      ...resolver,
+      async resolve(spec) {
+        specs.push(spec)
+        return (await resolver.resolve(spec)).slice(0, spec.limit)
+      },
+    }
+    const rows = await from(stopsEarly).offset(1).limit(1).select("params.slug").exec()
+    expect(rows).toEqual([{ slug: "second-post" }])
+    expect(specs).toEqual([expect.objectContaining({ limit: 2 })])
+    expect(specs[0]).not.toHaveProperty("offset")
+  })
+
   test("select creates new builder for immutability", async () => {
     const base = from(resolver)
     const withFilter = base.filter({ draft: false })
@@ -557,5 +595,85 @@ describe("filter constraints", () => {
 
     await expect(query().scan({ from: { word: " " } }).exec()).rejects.toThrow("Invalid constraint")
     await expect(query().filter({ subject: undefined }).exec()).rejects.toThrow("is undefined")
+  })
+})
+
+describe("repeated and grouped constraints", () => {
+  type Fields = { a?: string; b?: string; any?: string }
+
+  /** Returns the scan and the filter that a resolver receives. */
+  async function received(build: (query: any) => any) {
+    const specs: Array<{ scan?: unknown; filter?: unknown }> = []
+    const resolver: Resolver<
+      StandardSchema<Fields>,
+      StandardSchema<Fields>,
+      StandardSchema<{ params: Fields }>
+    > = {
+      schema: {
+        scanParams: createSchema<Fields>(),
+        filterParams: createSchema<Fields>(),
+        result: createSchema<{ params: Fields }>(),
+      },
+      async resolve({ scan, filter }) {
+        specs.push({ scan, filter })
+        return []
+      },
+    }
+    await build(from(resolver)).select("params.a").exec()
+    return specs[0]
+  }
+
+  const group = { any: [{ a: "x" }, { b: "y" }] }
+
+  test.each<[string, object[], object]>([
+    ["different fields become one object", [{ a: "x" }, { b: "y" }], { a: "x", b: "y" }],
+    ["the same field keeps both", [{ a: "x" }, { a: "y" }], { all: [{ a: "x" }, { a: "y" }] }],
+    ["a group stays as it is", [group], group],
+    ["an empty object has no effect", [{}, group, {}], group],
+    ["a group is added to fields", [{ a: "x" }, group], { all: [{ a: "x" }, group] }],
+    ["two groups", [group, group], { all: [group, group] }],
+    [
+      "fields on both sides of a group become one object",
+      [{ a: "x" }, group, { b: "y" }],
+      { all: [{ a: "x", b: "y" }, group] },
+    ],
+    ["fields that are called any", [{ any: "x" }, { b: "y" }], { any: "x", b: "y" }],
+    ["no fields", [{}], {}],
+  ])("%s", async (_, calls, expected) => {
+    for (const stage of ["scan", "filter"] as const) {
+      const spec = await received((query) => calls.reduce((q, call) => q[stage](call), query))
+      expect(spec[stage]).toEqual(expected)
+    }
+  })
+
+  test("a query without constraints has no scan or filter", async () => {
+    expect(await received((query) => query)).toEqual({ scan: undefined, filter: undefined })
+  })
+
+  test("an undefined scan does not turn plain fields into a group", async () => {
+    const spec = await received((query) => query.scan({ a: "x" }).scan({ a: undefined }).scan(undefined))
+    expect(spec.scan).toEqual({ a: "x" })
+  })
+
+  test("changing an object after the call does not change the query", async () => {
+    const filter = { a: "x" }
+    const spec = await received((query) => {
+      query.filter(filter)
+      filter.a = "y"
+      return query
+    })
+    expect(spec.filter).toEqual({ a: "x" })
+  })
+
+  test.each<[string, unknown[]]>([
+    ["a group without items, also when a later call adds to it", [{ all: [] }, { a: "x" }]],
+    ["an invalid constraint that a later call repeats", [{ a: { word: "" } }, { a: "x" }]],
+    ["an undefined filter", [{ a: undefined }, { a: "x" }]],
+    ["a filter that is undefined", [undefined]],
+    ["a filter that is null", [null]],
+    ["a list", [[]]],
+  ])("rejects %s", async (_, calls) => {
+    const result = received((query) => calls.reduce((q: any, call) => q.filter(call), query))
+    await expect(result).rejects.toThrow()
   })
 })

@@ -21,6 +21,43 @@ Every resolver exposes three schemas:
 
 A custom resolver applies `scan` and `filter` in its own code. `piq` checks that they are [valid](./query-pipeline.md#invalid-constraints) before it calls the resolver, but does not notice when the resolver ignores one. Take care with `not`, which also matches records that lack the field. In SQL, `NOT LIKE` leaves those records out.
 
+### Groups in a custom resolver
+
+`scan` and `filter` are either an object of fields or a [group](./query-pipeline.md#groups). TypeScript does not let a resolver read a field before it has checked which of them it received, because a resolver that ignores a group would return the wrong rows. `isGroup` from `piqit` checks this:
+
+```typescript
+async resolve({ scan, select }) {
+  if (isGroup(scan)) throw new Error('This resolver does not support groups')
+  return fetchPosts({ year: scan?.year, select })
+}
+```
+
+To support groups, call the same function for each item, as an item can be a group too:
+
+```typescript
+import { isGroup, type Constraints, type FilterConditions } from 'piqit'
+
+function matches(filter: FilterConditions<Post>, post: Post): boolean {
+  if (!isGroup(filter)) return matchesFields(filter, post)
+  return filter.any
+    ? filter.any.some((item) => matches(item, post))
+    : filter.all.every((item) => matches(item, post))
+}
+
+// Tests each constraint of the object
+function matchesFields(fields: Constraints<Post>, post: Post): boolean
+```
+
+When a query calls `filter()` several times for different fields, the resolver receives one object with all of the fields. It receives an `all` group when several calls test the same field, or when one of them is a group and there are other constraints beside it. `scan()` works the same way.
+
+### Offset and limit in a custom resolver
+
+piq sorts the rows that a resolver returns, and then applies the offset and the limit. A resolver can therefore ignore `sort` and `limit`.
+
+The resolver does not receive the offset, and must not apply it. For a query with an offset, the `limit` in the spec is the sum of the offset and the limit. `.offset(100).limit(50)` gives the resolver a `limit` of 150, and piq then leaves out the first 100 rows.
+
+A resolver can use `limit` to stop early, but only when it has already applied every filter and the sort.
+
 ## Execution Model
 
 Each query should follow a `scan() -> filter() -> select() -> exec()` chain. 
@@ -84,7 +121,7 @@ const postsResolver = staticContent(precompiledPosts)
 
 - No filesystem dependency.
 - Works in edge runtimes, Cloudflare Workers, and browserless environments.
-- Scan checks each item's `params` and filter checks its `frontmatter`, with the same [operators](./query-pipeline.md#constraint-operators) as `fileMarkdown`.
+- Scan checks each item's `params` and filter checks its `frontmatter`, with the same [operators](./query-pipeline.md#constraint-operators) and [groups](./query-pipeline.md#groups) as `fileMarkdown`.
 - Scan compares params as text, so `params: { year: 2024 }` works the same as `params: { year: '2024' }`.
 - Store dates in `frontmatter` as text, such as `'2026-10-05'`. A real `Date` object only matches `not` and `exists`.
 

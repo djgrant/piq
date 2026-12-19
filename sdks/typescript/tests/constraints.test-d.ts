@@ -2,9 +2,10 @@
  * Type-level tests for scan and filter constraints.
  */
 
+import { isGroup } from "../src/conditions.js"
 import { from } from "../src/query.js"
 import { staticContent } from "../src/resolvers/static.js"
-import type { Resolver, StandardSchema } from "../src/types.js"
+import type { QuerySpec, Resolver, StandardSchema } from "../src/types.js"
 
 declare const resolver: Resolver<
   StandardSchema<{ year: string; from: string; time?: string }>,
@@ -159,3 +160,76 @@ from(resolver).scan({ slug: "x" })
 
 // @ts-expect-error - unknown tests are rejected when the field's type is not known
 from(staticContent([{ params: {} }])).filter({ title: { contain: "x" } })
+
+// Groups
+from(resolver)
+  .filter({ any: [{ subject: { word: "art" } }, { priority: { gt: 1 }, draft: true }] })
+  .filter({ all: [{ tags: "a" }, { any: [{ tags: "b" }, { all: [{ tags: { not: "c" } }] }] }] })
+  .filter({ any: statuses.map((status) => ({ status })) })
+  .scan({ any: [{ year: { gte: 2024 } }, { from: "sam" }] })
+  .offset(5)
+
+// @ts-expect-error - fields in a group have to exist
+from(resolver).filter({ any: [{ nope: "x" }] })
+
+// @ts-expect-error - also in a group inside a group
+from(resolver).filter({ all: [{ any: [{ nope: "x" }] }] })
+
+// @ts-expect-error - constraints in a group suit the field
+from(resolver).filter({ any: [{ priority: { contains: "1" } }] })
+
+// @ts-expect-error - only scans compare text with numbers, also in a group
+from(resolver).filter({ any: [{ subject: { gt: 3 } }] })
+
+// @ts-expect-error - a group has no other keys
+from(resolver).filter({ any: [{ draft: true }], subject: "a" })
+
+// @ts-expect-error - a group has no other keys, also inside a group
+from(resolver).filter({ all: [{ any: [{ draft: true }], subject: "a" }] })
+
+// @ts-expect-error - any and all cannot be in the same object
+from(resolver).filter({ any: [{ draft: true }], all: [{ draft: true }] })
+
+// @ts-expect-error - a group needs a list
+from(resolver).filter({ any: { draft: true } })
+
+// @ts-expect-error - params are not fields
+from(resolver).filter({ any: [{ year: "2024" }] })
+
+// Fields can have the names of groups
+declare const namedAny: Resolver<
+  StandardSchema<{}>,
+  StandardSchema<{ any: string; all: number }>,
+  StandardSchema<{ params: {} }>
+>
+from(namedAny)
+  .filter({ any: "x", all: { gt: 1 } })
+  .filter({ any: [{ any: { in: ["x"] } }, { all: 1 }] })
+
+// Fields of any name
+const anyNames = staticContent([{ params: {} }])
+from(anyNames).filter({ any: [{ title: { contains: "x" } }, { any: "y" }] })
+
+// @ts-expect-error - unknown tests are rejected in a group too
+from(anyNames).filter({ any: [{ title: { contain: "x" } }] })
+
+// Resolvers have to handle groups
+export function readSpec(
+  spec: QuerySpec<{ year: string }, { status: string }, string>,
+  open: QuerySpec<Record<string, unknown>, Record<string, unknown>, string>
+) {
+  // @ts-expect-error - the scan can be a group
+  void spec.scan?.year
+  // @ts-expect-error - the filter can be a group
+  void spec.filter?.status
+  // @ts-expect-error - also when the names of the params are not known
+  void open.scan?.year
+
+  if (isGroup(spec.scan)) {
+    const items = spec.scan.any ?? spec.scan.all
+    for (const item of items) if (!isGroup(item)) void item.year
+  } else {
+    void spec.scan?.year
+  }
+  if (!isGroup(open.scan)) void open.scan?.year
+}

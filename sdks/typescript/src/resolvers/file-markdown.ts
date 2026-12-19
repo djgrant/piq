@@ -6,6 +6,7 @@
  */
 
 import * as engine from "../engine.js"
+import { appliesOffset } from "../run.js"
 import type { CollectionDescription, Infer, Resolver, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
@@ -225,17 +226,17 @@ export function fileMarkdown<
       result: resultSchema,
     },
 
-    async resolve(spec) {
-      const filter = (spec.filter ?? {}) as Record<string, unknown>
+    resolve: appliesOffset(async (spec) => {
       // The engine cannot find these mistakes, as it receives JSON, which drops
       // undefined values, and turns NaN into null and dates into text
-      checkConstraints(spec.scan, filter)
+      checkConstraints(spec.scan, spec.filter)
 
       const rows = await engine.query(root, collection, {
-        scan: spec.scan as Record<string, unknown> | undefined,
-        filter,
+        scan: spec.scan,
+        filter: spec.filter,
         select: spec.select,
         sort: spec.sort,
+        offset: spec.offset,
         limit: spec.limit,
       })
       return rows as Partial<
@@ -245,6 +246,6 @@ export function fileMarkdown<
           CleanBodyShape<ComputedBodyShape<TBody>>
         >
       >[]
-    },
+    }),
   }
 }
