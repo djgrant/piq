@@ -113,6 +113,94 @@ let page = try await mail.query()
 
 An offset past the last row returns no rows. `first(as:)` returns the first row after the offset.
 
+## Custom resolvers
+
+A resolver fetches the records for a query. `DocumentCollection` reads them from Markdown files. Write your own resolver to query records from somewhere else, such as a database or an API:
+
+```swift
+struct MailResolver: Resolver {
+    let database: MailDatabase
+    let fields = [
+        "params.id", "frontmatter.from", "frontmatter.subject", "frontmatter.date",
+    ]
+
+    func resolve(_ query: ResolverQuery) async throws -> Resolved {
+        let (emails, failed) = try await database.emails()
+        let records = emails.map { email in
+            ResolverRecord(
+                params: ["id": .string(email.id)],
+                frontmatter: [
+                    "from": .string(email.from),
+                    "subject": .string(email.subject),
+                    "date": .string(email.date),
+                ])
+        }
+        let warnings = failed > 0 ? ["\(failed) emails could not be loaded"] : []
+        return Resolved(records: records, warnings: warnings)
+    }
+}
+```
+
+`query()` has the same methods as for files:
+
+```swift
+let result = try await MailResolver(database: database).query()
+    .filter("from", .contains("acme"))
+    .sort("frontmatter.date", .descending)
+    .limit(10)
+    .select("params.id", "frontmatter.subject")
+    .result(as: Message.self)
+
+result.rows       // [Message]
+result.warnings   // ["3 emails could not be loaded"]
+```
+
+**The resolver fetches the records, and piq does the rest.** Piq applies every scan and filter, sorts, applies the offset and the limit, and selects. The resolver above is therefore complete, although it does not look at the query.
+
+- `fields` lists the full path of every field that the resolver has. A query that uses another field, such as `frontmatter.form`, is an error. Piq finds it before it calls the resolver.
+- A record groups its values in `params`, `frontmatter`, `body` and `file`. `scan` tests `params`, and `filter` tests `frontmatter`. Leave out a value that the record does not have.
+- Records that tie in the sort keep the order in which the resolver returned them. So do all records when the query has no sort.
+- `rows(as:)` and `first(as:)` work too, but do not return the warnings.
+- An error from `resolve` fails the query, and the caller receives the same error.
+
+### Fetch fewer records
+
+`ResolverQuery` describes the query, so that the resolver can pass parts of it to the database:
+
+| Property | Contains |
+| --- | --- |
+| `fields` | The fields that the query selects, filters or sorts by. Piq ignores the other values of a record |
+| `scan`, `filter` | A list of `Condition`, with one for each call. All of them have to match |
+| `sort` | The path and direction of each sort key |
+| `limit` | The sum of the query's offset and limit, or nil when it needs every record |
+
+This resolver lets the database search for the sender, and leaves every other condition to piq:
+
+```swift
+func resolve(_ query: ResolverQuery) async throws -> Resolved {
+    var sender: String?
+    for condition in query.filter {
+        if case .field("from", let constraint) = condition,
+            case .contains(let text, ignoringCase: false) = constraint.test
+        {
+            sender = text
+        }
+    }
+    // Without a sender, this returns every email
+    let emails = try await database.emails(fromContaining: sender)
+    return Resolved(records: emails.map(record))
+}
+```
+
+A resolver can return too many records, because piq applies the conditions again. **It must never leave out a record that might match**, because piq cannot notice that. These mistakes leave out records:
+
+- **`not` in SQL.** `NOT LIKE` leaves out rows where the column is null. Piq's `not` matches them, so add `OR sender IS NULL`.
+- **A looser test inside `not`.** `LIKE` in SQLite ignores case, so it finds more than `contains` does. `NOT LIKE` then finds less than `.not(.contains("acme"))` does. Only pass on a `not` when the database applies the test inside it exactly as piq does.
+- **Part of an `any` group.** When the database cannot test one of the conditions in the group, leave the whole group to piq. You can ignore a condition of an `all` group, or a whole item of `query.filter`.
+- **Types in a scan.** Scans compare params as text, so `.scan("year", .equals(2026))` also matches the text `2026`. A scan that has to equal `nil` matches every record.
+- **The limit.** Only stop at `query.limit` when the database has applied every condition and the sort exactly as piq does. Otherwise piq can leave out some of those records, and has too few rows.
+- **The offset.** Piq applies it. The resolver does not receive it, and has to return the records that it leaves out too. For `.offset(100).limit(50)`, the limit is 150.
+
 ## Install
 
 `Piq` works on ARM and x86-64 processors:
@@ -164,7 +252,7 @@ let rows = try await query.rows(as: Row.self, keys: .path)
 
 ## Errors
 
-A query throws `PiqError` when it is not valid, or when it cannot read a file. `error.file` is the path of that file.
+A query throws `PiqError` when it is not valid, or when it cannot read a file. `error.file` is the path of that file. Errors from a [custom resolver](#custom-resolvers) are not changed.
 
 ## `PiqConfig`
 
