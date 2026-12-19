@@ -167,7 +167,8 @@ fn matches_one(constraint: &Value, actual: &Value, is_param: bool) -> bool {
         && within("lte", Ordering::is_le)
 }
 
-static LETTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}\p{M}]$").unwrap());
+static LETTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}]$").unwrap());
+static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{M}$").unwrap());
 static NO_SPACES: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}]$").unwrap()
 });
@@ -180,7 +181,12 @@ fn has_word(text: &str, word: &str) -> bool {
         if at == 0 || at == text.len() {
             return true;
         }
-        let sides = [&text[at - 1], &text[at]];
+        // A mark counts as the character that it belongs to
+        let base = |at: usize| (0..=at).rev().map(|i| &text[i]).find(|c| !MARK.is_match(c));
+        let (Some(before), Some(after)) = (base(at - 1), base(at)) else {
+            return true;
+        };
+        let sides = [before, after];
         !sides.iter().all(|c| LETTER.is_match(c)) || sides.iter().any(|c| NO_SPACES.is_match(c))
     };
     (0..text.len()).any(|start| {
