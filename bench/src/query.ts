@@ -67,6 +67,8 @@ const queries: Record<string, Query> = {
   },
   "search, no match": { search: "absent", select: ["file.path"] },
   "search, words in every body": { search: "shipping delays", select: ["file.path"] },
+  // A phrase costs more than words, as piq also has to compare whitespace
+  "search, phrase in most bodies": { search: '"shipping delays"', select: ["file.path"] },
   "search, latest 10": {
     search: "shipping delays",
     sort: newest,
