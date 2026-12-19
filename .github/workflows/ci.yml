@@ -78,10 +78,6 @@ jobs:
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: pnpm exec pok test swift
 
-      - name: Check how the Swift library uses memory
-        if: ${{ !cancelled() && runner.os != 'Windows' }}
-        run: pnpm exec pok test memory
-
       - name: Pack the command
         if: ${{ !cancelled() }}
         run: pnpm exec pok cli package

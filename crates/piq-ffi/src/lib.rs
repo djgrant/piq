@@ -13,15 +13,7 @@ struct Request {
     collection: Collection,
     query: Query,
     #[serde(default)]
-    keys: RowKeys,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum RowKeys {
-    #[default]
-    Path,
-    Name,
+    keys: Keys,
 }
 
 fn run(request: &Request) -> Result<String, Error> {
@@ -31,25 +23,26 @@ fn run(request: &Request) -> Result<String, Error> {
         query,
         keys,
     } = request;
-    let keys = match keys {
-        RowKeys::Path => Keys::Path,
-        RowKeys::Name => {
-            check_names(&query.select)?;
-            Keys::Name
-        }
-    };
-    Ok(Plan::new(root, collection, query)?.run()?.to_json(keys))
+    if *keys == Keys::Name {
+        check_names(&query.select)?;
+    }
+    Ok(Plan::new(root, collection, query)?.run()?.to_json(*keys))
 }
 
-/// Rejects paths that would replace each other's value in a row.
+/// Rejects paths that could replace each other's value in a row. The names in a
+/// wildcard depend on the document, so it can only join its own namespace.
 fn check_names(select: &[String]) -> Result<(), Error> {
-    let name = |path: &str| path.rsplit('.').next().map(str::to_owned);
+    fn split(path: &str) -> (&str, &str) {
+        path.rsplit_once('.').unwrap_or(("", path))
+    }
     for (i, path) in select.iter().enumerate() {
-        let same = |other: &&String| name(other) == name(path) && *other != path;
-        if let Some(other) = select[..i].iter().find(same) {
-            if !path.ends_with(".*") {
+        let (namespace, name) = split(path);
+        for other in &select[..i] {
+            let (other_namespace, other_name) = split(other);
+            let may_match = name == other_name || name == "*" || other_name == "*";
+            if namespace != other_namespace && may_match {
                 return Err(Error::new(format!(
-                    "'{other}' and '{path}' have the same name in a row. Name rows by path instead"
+                    "'{other}' and '{path}' can have the same name in a row. Name rows by path instead"
                 )));
             }
         }
@@ -139,8 +132,15 @@ mod tests {
             query(r#"["params.slug","frontmatter.priority"]"#),
             r#"{"rows":[{"slug":"third-note","priority":3}]}"#
         );
-        assert!(query(r#"["params.slug","frontmatter.slug"]"#).contains("have the same name"));
-        assert!(query(r#"["params.*","frontmatter.*"]"#).starts_with(r#"{"rows":"#));
+        assert!(query(r#"["params.*","params.slug"]"#).starts_with(r#"{"rows":"#));
+        for select in [
+            r#"["params.slug","frontmatter.slug"]"#,
+            r#"["params.slug","frontmatter.*"]"#,
+            r#"["frontmatter.*","params.slug"]"#,
+            r#"["params.*","frontmatter.*"]"#,
+        ] {
+            assert!(query(select).contains("can have the same name"), "{select}");
+        }
     }
 
     #[test]

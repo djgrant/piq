@@ -1,5 +1,6 @@
 use crate::value::{write_json_field, write_json_key, write_json_list};
 use crate::Value;
+use serde::Deserialize;
 use serde_json::Value as Json;
 
 /// Query results.
@@ -19,9 +20,11 @@ pub(crate) struct Column {
 }
 
 /// How to name the values in a row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Keys {
     /// The full path, such as `params.slug`
+    #[default]
     Path,
     /// The last segment, such as `slug`. When two paths end in the same name,
     /// the later value replaces the earlier one
