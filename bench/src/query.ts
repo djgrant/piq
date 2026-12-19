@@ -28,6 +28,7 @@ const base = await mailCorpus(count, bodyBytes)
 interface Query {
   scan?: Record<string, unknown>
   filter?: Record<string, unknown>
+  search?: string
   select: string[]
   sort?: Array<{ path: string; direction?: "asc" | "desc" }>
   limit?: number
@@ -64,6 +65,14 @@ const queries: Record<string, Query> = {
     limit: 10,
     select: ["params.id", "body.raw"],
   },
+  "search, no match": { search: "absent", select: ["file.path"] },
+  "search, words in every body": { search: "shipping delays", select: ["file.path"] },
+  "search, latest 10": {
+    search: "shipping delays",
+    sort: newest,
+    limit: 10,
+    select: ["file.path"],
+  },
 }
 
 const schema: StandardSchema<Record<string, unknown>> = {
@@ -85,6 +94,7 @@ async function fromJavaScript(query: Query): Promise<unknown[]> {
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
   if (query.filter) builder = builder.filter(query.filter)
+  if (query.search !== undefined) builder = builder.search(query.search)
   for (const { path, direction } of query.sort ?? []) builder = builder.sort(path, direction)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   return builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
