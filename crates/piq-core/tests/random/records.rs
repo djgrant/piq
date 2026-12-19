@@ -83,7 +83,8 @@ proptest! {
                 let enough = &matching[..matching.len().min(limit)];
                 let mut answers = vec![enough];
                 if !searches {
-                    // It can also ignore the query, apart from its own search
+                    // It can also ignore the query and return every record. With
+                    // `searches`, piq would not notice records without the search
                     answers.push(&all);
                 }
                 for records in answers {

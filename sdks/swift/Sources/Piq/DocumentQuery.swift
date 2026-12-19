@@ -67,7 +67,9 @@ public struct DocumentQuery: Sendable {
             }
         }
 
-        /// Whether a text has no words, or a double quote that is not closed.
+        /// Returns whether a text is invalid in a way that joining it could hide,
+        /// because it is blank or has a double quote that is not closed. An empty
+        /// phrase stays invalid after joining, so this does not look for one.
         private static func isInvalidAlone(_ search: String) -> Bool {
             // A `Character` can be a quote together with an accent after it
             let scalars = search.unicodeScalars
@@ -124,8 +126,8 @@ public struct DocumentQuery: Sendable {
     ///
     /// This has to read every file that the scan keeps, unless the query finds
     /// enough rows for its limit earlier. When you call this several times, every
-    /// search has to match. The query throws an error when a text has no words, or
-    /// a double quote that is not closed.
+    /// search has to match. The query throws an error when a text has no words, an
+    /// empty phrase, or a double quote that is not closed.
     ///
     /// A custom ``Resolver`` can do the search itself, with rules of its own.
     public func search(_ text: String) -> Self {

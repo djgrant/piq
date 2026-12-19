@@ -159,8 +159,11 @@ export class QueryBuilder<
    * different place. The body does not have to be selected.
    *
    * When you call this several times, all of the searches have to match. A text
-   * without any words, or with a double quote that is not closed, is an error when
-   * the query runs.
+   * without any words, with an empty phrase, or with a double quote that is not
+   * closed, is an error when the query runs.
+   *
+   * A custom resolver with `searches: true` does the search itself, and can follow
+   * other rules.
    *
    * @param text - Words, and phrases in double quotes
    * @returns A new builder

@@ -54,7 +54,7 @@ const documents = fc.uniqueArray(
   { selector: ({ slug }) => slug.toLowerCase(), maxLength: 12 }
 )
 
-/** Words and phrases, which can touch each other as in `a"b c"`. */
+/** Words and phrases, which can touch each other as in `"a b"c`. */
 const searchText = fc
   .array(
     fc
@@ -153,8 +153,8 @@ const query = fc.record({
 })
 
 /**
- * Returns records that only have the fields which piq asks for. With `searches`,
- * the resolver applies the search and every other part of the query, and stops at
+ * Creates a resolver. Its records only have the fields that piq asks for. With
+ * `searches`, the resolver applies the search and every other part of the query, and stops at
  * the limit.
  */
 function customResolver(all: Array<Record<string, Record<string, unknown>>>, searches = false) {

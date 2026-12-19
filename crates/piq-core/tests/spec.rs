@@ -61,7 +61,7 @@ fn run_records(case: &Value) -> Result<Rows, Error> {
         let actual = json!({ "fields": plan.fields(), "limit": plan.resolver_limit() });
         assert_eq!(actual, *resolver, "{}", case["name"]);
     }
-    // Without records, the query alone causes the error
+    // A case without records has an error that the query alone causes
     plan.run(&case.get("records").unwrap_or(&json!([])).to_string())
 }
 

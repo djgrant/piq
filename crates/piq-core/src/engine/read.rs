@@ -110,7 +110,7 @@ impl Plan {
     }
 
     /// Searches the params and the frontmatter. `all` has every frontmatter field
-    /// when the query selects them.
+    /// when the query selects them. Otherwise, this parses them from `yaml`.
     fn search_values(
         &self,
         candidate: &Candidate,

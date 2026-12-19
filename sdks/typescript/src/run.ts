@@ -44,7 +44,8 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
   const { search } = spec
   if (searches && search !== undefined) {
     parseSearch(search)
-    // piq cannot check the result of another search, so it does the rest of the query
+    // piq cannot check the result of another search, so it only applies the rest of
+    // the query. The resolver still receives the text
     spec = { ...spec, search: undefined }
   }
   // Compiled first, as planFields needs valid conditions
@@ -59,8 +60,8 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
  * Compiles a query into a function that filters, searches and sorts records, and
  * applies the offset and the limit. It does not select.
  *
- * @param fields - The fields that a search can look in. The default is every
- * field of a record
+ * @param fields - The fields that the records have, which limits where a search
+ * looks. By default, it looks in every param, every frontmatter field and the body
  * @throws Error when the scan, the filter or the search is invalid
  */
 export function compileQuery(

@@ -386,8 +386,8 @@ export interface Resolver<TRecord> {
    * It still applies the rest of the query.
    *
    * The default is false. piq then searches the records, so `fields` needs
-   * `body.raw`, and each record needs text in it. Use empty text for a record
-   * without a body.
+   * `body.raw`, and each record that matches the scan and the filter needs text in
+   * it. Use empty text for a record without a body.
    */
   searches?: boolean
   /** Fetches every record that might match the query. */

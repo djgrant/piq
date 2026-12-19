@@ -165,10 +165,11 @@ const WORD_BOUNDARY = String.raw`(?!(?<=${WORD_CHARACTER}\p{M}*)(?:\p{M}|${WORD_
 const WHITESPACE = String.raw`(?<!\s)\s+`
 
 /**
- * Compiles a test for a word or phrase. With `ignoreCase`, both texts must be in lower case.
+ * Compiles a test for a word or phrase. The test is case-sensitive, so a caller that
+ * ignores case has to put both texts in lower case.
  *
- * @param parts - The word or phrase. When there are several parts, any amount of
- * whitespace can separate them
+ * @param parts - The word or phrase. Between two parts, the text needs at least one
+ * whitespace character, and can have more
  */
 export function compileWord(...parts: string[]): (actual: string) => boolean {
   const escaped = parts.map((part) => part.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
