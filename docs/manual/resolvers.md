@@ -70,7 +70,7 @@ path: '{date}< {time}> - {from} - {subject} [{id}].md'
 
 matches both `2024-01-05 - alice - Kickoff notes [abc123].md` and `2024-01-05 09-30-00 - alice - Kickoff notes [abc123].md`. When the segment is absent, its params are omitted from the extracted values.
 
-- Scanning on a param inside an optional segment only matches files that include the segment.
+- Scanning on a param inside an optional segment only matches files that include the segment, unless the filter is `not` or `{ exists: false }`.
 - Characters that are special in globs, such as the square brackets around `[{id}]`, have no special meaning.
 - Optional segments cannot be nested.
 
