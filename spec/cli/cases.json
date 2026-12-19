@@ -399,6 +399,522 @@
     "stdout": "first-note\n"
   },
   {
+    "name": "gt compares numbers",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:gt=2",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "gte includes the bound",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:gte=2",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "lt compares numbers",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:lt=2",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "lte includes the bound",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:lte=2.0",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\n"
+  },
+  {
+    "name": "bounds that are not plain numbers are text",
+    "args": [
+      "notes",
+      "--filter",
+      "title:gte=Second",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\nthird-note\n"
+  },
+  {
+    "name": "two bounds on a filter make a range",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:gt=1",
+      "--filter",
+      "priority:lt=3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "two bounds on a scan make a range in any order",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:lt=t",
+      "--scan",
+      "slug:gte=g",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "a number bound in a scan reads the param as a number",
+    "args": [
+      "notes",
+      "--scan",
+      "year:gt=2024.5",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "a second lower bound replaces the first and keeps the upper bound",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:gte=3",
+      "--filter",
+      "priority:lte=2",
+      "--filter",
+      "priority:gte=2",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "a bound replaces a filter that is not a range",
+    "args": [
+      "notes",
+      "--filter",
+      "priority=3",
+      "--filter",
+      "priority:lt=3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\n"
+  },
+  {
+    "name": "another filter replaces a range",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:gt=2",
+      "--filter",
+      "priority:lt=9",
+      "--filter",
+      "priority=1",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "a repeated filter replaces the first",
+    "args": [
+      "notes",
+      "--filter",
+      "status=draft",
+      "--filter",
+      "status:not=draft",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "a range does not combine scan with filter",
+    "args": [
+      "notes",
+      "--scan",
+      "year:gte=2024",
+      "--filter",
+      "year:lt=2025",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "bounds of a range have the same type",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:gte=1",
+      "--filter",
+      "priority:lt=b",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "both a number and text"
+    ]
+  },
+  {
+    "name": "in takes values separated by commas",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:in=first-note,third-note",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "in converts filter values like eq",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:in=1, 3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\nthird-note\n"
+  },
+  {
+    "name": "in does not convert scan values",
+    "args": [
+      "notes",
+      "--scan",
+      "year:in=02024,2025",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "in takes a JSON list for values with commas",
+    "args": [
+      "notes",
+      "--filter",
+      "title:in=[\"Second Note\",\"a, b\"]",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "in takes an empty JSON list",
+    "args": [
+      "notes",
+      "--filter",
+      "title:in=[]",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "in is case-sensitive",
+    "args": [
+      "notes",
+      "--filter",
+      "status:in=DRAFT,x",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "iin ignores case",
+    "args": [
+      "notes",
+      "--filter",
+      "status:iin=DRAFT,x",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "second-note\n"
+  },
+  {
+    "name": "in rejects a list that is not valid JSON",
+    "args": [
+      "notes",
+      "--filter",
+      "title:in=[a,b]",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--filter title:in=[a,b] is not a valid JSON list"
+    ]
+  },
+  {
+    "name": "not excludes a plain value",
+    "args": [
+      "notes",
+      "--filter",
+      "status:not=draft",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "not converts filter values like eq",
+    "args": [
+      "notes",
+      "--filter",
+      "priority:not=3",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\n"
+  },
+  {
+    "name": "not goes in front of another operator",
+    "args": [
+      "notes",
+      "--filter",
+      "title:not:icontains=SECOND",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "not in matches files without the field",
+    "args": [
+      "notes",
+      "--filter",
+      "tags:not:in=alpha,x",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\n"
+  },
+  {
+    "name": "exists=true needs a value",
+    "args": [
+      "notes",
+      "--filter",
+      "tags:exists=true",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "third-note\n"
+  },
+  {
+    "name": "exists=false matches missing and null values",
+    "args": [
+      "notes",
+      "--filter",
+      "summary:exists=false",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\nthird-note\n"
+  },
+  {
+    "name": "exists must be true or false",
+    "args": [
+      "notes",
+      "--filter",
+      "tags:exists=yes",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "exists must be true or false"
+    ]
+  },
+  {
+    "name": "word matches whole words",
+    "args": [
+      "notes",
+      "--filter",
+      "title:word=Note",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\nsecond-note\nthird-note\n"
+  },
+  {
+    "name": "word does not match a part of a word",
+    "args": [
+      "notes",
+      "--filter",
+      "title:word=Not",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "word is case-sensitive",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:word=FIRST",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": ""
+  },
+  {
+    "name": "iword ignores case",
+    "args": [
+      "notes",
+      "--scan",
+      "slug:iword=FIRST",
+      "--sort",
+      "params.slug",
+      "--select",
+      "params.slug",
+      "--raw"
+    ],
+    "stdout": "first-note\n"
+  },
+  {
+    "name": "word needs some text",
+    "args": [
+      "notes",
+      "--filter",
+      "title:word=",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "`word` needs some text"
+    ]
+  },
+  {
+    "name": "an unknown operator after not is an error",
+    "args": [
+      "notes",
+      "--filter",
+      "title:not:like=x",
+      "--select",
+      "params.slug"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown operator 'like'",
+      "not:"
+    ]
+  },
+  {
     "name": "values may contain = and :",
     "args": [
       "notes",

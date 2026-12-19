@@ -181,6 +181,32 @@ piq posts \
 | `--filter status:ieq=Draft` | `.filter({ status: { equals: 'Draft', ignoreCase: true } })` |
 | `--filter title:contains=Release` | `.filter({ title: { contains: 'Release' } })` |
 | `--filter title:icontains=release` | `.filter({ title: { contains: 'release', ignoreCase: true } })` |
+| `--filter title:word=art` | `.filter({ title: { word: 'art' } })` |
+| `--filter title:iword=art` | `.filter({ title: { word: 'art', ignoreCase: true } })` |
+| `--filter status:in=draft,review` | `.filter({ status: { in: ['draft', 'review'] } })` |
+| `--filter status:iin=Draft,Review` | `.filter({ status: { in: ['Draft', 'Review'], ignoreCase: true } })` |
+| `--filter priority:gt=2` | `.filter({ priority: { gt: 2 } })` |
+| `--filter priority:gte=2` | `.filter({ priority: { gte: 2 } })` |
+| `--filter priority:lt=2` | `.filter({ priority: { lt: 2 } })` |
+| `--filter priority:lte=2` | `.filter({ priority: { lte: 2 } })` |
+| `--filter tags:exists=true` | `.filter({ tags: { exists: true } })` |
+| `--filter status:not=draft` | `.filter({ status: { not: 'draft' } })` |
+| `--filter title:not:contains=Release` | `.filter({ title: { not: { contains: 'Release' } } })` |
+
+- `word` matches a whole word or phrase, so `art` does not match `party`.
+- `exists=false` matches documents where the field is missing, null or an empty list.
+- `not` goes in front of any other operator. It also matches documents without the field.
+
+A lower bound (`gt` or `gte`) and an upper bound (`lt` or `lte`) on the same field make one range. This query finds messages from October 1 up to and including December 15:
+
+```bash
+piq messages \
+  --filter date:gte=2026-10-01 \
+  --filter date:lt=2026-12-16 \
+  --select file.path
+```
+
+A second lower bound replaces the first lower bound, and a second upper bound replaces the first upper bound. In all other cases, a second `--filter` on the same field replaces the first, and so does a second `--scan`. This includes two bounds with `not`.
 
 Each operator applies to one flag only. For example, this search ignores case for the sender and subject, which come from the file name, but matches the `labels` frontmatter field exactly:
 
@@ -196,8 +222,12 @@ The operators only use letters, `:` and `=`, so constraints do not need shell qu
 
 Values are parsed as follows:
 
-- `--filter` converts `eq` and `ieq` values of `true`, `false`, `null` and numbers to JSON values, so `--filter priority=3` matches the number `3`.
-- `contains` and `icontains` values, and all `--scan` values, stay strings.
+- `--filter` converts `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null` and numbers to JSON values, so `--filter priority=3` matches the number `3`.
+- `--scan` keeps these values as strings, because params are always text.
+- `gt`, `gte`, `lt` and `lte` values that are plain decimal numbers, such as `10` or `-1.5`, become numbers in both flags. Other bounds are text. Numbers never match text, so use a full date to compare dates: `date:gte=2026` does not match `2026-10-01`, and `date:gte=2026-01-01` does.
+- `in` and `iin` take values separated by commas, and remove the spaces around each value. When a value contains a comma, use a JSON list in quotes, such as `--filter 'from:in=["Smith, Sam", "Alex"]'`. A value that starts with `[` is always read as a JSON list.
+- `exists` takes `true` or `false`.
+- `contains`, `icontains`, `word` and `iword` values stay strings.
 - The value is everything after the first `=`, so it may contain `=` and `:`.
 
 An unknown operator is an error that lists the valid operators. `--filter title~=release` from earlier versions is an error that suggests `--filter title:contains=release`.

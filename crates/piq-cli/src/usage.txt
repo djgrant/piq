@@ -16,8 +16,18 @@ Operators (op defaults to eq):
   ieq                 Equals, ignoring case
   contains            Contains the substring (or an array element does)
   icontains           Contains the substring, ignoring case
+  word, iword         Contains the whole word or phrase. iword ignores case
+  in, iin             Equals one of a,b,c or of a JSON list. iin ignores case
+  gt, gte, lt, lte    After or before a number or text. gte and lte include it
+  exists              true: has a value. false: missing, null or an empty list
+  not, not:<op>       Does not equal, or does not match another operator
 
   e.g. --scan from:ieq=alice@example.com --filter subject:icontains=kickoff
+       --filter date:gte=2026-10-01 --filter date:lt=2026-12-16
+       --filter from:not:contains=noreply
+
+  A lower and an upper bound on a field make a range. Otherwise, a second --scan
+  or --filter on the same field replaces the first.
 
 Output options:
   --json              JSON array instead of JSON lines
