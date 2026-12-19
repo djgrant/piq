@@ -1,6 +1,6 @@
 {
   "name": "@piqit/native-linux-arm64",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "description": "The piq engine for linux arm64.",
   "license": "MIT",
   "repository": {

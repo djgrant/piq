@@ -1,5 +1,11 @@
 # piqit
 
+## 1.0.0-rc.2
+
+### Patch Changes
+
+- d6d341f: Scans find file names with accents that are saved in either Unicode form, as programs on macOS often save them differently from how people type them. Params are returned in the composed form (NFC).
+
 ## 1.0.0-rc.1
 
 ### Major Changes

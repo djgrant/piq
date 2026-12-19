@@ -11,6 +11,7 @@
     "@piqit/native-win32-x64": "1.0.0-rc.0"
   },
   "changesets": [
+    "accents",
     "rust-engine"
   ]
 }
