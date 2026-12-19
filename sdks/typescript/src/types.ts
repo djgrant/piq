@@ -292,19 +292,11 @@ interface ResolverSchema<
 export interface ResolverQuery<TRecord = unknown> {
   /**
    * The path of each field that the records need, such as `frontmatter.title`.
-   * These are the fields that the query selects, filters or sorts by. With a
-   * search, they are also the fields that piq searches, which are `body.raw` and
-   * every param and frontmatter field that the resolver lists. There are no
-   * wildcards.
+   * These are the fields that the query selects, filters or sorts by. When piq
+   * searches the records, they are also `body.raw` and every param and frontmatter
+   * field that the resolver lists. There are no wildcards.
    */
   fields: string[]
-
-  /**
-   * The fields that the query selects, filters or sorts by. The records only need
-   * these when the resolver returns `searched: true`. Without a search, this is the
-   * same list as `fields`.
-   */
-  fieldsWithoutSearch: string[]
 
   /**
    * Constraints on params. This is an empty object when there are none. It can
@@ -320,8 +312,8 @@ export interface ResolverQuery<TRecord = unknown> {
 
   /**
    * Words, and phrases in double quotes, that a record has to contain. It is
-   * undefined when the query has no search. A resolver can ignore it, or use its own
-   * search and return `searched: true`.
+   * undefined when the query has no search. A resolver with `searches: true` has to
+   * apply it. Any other resolver can ignore it.
    */
   search?: string
 
@@ -331,11 +323,11 @@ export interface ResolverQuery<TRecord = unknown> {
   /**
    * The number of rows that the query needs after filtering and sorting. This
    * includes the rows that the query's offset leaves out, which piq removes
-   * afterwards. It is undefined when the query needs every row.
+   * afterwards. It is undefined when the query needs every row, and when piq has
+   * to search the records.
    *
-   * A resolver can only stop at the limit when it has applied every constraint,
-   * the search and the sort exactly as piq does. A resolver that returns
-   * `searched: true` can use its own search.
+   * A resolver can only stop at the limit when it has applied every constraint and
+   * the sort exactly as piq does, and its own search if it has one.
    */
   limit?: number
 }
@@ -352,15 +344,6 @@ export interface Resolved<TRecord> {
    * applies the whole query to them.
    */
   records: readonly PartialRecord<TRecord>[]
-  /**
-   * Whether the resolver has already applied the query's `search`, such as with the
-   * search of an API. piq then does not search the records, as it cannot check
-   * the result. It still applies the rest of the query.
-   *
-   * Otherwise piq searches the records, and each of them needs text in `body.raw`.
-   * Use empty text for a record without a body.
-   */
-  searched?: boolean
   /** Problems to report with the rows. Throw an error to fail the query */
   warnings?: readonly string[]
 }
@@ -397,6 +380,16 @@ export interface Resolver<TRecord> {
    * every field of `TRecord`. TypeScript does not report fields that you leave out.
    */
   fields: readonly FieldPaths<TRecord>[]
+  /**
+   * Whether `resolve` applies the query's `search` itself, such as with the search
+   * of an API. piq then does not search the records, as it cannot check the result.
+   * It still applies the rest of the query.
+   *
+   * The default is false. piq then searches the records, so `fields` needs
+   * `body.raw`, and each record needs text in it. Use empty text for a record
+   * without a body.
+   */
+  searches?: boolean
   /** Fetches every record that might match the query. */
   resolve(query: ResolverQuery<TRecord>): Promise<Resolved<TRecord>>
 }

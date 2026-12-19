@@ -60,7 +60,7 @@ const searchText = fc
     fc
       .tuple(
         fc.constantFrom(
-          ...["a", "B", "art", "ART", "door", "Code", "code,", "**", "door code", "door\ncode", " code", "a a"],
+          ...["a", "B", "art", "ART", "door", "Code", "code,", "**", "door code", "door\ncode", "Door \n code,", " code", "a a"],
           ...["é", "É", "e\u0301", "e\u0301a", "e", "10", "9", "true", "null", "ΟΔΟΣ", "本", "🎉", "❤", "ﬀ", "a+"]
         ),
         fc.boolean()
@@ -154,22 +154,21 @@ const query = fc.record({
 
 /**
  * Returns records that only have the fields which piq asks for. With `searches`,
- * the resolver applies the search itself.
+ * the resolver applies the search and every other part of the query, and stops at
+ * the limit.
  */
 function customResolver(all: Array<Record<string, Record<string, unknown>>>, searches = false) {
   return {
     fields: ["params.slug", "body.raw", ...[...fields, "missing"].map((name) => `frontmatter.${name}`)],
+    searches,
     resolve: async (query: ResolverQuery) => {
-      const { search } = query
       const records = searches
-        ? await staticContent(all).resolve({ search, select: ["params.*", "frontmatter.*", "body.*"] })
+        ? await staticContent(all).resolve({ ...query, select: ["params.*", "frontmatter.*", "body.*"] })
         : all
-      const needed = searches ? query.fieldsWithoutSearch : query.fields
       return {
-        searched: searches,
         records: records.map((record) => {
           const copy: typeof record = {}
-          for (const [namespace, name] of needed.map((path) => path.split("."))) {
+          for (const [namespace, name] of query.fields.map((path) => path.split("."))) {
             const values = record[namespace] ?? {}
             if (name in values) copy[namespace] = { ...copy[namespace], [name]: values[name] }
           }

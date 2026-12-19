@@ -151,7 +151,8 @@ export class QueryBuilder<
 
   /**
    * Keep only documents that contain every word of a text, in any order. Double
-   * quotes find an exact phrase. It matches whole words, and ignores case.
+   * quotes find a phrase, also when it is wrapped over several lines. It matches
+   * whole words, and ignores case.
    *
    * It looks in the whole body as it is written, in every param, and in every
    * frontmatter field that is text or a list of text. Each word can be in a

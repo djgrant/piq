@@ -61,10 +61,12 @@ export function compileSearch(
   search: unknown,
   fields?: readonly string[]
 ): (record: object) => boolean {
+  // A phrase also matches where a line is wrapped
+  const compileTerm = (term: string) => compileWord(...term.toLowerCase().split(/\s+/))
   const terms = parseSearch(search).map((term) => ({
-    isInText: compileWord(term.toLowerCase()),
+    isInText: compileTerm(term),
     // Params have their accents in NFC. Other texts keep the form they are written in
-    isInParam: compileWord(term.normalize("NFC").toLowerCase()),
+    isInParam: compileTerm(term.normalize("NFC")),
   }))
   const readAll = (namespace: string): ((record: object) => unknown[]) => {
     if (!fields) return (record) => Object.values(readNamespace(record, namespace))
@@ -78,8 +80,8 @@ export function compileSearch(
     const body = readField(record, BODY)
     if (typeof body !== "string") {
       throw new Error(
-        `Cannot search a record without text in '${BODY}'. Add the body, or empty text if there ` +
-          "is none. A custom resolver that has already searched can return `searched: true` instead"
+        `Cannot search a record without text in '${BODY}'. Add the body, or empty text if ` +
+          "there is none"
       )
     }
     const params = readParams(record).flatMap((param) => paramText(param)?.toLowerCase() ?? [])

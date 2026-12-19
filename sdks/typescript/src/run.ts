@@ -1,7 +1,7 @@
 import { conditionNames } from "./conditions.js"
 import { compileSelect, readNamespace, readValue, splitPath } from "./record.js"
 import { compileFilter, compileScan } from "./resolvers/filter.js"
-import { BODY, compileSearch, isSearched } from "./resolvers/search.js"
+import { BODY, compileSearch, isSearched, parseSearch } from "./resolvers/search.js"
 import { createRowComparator } from "./sort.js"
 import type { AnyResolver, BuiltInMark, BuiltInResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
 
@@ -40,28 +40,24 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
     return { rows: (await resolver.resolve(spec as never)) as object[], warnings: [] }
   }
 
-  const fields = checkFields((resolver as { fields?: unknown }).fields)
+  const { fields, searches } = checkResolver(resolver)
+  const { search } = spec
+  if (searches && search !== undefined) {
+    parseSearch(search)
+    // piq cannot check the result of another search, so it does the rest of the query
+    spec = { ...spec, search: undefined }
+  }
   // Compiled first, as planFields needs valid conditions
   const run = compileQuery(spec, fields)
   const { query, select } = planFields(fields, spec)
-  const resolved = checkResolved(await resolver.resolve(query as never))
-  const { records, warnings } = resolved
-  const searched = resolved.searched ?? false
-  // Only the answer shows whether piq has to search
-  if (spec.search !== undefined && !searched && !fields.includes(BODY)) {
-    throw new Error(
-      `Cannot search, as the resolver has no '${BODY}' field. Add it, or return ` +
-        "`searched: true` if the resolver has already searched the text"
-    )
-  }
+  const { records, warnings } = checkResolved(await resolver.resolve({ ...query, search } as never))
   // Untyped JavaScript can give null, or text in place of a list, which counts as one warning
-  return { rows: run(records, searched).map(compileSelect(select)), warnings: [warnings ?? []].flat() }
+  return { rows: run(records).map(compileSelect(select)), warnings: [warnings ?? []].flat() }
 }
 
 /**
  * Compiles a query into a function that filters, searches and sorts records, and
- * applies the offset and the limit. It does not select. It leaves out the search
- * when its second argument says that the records have already been searched.
+ * applies the offset and the limit. It does not select.
  *
  * @param fields - The fields that a search can look in. The default is every
  * field of a record
@@ -75,12 +71,12 @@ export function compileQuery(
   const matchesFilter = compileFilter(filter)
   const matchesSearch = search === undefined ? () => true : compileSearch(search, fields)
   const compare = createRowComparator(sort)
-  return <T extends object>(records: readonly T[], searched = false): T[] => {
+  return <T extends object>(records: readonly T[]): T[] => {
     const matching = records.filter(
       (record) =>
         matchesScan(readNamespace(record, "params")) &&
         matchesFilter(readNamespace(record, "frontmatter")) &&
-        (searched || matchesSearch(record))
+        matchesSearch(record)
     )
     if (sort.length > 0) matching.sort(compare)
     return matching.slice(offset, limit === undefined ? undefined : offset + limit)
@@ -89,8 +85,9 @@ export function compileQuery(
 
 const NAMESPACES = ["params", "frontmatter", "body", "file"]
 
-/** Returns the fields that a custom resolver lists, or throws when the list is invalid. */
-function checkFields(fields: unknown): string[] {
+/** Reads the properties of a custom resolver, or throws when they are invalid. */
+function checkResolver(resolver: object): { fields: string[]; searches: boolean } {
+  const { fields, searches = false } = resolver as { fields?: unknown; searches?: unknown }
   if (!Array.isArray(fields)) {
     throw new Error(
       "A custom resolver needs `fields`, which lists the path of every field that it has, " +
@@ -107,19 +104,24 @@ function checkFields(fields: unknown): string[] {
       )
     }
   }
-  return paths
+  if (typeof searches !== "boolean") {
+    throw new Error("`searches` of a custom resolver must be true or false")
+  }
+  return { fields: paths, searches }
 }
 
 /**
  * Finds the fields that a query uses among those that a custom resolver has.
  *
+ * @param spec - The query. It has no search when the resolver does that itself
  * @returns The query for the resolver, and the select without wildcards
- * @throws Error when the query uses another field
+ * @throws Error when the query uses another field, or when piq has to search and
+ * there is no `body.raw`
  */
 function planFields(
   fields: string[],
   { scan = {}, filter = {}, search, select, sort = [], offset = 0, limit }: Spec
-): { query: ResolverQuery<any>; select: string[] } {
+): { query: Omit<ResolverQuery<any>, "search">; select: string[] } {
   const find = (path: string, matches = (field: string) => field === path): string[] => {
     const found = fields.filter(matches)
     if (found.length > 0) return found
@@ -140,34 +142,39 @@ function planFields(
       return find(path)
     }),
   ])
-  const searched = search === undefined ? [] : fields.filter(isSearched)
+  if (search !== undefined) {
+    if (!fields.includes(BODY)) {
+      throw new Error(
+        `Cannot search, as the resolver has no '${BODY}' field. Add it, or set ` +
+          "`searches: true` on the resolver if it does its own search"
+      )
+    }
+    fields.filter(isSearched).forEach((field) => used.add(field))
+  }
 
   // A limit of 0 needs no records, whatever the offset is
   const end = limit ? offset + limit : limit
+  // A resolver cannot know how many of its records contain the search
+  const hasLimit = search === undefined && Number.isSafeInteger(end)
   return {
     select: selected,
     query: {
-      fields: [...new Set([...used, ...searched])],
-      fieldsWithoutSearch: [...used],
+      fields: [...used],
       // Copies, as the resolver must not change what piq applies, now or in the
       // next run of the same query
       scan: structuredClone(scan),
       filter: structuredClone(filter),
-      search,
       sort: structuredClone(sort),
-      limit: Number.isSafeInteger(end) ? end : undefined,
+      limit: hasLimit ? end : undefined,
     },
   }
 }
 
 /** Reports mistakes that would otherwise look like missing values. */
 function checkResolved(resolved: unknown): Resolved<any> {
-  const { records, searched } = (resolved ?? {}) as { records?: unknown; searched?: unknown }
+  const { records } = (resolved ?? {}) as { records?: unknown }
   if (!Array.isArray(records)) {
     throw new Error("A custom resolver must return an object with a list of `records`")
-  }
-  if (searched != null && typeof searched !== "boolean") {
-    throw new Error("`searched` in the result of a custom resolver must be true or false")
   }
   for (const record of records) {
     if (!isObject(record)) {

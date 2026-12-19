@@ -102,18 +102,36 @@ describe("a search", () => {
     expect(received.map(({ search }) => search)).toEqual(['door "door code"', undefined])
   })
 
-  test("a resolver decides for each query whether it has searched", async () => {
-    const resolve = async ({ search }: ResolverQuery) => ({ records: mail, searched: search === "door" })
-    const ids = query({ fields, resolve }).select("params.id")
-    // This resolver returns a record that piq would leave out
-    expect(await ids.search("door").exec()).toHaveLength(2)
-    expect(await ids.search("code").exec()).toEqual([{ id: "a" }])
+  test("piq leaves the search to a resolver with `searches`", async () => {
+    const received: ResolverQuery[] = []
+    const resolve = async (query: ResolverQuery) => {
+      received.push(query)
+      return { records: mail }
+    }
+    const rows = (searches?: boolean) =>
+      query({ fields, searches, resolve }).search("code").limit(5).select("params.id").exec()
+    expect(await rows(true)).toEqual([{ id: "a" }, { id: "b" }])
+    expect(await rows(false)).toEqual([{ id: "a" }])
+    expect(received.map(({ fields, search, limit }) => ({ fields, search, limit }))).toEqual([
+      { fields: ["params.id"], search: "code", limit: 5 },
+      { fields, search: "code", limit: undefined },
+    ])
+  })
+
+  test("a resolver that stops at the limit does not lose rows", async () => {
+    const records = [...mail].reverse()
+    const resolve = async ({ limit }: ResolverQuery) => ({ records: records.slice(0, limit) })
+    const rows = query({ fields, resolve }).search("code").limit(1).select("params.id")
+    expect(await rows.exec()).toEqual([{ id: "a" }])
   })
 
   test("errors explain what the resolver has to do", async () => {
-    const ids = (resolver: object) => query(resolver).select("params.id").search("door").exec()
-    await expect(ids({})).rejects.toThrow("no 'body.raw' field")
-    await expect(ids({ fields })).rejects.toThrow("without text in 'body.raw'")
+    const search = (resolver: object) => query(resolver).select("params.id").search("door").exec()
+    const resolve = () => {
+      throw new Error("the resolver was called")
+    }
+    await expect(search({ resolve })).rejects.toThrow("no 'body.raw' field")
+    await expect(search({ fields })).rejects.toThrow("without text in 'body.raw'")
   })
 })
 
@@ -125,7 +143,7 @@ describe("mistakes in a resolver", () => {
     ["no result", { resolve: async () => undefined }, "a list of `records`"],
     ["a record that is not an object", { resolve: async () => ({ records: [1] }) }, "an object of namespaces"],
     ["a namespace that is text", { resolve: async () => ({ records: [{ params: "a" }] }) }, "`params`"],
-    ["`searched` that is text", { resolve: async () => ({ records, searched: "no" }) }, "`searched`"],
+    ["`searches` that is text", { searches: "no" }, "`searches`"],
   ])("%s", async (_, resolver, message) => {
     await expect(query(resolver).select("params.id").exec()).rejects.toThrow(message)
   })
