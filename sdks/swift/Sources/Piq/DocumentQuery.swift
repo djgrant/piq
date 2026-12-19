@@ -21,11 +21,23 @@ public struct DocumentQuery: Equatable, Sendable {
         let direction: String
     }
 
+    /// The conditions from every call, which all have to match.
+    struct Conditions: Equatable, Encodable {
+        var calls: [Condition] = []
+
+        func encode(to encoder: Encoder) throws {
+            // A group cannot be empty
+            let object = calls.isEmpty ? [:] : Condition.all(calls).object
+            try object.encode(to: encoder)
+        }
+    }
+
     /// What the methods have set, in the engine's format.
     struct Options: Equatable, Encodable {
-        var scan: [String: Constraint] = [:]
-        var filter: [String: Constraint] = [:]
+        var scan = Conditions()
+        var filter = Conditions()
         var sort: [SortKey] = []
+        var offset: Int?
         var limit: Int?
         var select: [String] = []
     }
@@ -34,21 +46,33 @@ public struct DocumentQuery: Equatable, Sendable {
     var options = Options()
 
     /// Keeps files whose path matches. This does not open any files, so use it
-    /// before ``filter(_:_:)`` where you can. A second constraint on the same
-    /// param replaces the first.
+    /// before ``filter(_:_:)`` where you can. When you call this several times,
+    /// every constraint has to match, even those on the same param.
     ///
     /// - Parameter param: A name from the collection's path, such as `year`.
     public func scan(_ param: String, _ constraint: Constraint) -> Self {
-        with { $0.scan[param] = constraint }
+        scan(.field(param, constraint))
+    }
+
+    /// Keeps files whose path matches a condition, which can be a group.
+    /// Earlier scans also have to match.
+    public func scan(_ condition: Condition) -> Self {
+        with { $0.scan.calls.append(condition) }
     }
 
     /// Keeps documents whose frontmatter matches. This has to read each file
-    /// that the scan keeps. A second constraint on the same field replaces the
-    /// first.
+    /// that the scan keeps. When you call this several times, every constraint
+    /// has to match, even those on the same field.
     ///
     /// - Parameter field: A name from the frontmatter, such as `status`.
     public func filter(_ field: String, _ constraint: Constraint) -> Self {
-        with { $0.filter[field] = constraint }
+        filter(.field(field, constraint))
+    }
+
+    /// Keeps documents whose frontmatter matches a condition, which can be a
+    /// group. Earlier filters also have to match.
+    public func filter(_ condition: Condition) -> Self {
+        with { $0.filter.calls.append(condition) }
     }
 
     /// Sorts by a path such as `params.slug`. Later calls sort the documents
@@ -57,7 +81,13 @@ public struct DocumentQuery: Equatable, Sendable {
         with { $0.sort.append(SortKey(path: path, direction: direction.rawValue)) }
     }
 
-    /// Returns at most this many rows.
+    /// Leaves out this many rows from the start, after sorting and before the
+    /// limit. A later call replaces this number.
+    public func offset(_ count: Int) -> Self {
+        with { $0.offset = count }
+    }
+
+    /// Returns at most this many rows. A later call replaces this number.
     public func limit(_ count: Int) -> Self {
         with { $0.limit = count }
     }
@@ -112,8 +142,8 @@ extension DocumentQuery {
         }
     }
 
-    /// Runs the query for its first row on another thread. Returns nil when no
-    /// document matches.
+    /// Runs the query on another thread for its first row after the offset.
+    /// Returns nil when there is no such row.
     public func first<Row: Decodable & Sendable>(
         as type: Row.Type, keys: Keys = .name
     ) async throws -> Row? {

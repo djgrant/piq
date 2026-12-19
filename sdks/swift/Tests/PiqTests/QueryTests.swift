@@ -52,19 +52,24 @@ final class QueryTests: XCTestCase {
         XCTAssertEqual(first, expected[0])
         let none = try await query.scan("year", .equals("1999")).first(as: Post.self)
         XCTAssertNil(none)
+        let second = try await query.offset(1).limit(2).first(as: Post.self)
+        XCTAssertEqual(second, expected[1])
+        let past = try await query.offset(3).first(as: Post.self)
+        XCTAssertNil(past)
         let zero = try await query.limit(0).first(as: Post.self)
         XCTAssertNil(zero)
     }
 
+    private func check(
+        _ expected: String..., line: UInt = #line,
+        _ change: (DocumentQuery) -> DocumentQuery
+    ) async throws {
+        let query = posts.query().sort("params.slug").select("params.slug")
+        let rows = try await change(query).rows(as: [String: String].self)
+        XCTAssertEqual(rows.map { $0["slug"] }, expected, line: line)
+    }
+
     func testConstraints() async throws {
-        func check(
-            _ expected: String..., line: UInt = #line,
-            _ change: (DocumentQuery) -> DocumentQuery
-        ) async throws {
-            let query = posts.query().sort("params.slug").select("params.slug")
-            let rows = try await change(query).rows(as: [String: String].self)
-            XCTAssertEqual(rows.map { $0["slug"] }, expected, line: line)
-        }
         let two = 2
         try await check("draft") { $0.filter("priority", .equals(two)) }
         try await check("draft") { $0.filter("priority", .equals(2.0)) }
@@ -105,6 +110,52 @@ final class QueryTests: XCTestCase {
         try await check("old") { $0.filter("tags", .exists()) }
         try await check("draft", "new") { $0.filter("tags", .exists(false)) }
         try await check("draft", "new") { $0.filter("tags", .not(.contains("a"))) }
+    }
+
+    func testGroups() async throws {
+        try await check("draft", "old") {
+            $0.filter(
+                .any(
+                    .field("title", .equals("Old")),
+                    .field("draft", .exists())))
+        }
+        try await check("new") {
+            $0.scan(.all(.field("year", .equals(2026)), .field("slug", .not(.contains("raf")))))
+        }
+        try await check("draft", "old") {
+            $0.filter(
+                .any(
+                    .all(.field("priority", .atLeast(2)), .field("draft", .equals(true))),
+                    .field("tags", .contains("a"))))
+        }
+        let years = ["2024", "2025"]
+        try await check("old") { $0.scan(.any(years.map { .field("year", .equals($0)) })) }
+    }
+
+    func testRepeatedCallsAllApply() async throws {
+        try await check("draft") {
+            $0.filter("priority", .greaterThan(1)).filter("priority", .lessThan(3))
+        }
+        try await check() { $0.scan("year", .equals("2025")).scan("year", .equals("2026")) }
+        try await check("new") {
+            $0.scan(.any(.field("slug", .equals("old")), .field("slug", .equals("new"))))
+                .scan("year", .equals("2026"))
+        }
+        try await check("draft") {
+            $0.filter(.any(.field("priority", .equals(1)), .field("priority", .equals(2))))
+                .filter(.any(.field("priority", .equals(2)), .field("priority", .equals(3))))
+        }
+
+        // A later call does not hide the error in an empty group
+        for empty in [Condition.any(), .all()] {
+            let query = posts.query().filter(empty).filter("priority", .equals(1))
+            do {
+                _ = try await query.select("params.slug").rows(as: [String: String].self)
+                XCTFail("expected an error")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains("needs at least one item"), error.message)
+            }
+        }
     }
 
     func testNamesRowsByPathWhenNamesRepeat() async throws {

@@ -27,7 +27,7 @@ let recent = try await posts.query()
     .rows(as: Post.self)
 ```
 
-The methods mean the same as in the [query pipeline](../manual/query-pipeline.md). A second `scan` or `filter` on the same name replaces the first.
+The methods mean the same as in the [query pipeline](../manual/query-pipeline.md). When you call `scan` or `filter` several times, every call has to match, even when they test the same name.
 
 ## Filters
 
@@ -55,12 +55,63 @@ let messages = try await mail.query()
     .rows(as: Message.self)
 ```
 
+- Two calls with one bound each also work, such as `.atLeast("2026-10-01")` and then `.lessThan("2026-12-16")`. For a field with a list, a different item can match each call. A range with both bounds has to match a single item.
 - The bounds of a range are both numbers or both text. Other combinations do not compile.
 - A `scan` on a param that the path does not have is an error.
 - Number bounds only match numbers, and text bounds only match text. Params are always text, but a number bound reads them as numbers, so `.scan("year", .atLeast(2024))` works.
 - `ignoringCase: true` works with text in `equals`, `in` and `contains`.
 - A list matches when any of its items does. `.not(.equals("sam"))` therefore does not match the list `[sam, alex]`.
 - `not` also matches documents without the field.
+
+## Groups
+
+A query has to match all of its calls to `scan` and `filter`. Use a group to find documents that match only some of the constraints. This query finds messages from Acme, and messages with “invoice” in the subject:
+
+```swift
+let messages = try await mail.query()
+    .filter(
+        .any(
+            .field("from", .contains("acme")),
+            .field("subject", .contains(word: "invoice"))))
+    .select("file.path", "frontmatter.subject")
+    .rows(as: Message.self)
+```
+
+`scan` and `filter` take these as a `Condition`:
+
+| Condition | Matches |
+| --- | --- |
+| `.field("from", .contains("acme"))` | When the constraint matches the field, or the param in a `scan` |
+| `.any(a, b)` | When at least one of the conditions matches |
+| `.all(a, b)` | When every condition matches |
+
+Groups can contain other groups. This filter finds messages from Acme, and messages from Sam that have an attachment:
+
+```swift
+.filter(
+    .any(
+        .field("from", .contains("acme")),
+        .all(
+            .field("from", .equals("sam")),
+            .field("attachments", .exists()))))
+```
+
+`any` and `all` also take an array, such as `.any(senders.map { .field("from", .contains($0)) })`. A group without conditions is an error, so check that an array like this has items.
+
+## Pages of rows
+
+`offset` leaves out rows from the start, after sorting and before the limit. This query returns the third page of 50 messages:
+
+```swift
+let page = try await mail.query()
+    .sort("frontmatter.date", .descending)
+    .offset(100)
+    .limit(50)
+    .select("file.path", "frontmatter.subject")
+    .rows(as: Message.self)
+```
+
+An offset past the last row returns no rows. `first(as:)` returns the first row after the offset.
 
 ## Install
 
