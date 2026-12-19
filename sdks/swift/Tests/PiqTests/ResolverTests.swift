@@ -96,6 +96,19 @@ final class ResolverTests: XCTestCase {
         XCTAssertEqual(rows, [])
     }
 
+    func testResolverRunsWithoutAQuery() async throws {
+        let resolver = MailResolver { query in
+            XCTAssertEqual(query.scan, [])
+            XCTAssertNil(query.limit)
+            return Resolved(records: [], warnings: query.fields + query.sort.map(\.path))
+        }
+        let resolved = try await resolver.resolve(
+            ResolverQuery(
+                fields: ["params.id"], filter: [.field("from", .contains("acme"))],
+                sort: [.init(path: "frontmatter.n", direction: .descending)]))
+        XCTAssertEqual(resolved.warnings, ["params.id", "frontmatter.n"])
+    }
+
     func testErrors() async throws {
         struct Offline: Error {}
         let offline = MailResolver { _ in throw Offline() }

@@ -22,6 +22,11 @@ public struct DocumentQuery: Sendable {
         /// The full path, such as `params.slug`.
         public let path: String
         public let direction: Direction
+
+        public init(path: String, direction: Direction = .ascending) {
+            self.path = path
+            self.direction = direction
+        }
     }
 
     enum Source {

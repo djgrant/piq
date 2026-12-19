@@ -9,6 +9,9 @@
 ///         .field("from", .contains("acme")),
 ///         .field("subject", .contains(word: "invoice"))))
 /// ```
+///
+/// Piq may add cases. In a ``Resolver``, give a `switch` a `default` that
+/// fetches more records.
 public enum Condition: Equatable, Sendable {
     /// Tests one value. The name is a param in ``DocumentQuery/scan(_:)``, and a
     /// frontmatter field in ``DocumentQuery/filter(_:)``.

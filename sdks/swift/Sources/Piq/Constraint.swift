@@ -5,6 +5,7 @@ public struct Constraint: Equatable, Sendable {
     /// constraint to a database or an API.
     public let test: Test
 
+    /// Piq may add cases. Give a `switch` a `default` that fetches more records.
     public enum Test: Equatable, Sendable {
         case equals(DocumentValue, ignoringCase: Bool)
         case `in`([DocumentValue], ignoringCase: Bool)
