@@ -12,24 +12,30 @@ public struct DocumentQuery: Equatable, Sendable {
         /// The last part of the path, such as `slug`.
         case name
         /// The full path, such as `params.slug`. This allows paths that end
-        /// in the same name.
+        /// in the same name, and wildcards beside other kinds of value.
         case path
     }
 
-    struct SortKey: Equatable {
+    struct SortKey: Equatable, Encodable {
         let path: String
-        let direction: Direction
+        let direction: String
+    }
+
+    /// What the methods have set, in the engine's format.
+    struct Options: Equatable, Encodable {
+        var scan: [String: Constraint] = [:]
+        var filter: [String: Constraint] = [:]
+        var sort: [SortKey] = []
+        var limit: Int?
+        var select: [String] = []
     }
 
     let collection: DocumentCollection
-    var scan: [String: Constraint] = [:]
-    var filter: [String: Constraint] = [:]
-    var sort: [SortKey] = []
-    var limit: Int?
-    var select: [String] = []
+    var options = Options()
 
     /// Keeps files whose path matches. This does not open any files, so use it
-    /// before ``filter(_:_:)`` where you can.
+    /// before ``filter(_:_:)`` where you can. A second constraint on the same
+    /// param replaces the first.
     ///
     /// - Parameter param: A name from the collection's path, such as `year`.
     public func scan(_ param: String, _ constraint: Constraint) -> Self {
@@ -37,7 +43,8 @@ public struct DocumentQuery: Equatable, Sendable {
     }
 
     /// Keeps documents whose frontmatter matches. This has to read each file
-    /// that the scan keeps.
+    /// that the scan keeps. A second constraint on the same field replaces the
+    /// first.
     ///
     /// - Parameter field: A name from the frontmatter, such as `status`.
     public func filter(_ field: String, _ constraint: Constraint) -> Self {
@@ -47,7 +54,7 @@ public struct DocumentQuery: Equatable, Sendable {
     /// Sorts by a path such as `params.slug`. Later calls sort the documents
     /// that are equal so far. Missing values come last in both directions.
     public func sort(_ path: String, _ direction: Direction = .ascending) -> Self {
-        with { $0.sort.append(SortKey(path: path, direction: direction)) }
+        with { $0.sort.append(SortKey(path: path, direction: direction.rawValue)) }
     }
 
     /// Returns at most this many rows.
@@ -72,9 +79,9 @@ public struct DocumentQuery: Equatable, Sendable {
         with { $0.select += paths }
     }
 
-    private func with(_ change: (inout Self) -> Void) -> Self {
+    private func with(_ change: (inout Options) -> Void) -> Self {
         var copy = self
-        change(&copy)
+        change(&copy.options)
         return copy
     }
 }
@@ -82,19 +89,6 @@ public struct DocumentQuery: Equatable, Sendable {
 // MARK: - Results
 
 extension DocumentQuery {
-    /// Runs the query, and blocks the thread until it finishes.
-    ///
-    /// Rows decode from the names of the selected values. Use an optional
-    /// property for a field that some documents lack. To read any field, decode
-    /// to `[String: DocumentValue]`.
-    ///
-    /// - Throws: ``PiqError`` when the query is not valid or a file cannot be
-    ///   read, and `DecodingError` when a row does not fit the type.
-    public func rows<Row: Decodable>(as type: Row.Type, keys: Keys = .name) throws -> [Row] {
-        let response = try Engine.run(self, keys: keys)
-        return try JSONDecoder().decode(Response<Row>.self, from: response).get()
-    }
-
     /// Runs the query on another thread.
     ///
     /// Rows decode from the names of the selected values. Use an optional
@@ -110,15 +104,12 @@ extension DocumentQuery {
         // that Swift shares between tasks
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global().async {
-                continuation.resume(with: Result { try self.rows(as: type, keys: keys) })
+                continuation.resume(with: Result {
+                    let response = try Engine.run(self, keys: keys)
+                    return try JSONDecoder().decode(Response<Row>.self, from: response).get()
+                })
             }
         }
-    }
-
-    /// Runs the query for its first row, and blocks the thread until it
-    /// finishes. Returns nil when no document matches.
-    public func first<Row: Decodable>(as type: Row.Type, keys: Keys = .name) throws -> Row? {
-        try limit(min(limit ?? 1, 1)).rows(as: type, keys: keys).first
     }
 
     /// Runs the query for its first row on another thread. Returns nil when no
@@ -126,7 +117,7 @@ extension DocumentQuery {
     public func first<Row: Decodable & Sendable>(
         as type: Row.Type, keys: Keys = .name
     ) async throws -> Row? {
-        try await limit(min(limit ?? 1, 1)).rows(as: type, keys: keys).first
+        try await limit(min(options.limit ?? 1, 1)).rows(as: type, keys: keys).first
     }
 }
 

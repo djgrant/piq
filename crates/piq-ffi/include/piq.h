@@ -14,7 +14,8 @@
  *   }
  *
  * Add "keys": "name" to name the values in a row by the last part of their
- * path, such as "slug". It is an error to select two paths with the same name.
+ * path, such as "slug". It is an error to select paths that can have the same
+ * name, which includes a wildcard beside a path from another namespace.
  *
  * The response is NUL-terminated UTF-8 JSON, with rows keyed by select path:
  *

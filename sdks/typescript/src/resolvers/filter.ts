@@ -103,21 +103,14 @@ export function compileFilter(
 }
 
 /**
- * Puts accented letters in the form that the engine's params have, where `é`
- * is one character. Programs on macOS often save file names in another form.
- */
-function compose<T>(value: T): T {
-  if (typeof value === "string") return value.normalize("NFC") as T
-  if (!value || typeof value !== "object" || Array.isArray(value)) return value
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, compose(item)])) as T
-}
-
-/**
  * Compiles scan constraints into a predicate over path params.
  *
  * Path params are always strings, so exact values are compared as strings
  * (`scan({ year: 2024 })` matches `year: '2024'`). `undefined` and `null`
  * constraints are ignored, and so is `{ equals: null }`.
+ *
+ * Accented letters are compared in the form where `é` is one character (NFC), as
+ * programs on macOS often save file names in another form.
  */
 export function compileScan(
   scan: Record<string, unknown> | undefined
@@ -128,13 +121,16 @@ export function compileScan(
     const operator = parseOperator(constraint)
     if (operator && operator.contains === undefined && operator.equals === null) continue
     const normalized = !operator
-      ? String(constraint)
+      ? String(constraint).normalize("NFC")
       : operator.contains !== undefined
-        ? operator
-        : { ...operator, equals: String(operator.equals) }
-    matchers.push([key, compileConstraint(compose(normalized))])
+        ? { ...operator, contains: operator.contains.normalize("NFC") }
+        : { ...operator, equals: String(operator.equals).normalize("NFC") }
+    matchers.push([key, compileConstraint(normalized)])
   }
-  return (params) => matchers.every(([key, matches]) => matches(compose(params[key])))
+  return (params) => matchers.every(([key, matches]) => {
+      const param = params[key]
+      return matches(typeof param === "string" ? param.normalize("NFC") : param)
+    })
 }
 
 /**

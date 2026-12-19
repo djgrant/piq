@@ -28,6 +28,8 @@ Inside `piq-core`, a query passes through these modules:
 
 `piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases. `Piq` in `sdks/swift` runs `piq-ffi`, which `pok build swift` packs for SwiftPM.
 
+`Package.swift` uses the engine in `dist/swift` if there is one, even when it is older than the Rust code. `pok test swift` builds it again first.
+
 Swift apps download the engine from a GitHub release that is named after a commit, such as `engine-97a556aed9a2`. `Package.swift` contains its checksum, so the engine has to be published before a version is tagged. When the engine has changed, `pok version` stops and asks for this:
 
 ```bash

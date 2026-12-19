@@ -27,7 +27,7 @@ let recent = try await posts.query()
     .rows(as: Post.self)
 ```
 
-The methods mean the same as in the [query pipeline](../manual/query-pipeline.md).
+The methods mean the same as in the [query pipeline](../manual/query-pipeline.md). A second `scan` or `filter` on the same name replaces the first.
 
 ## Install
 
@@ -55,7 +55,7 @@ targets: [
 - Make a property optional if some documents lack the field. Otherwise a document without it causes a `DecodingError`.
 - Decode to `[String: DocumentValue]` to read fields that you do not know in advance.
 
-Two paths can end in the same name. Name rows by path to select both:
+Two paths can end in the same name, which is an error. So is a wildcard such as `frontmatter.*` beside a path from another namespace, as a document could have a field with the same name. Name rows by path to select both:
 
 ```swift
 struct Row: Decodable {
@@ -70,8 +70,6 @@ struct Row: Decodable {
 
 let rows = try await query.rows(as: Row.self, keys: .path)
 ```
-
-`rows` and `first` also have versions that are not `async`, for command-line tools. They block the thread until the query finishes.
 
 ## Errors
 

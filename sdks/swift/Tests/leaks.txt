@@ -1,0 +1,3 @@
+# Leaks that LeakSanitizer ignores. XCTest has some of its own. Queries run on
+# another thread, outside XCTest, so this does not hide theirs
+leak:XCTest

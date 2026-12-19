@@ -131,6 +131,17 @@ describe("compileScan", () => {
     expect(matches({ from: "alice", subject: "Retro" })).toBe(false)
   })
 
+  test("matches accents in either form", () => {
+    const forms = ["Café", "Cafe\u0301"]
+    for (const slug of forms) {
+      for (const text of forms) {
+        expect(compileScan({ slug: text })({ slug })).toBe(true)
+        expect(compileScan({ slug: { equals: text } })({ slug })).toBe(true)
+        expect(compileScan({ slug: { contains: text.slice(2) } })({ slug })).toBe(true)
+      }
+    }
+  })
+
   test("a constraint on a missing param does not match", () => {
     expect(compileScan({ time: { contains: "09" } })({ date: "2024-01-05" })).toBe(false)
   })

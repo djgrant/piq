@@ -47,7 +47,6 @@ final class QueryTests: XCTestCase {
         ]
         let rows = try await query.rows(as: Post.self)
         XCTAssertEqual(rows, expected)
-        XCTAssertEqual(try query.rowsBlocking(as: Post.self), expected)
 
         let first = try await query.first(as: Post.self)
         XCTAssertEqual(first, expected[0])
@@ -57,28 +56,36 @@ final class QueryTests: XCTestCase {
         XCTAssertNil(zero)
     }
 
-    func testConstraints() throws {
-        struct Slug: Decodable { let slug: String }
-        func slugs(_ change: (DocumentQuery) -> DocumentQuery) throws -> [String] {
-            try change(posts.query().select("params.slug")).rowsBlocking(as: Slug.self).map(\.slug)
+    func testConstraints() async throws {
+        func check(
+            _ expected: String?, line: UInt = #line, _ change: (DocumentQuery) -> DocumentQuery
+        ) async throws {
+            let rows = try await change(posts.query().select("params.slug"))
+                .rows(as: [String: String].self)
+            XCTAssertEqual(rows.map { $0["slug"] }, expected.map { [$0] } ?? [], line: line)
         }
         let two = 2
-        XCTAssertEqual(try slugs { $0.filter("priority", .equals(two)) }, ["draft"])
-        XCTAssertEqual(try slugs { $0.filter("priority", .equals(2.0)) }, ["draft"])
-        XCTAssertEqual(try slugs { $0.filter("draft", .equals(true)) }, ["draft"])
-        XCTAssertEqual(try slugs { $0.filter("title", .equals("old")) }, [])
-        XCTAssertEqual(try slugs { $0.filter("title", .equals("old", ignoringCase: true)) }, ["old"])
-        XCTAssertEqual(try slugs { $0.scan("slug", .contains("RAF", ignoringCase: true)) }, ["draft"])
-        XCTAssertEqual(try slugs { $0.filter("tags", .contains("a")) }, ["old"])
+        try await check("draft") { $0.filter("priority", .equals(two)) }
+        try await check("draft") { $0.filter("priority", .equals(2.0)) }
+        try await check("draft") { $0.filter("draft", .equals(true)) }
+        try await check(nil) { $0.filter("title", .equals("old")) }
+        try await check("old") { $0.filter("title", .equals("old", ignoringCase: true)) }
+        try await check("draft") { $0.scan("slug", .contains("RAF", ignoringCase: true)) }
+        try await check("old") { $0.filter("tags", .contains("a")) }
     }
 
-    func testNamesRowsByPathWhenNamesRepeat() throws {
+    func testNamesRowsByPathWhenNamesRepeat() async throws {
         try write("2026/both.md", "slug: other")
-        let query = posts.query().scan("slug", .equals("both"))
-            .select("params.slug", "frontmatter.slug")
-        XCTAssertThrowsError(try query.rowsBlocking(as: [String: String].self)) { error in
-            XCTAssertTrue("\(error)".contains("have the same name"), "\(error)")
+        let both = posts.query().scan("slug", .equals("both"))
+        for other in ["frontmatter.slug", "frontmatter.*"] {
+            do {
+                _ = try await both.select("params.slug", other).rows(as: [String: String].self)
+                XCTFail("expected an error for \(other)")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains("can have the same name"), error.message)
+            }
         }
+        let query = both.select("params.slug", "frontmatter.slug")
         struct Row: Decodable, Equatable {
             let file: String
             let document: String
@@ -87,23 +94,25 @@ final class QueryTests: XCTestCase {
                 case document = "frontmatter.slug"
             }
         }
-        let rows = try query.rowsBlocking(as: Row.self, keys: .path)
+        let rows = try await query.rows(as: Row.self, keys: .path)
         XCTAssertEqual(rows, [Row(file: "both", document: "other")])
     }
 
-    func testFindsAccentsInFileNames() throws {
+    func testFindsAccentsInFileNames() async throws {
         // On macOS, Foundation saves this as an `e` and an accent
         try write("2026/Café.md", "title: Menu")
         let query = posts.query().select("params.slug")
         for constraint in [Constraint.equals("Café"), .contains("fé")] {
-            let rows = try query.scan("slug", constraint).rowsBlocking(as: [String: String].self)
+            let rows = try await query.scan("slug", constraint)
+                .rows(as: [String: String].self)
             XCTAssertEqual(rows.map { Array($0["slug"]!.utf8) }, [Array("Café".utf8)])
         }
     }
 
-    func testSelectsTheBody() throws {
+    func testSelectsTheBody() async throws {
         let query = posts.query().scan("slug", .equals("old")).select("body.*")
-        let row = try XCTUnwrap(query.rowsBlocking(as: [String: DocumentValue].self).first)
+        let first = try await query.first(as: [String: DocumentValue].self)
+        let row = try XCTUnwrap(first)
         XCTAssertEqual(row["raw"], "# Body\n")
         XCTAssertEqual(row["headings"], [["depth": 1, "text": "Body", "slug": "body"]])
         XCTAssertEqual(Set(row.keys), ["raw", "html", "headings"])
@@ -138,12 +147,5 @@ final class QueryTests: XCTestCase {
             }
             for try await count in group { XCTAssertEqual(count, 3) }
         }
-    }
-}
-
-extension DocumentQuery {
-    /// Picks the blocking version, which async tests cannot call directly.
-    func rowsBlocking<Row: Decodable>(as type: Row.Type, keys: Keys = .name) throws -> [Row] {
-        try rows(as: type, keys: keys)
     }
 }
