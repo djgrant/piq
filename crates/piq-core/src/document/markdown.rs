@@ -4,21 +4,18 @@ use super::frontmatter::{find_fence, Fence};
 use crate::value::js_trim;
 use crate::{BodyPart, Value};
 use regex::{Captures, Regex};
-use std::borrow::Cow;
 use std::sync::LazyLock;
 
 /// Returns the text after the frontmatter, without leading blank lines.
-pub fn body_text(file: &[u8]) -> Cow<'_, str> {
+pub fn body_text(file: &[u8]) -> String {
     let start = match find_fence(file, 0) {
         Fence::Closed { body, .. } => body,
         _ if file.starts_with(b"\xef\xbb\xbf") => 3,
         _ => 0,
     };
-    let blank = |text: &str| text.len() - text.trim_start_matches(['\r', '\n']).len();
-    match String::from_utf8_lossy(&file[start..]) {
-        Cow::Borrowed(text) => Cow::Borrowed(&text[blank(text)..]),
-        Cow::Owned(text) => Cow::Owned(text[blank(&text)..].to_owned()),
-    }
+    String::from_utf8_lossy(&file[start..])
+        .trim_start_matches(['\r', '\n'])
+        .to_owned()
 }
 
 pub fn body_part(part: BodyPart, text: &str) -> Value {

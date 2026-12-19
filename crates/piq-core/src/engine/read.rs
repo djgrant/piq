@@ -103,7 +103,7 @@ impl Plan {
                 return Ok(None);
             }
             if keeps_body {
-                contents.body = body.into_owned();
+                contents.body = body;
             }
         }
         Ok(Some(contents))
@@ -148,7 +148,7 @@ impl Plan {
         };
         file.read_to_end(buffer)
             .map_err(|e| self.error(candidate, e))?;
-        Ok(Some(body_text(buffer).into_owned()))
+        Ok(Some(body_text(buffer)))
     }
 
     /// Returns the values of the plan's keys, and all fields if the query
