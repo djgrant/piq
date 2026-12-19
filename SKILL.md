@@ -89,13 +89,13 @@ piq messages --sort frontmatter.date:desc --offset 50 --limit 50 --select file.p
 # Both words, in any order and in any of these places
 piq messages --search 'door code' --select file.path
 
-# An exact phrase, inside single quotes, and a word. The 10 latest matches
+# A phrase, inside single quotes, and a word. The 10 latest matches
 piq messages --search '"door code" acme' --sort params.date:desc --limit 10 --select file.path
 ```
 
 - Use it instead of `grep` to find documents in a collection. Add a `--scan`, or a sort on params with a `--limit`, to read fewer files.
 - It ignores case and finds whole words, so `door` does not find `doors`. There is no stemming or ranking, so try other forms of a word if there are no results.
-- A phrase has to match the source text exactly. `"door code"` does not find `**door** code` or a line break between the words. Search without the double quotes to find these.
+- A space in a phrase matches any spaces and line breaks. `"door code"` does not find `**door** code`, because formatting is part of the text. Search without the double quotes to find this.
 - Punctuation is part of a word, so leave out commas and full stops. Numbers in frontmatter are not searched.
 - It works together with `--scan` and `--filter`, and every `--search` has to match. A search without words, or with a double quote that is not closed, is an error.
 
@@ -334,11 +334,11 @@ const mail: Resolver<MailRecord> = {
 ```
 
 - If you have a Zod schema of the record, use `Resolver<z.infer<typeof schema>>`.
-- `query` has `fields`, `fieldsWithoutSearch`, `scan`, `filter`, `search`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
+- `query` has `fields`, `scan`, `filter`, `search`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
 - Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them. In SQLite, `LIKE` and `lower()` only ignore the case of A to Z, so leave `ignoreCase` to piq. Only pass on a `not` when the database applies the test inside it exactly as piq does, and an `any` group when it can test every item.
 - `scan` and `filter` can be a group. Check with `isGroup` from `piqit` before you read a field from them.
-- For `search()`, list `body.raw` in `fields` and return it as plain text, with empty text for a record without a body. If the place has its own search, pass it `query.search` and return `searched: true` beside `records`. piq then does not search again, and the records only need `query.fieldsWithoutSearch`.
-- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint, the search and the sort exactly as piq does. With `searched: true`, your own search counts.
+- For `search()`, list `body.raw` in `fields` and return it as plain text, with empty text for a record without a body. If the place has its own search, set `searches: true` on the resolver and apply `query.search` in `resolve`. piq then does not search the records, and `body.raw` is not needed.
+- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint and the sort exactly as piq does, and your own search with `searches: true`. There is no limit when piq searches.
 
 Use `staticContent` for precompiled records in edge runtimes, Cloudflare Workers, or other environments without filesystem access:
 

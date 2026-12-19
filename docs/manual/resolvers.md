@@ -83,12 +83,11 @@ Reading the whole table is slow when it is large. `resolve` receives the query, 
 
 | Property | Value |
 | --- | --- |
-| `fields` | The path of each field that the query selects, filters or sorts by, and of each field that piq has to [search](#search-in-a-custom-resolver). Each record needs all of them |
-| `fieldsWithoutSearch` | The same, without the fields that are only needed for the search |
+| `fields` | The path of each field that the query selects, filters or sorts by, and of each field that piq [searches](#search-in-a-custom-resolver). Each record needs all of them |
 | `scan`, `filter` | The [constraints](./query-pipeline.md#constraint-operators), or an empty object when there are none |
 | `search` | The text to [search](#search-in-a-custom-resolver) for, or `undefined` |
 | `sort` | A list of `{ path, direction }`, which is empty when the query does not sort |
-| `limit` | The number of rows that the query needs, or `undefined` |
+| `limit` | The number of rows that the query needs, or `undefined`. It is always `undefined` when piq searches the records |
 
 This version lets the database find the messages from one address:
 
@@ -152,30 +151,48 @@ const mail: Resolver<MailRecord> = {
 }
 ```
 
-- piq searches the params, the frontmatter fields and `body.raw`. When the query has a search, `fields` includes all of them that the resolver lists.
+- piq searches the params, the frontmatter fields and `body.raw`. When the query has a search, the `fields` that `resolve` receives include all of them.
+- A search is an error when the resolver does not list `body.raw`. piq finds this before it calls `resolve`.
 - A record without text in `body.raw` is an error, because piq would otherwise miss matches. Return empty text for a record that has no body.
 - Return plain text if you can. Formatting such as `<b>door</b> code` splits the phrase `"door code"`.
 
-**To use a search of your own,** such as the search of an email service, pass it the text in `search` and return `searched: true`:
+**To use a search of your own,** such as the search of an email service, set `searches: true` on the resolver:
 
 ```typescript
-async resolve({ search, fieldsWithoutSearch }) {
-  if (search === undefined) return { records: await listEmails(fieldsWithoutSearch) }
-  return { records: await searchEmails(search, fieldsWithoutSearch), searched: true }
+const mail: Resolver<MailRecord> = {
+  fields: ['params.id', 'frontmatter.from', 'frontmatter.subject', 'frontmatter.date'],
+  searches: true, // ← `resolve` has to apply every search
+
+  async resolve({ search, fields }) {
+    const emails = search === undefined ? await listEmails(fields) : await searchEmails(search, fields)
+    return { records: emails }
+  },
 }
 ```
 
-piq then does not search the records again, because it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit. The other search can have different rules, such as finding `doors` for `door`.
+- piq does not search these records, because it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit.
+- The other search can have different rules, such as finding `doors` for `door`.
+- `fields` only includes `body.raw` when the query selects or sorts by it, so you do not have to fetch bodies that the query does not use. The resolver does not need a `body.raw` field at all.
 
-A record only needs the fields in `fieldsWithoutSearch` when you return `searched: true`. This list only has `body.raw` when the query selects or sorts by it, so you do not have to fetch bodies that the query does not use.
+`searches` applies to every query of a resolver. If an app needs both kinds of search, create a resolver for each of them. A function can create both:
 
-When the resolver does not list `body.raw` and does not return `searched: true`, a query with a search is an error.
+```typescript
+const createMail = (searches: boolean): Resolver<MailRecord> => ({
+  fields: ['params.id', 'frontmatter.from', 'frontmatter.subject', 'frontmatter.date', 'body.raw'],
+  searches,
+  async resolve({ search, fields }) {
+    // When piq searches, the email service has to return every email
+    const text = searches ? search : undefined
+    return { records: text === undefined ? await listEmails(fields) : await searchEmails(text, fields) }
+  },
+})
+```
 
 ### Offset and limit in a custom resolver
 
 **A resolver must not apply the offset.** piq does this, so the resolver does not receive the offset. Its `limit` is the sum of the offset and the limit. For `.offset(100).limit(50)` it is 150, and piq then leaves out the first 100 rows.
 
-A resolver can ignore `limit`. It can only stop at the limit when it has applied every constraint, the search and the whole sort exactly as piq does. With `searched: true`, its own search counts instead. Otherwise, the records that it leaves out could be the ones that the query needs. For example, a database that ignores case when it sorts would return the wrong first 10 rows.
+A resolver can ignore `limit`. It can only stop at the limit when it has applied every constraint and the whole sort exactly as piq does, and its own search if it has `searches: true`. Otherwise, the records that it leaves out could be the ones that the query needs. For example, a database that ignores case when it sorts would return the wrong first 10 rows.
 
 Records that tie on every sort key keep the order in which the resolver returned them. Without a sort, all of them do.
 

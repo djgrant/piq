@@ -2,7 +2,7 @@
 "piqit": minor
 ---
 
-`search()` finds documents that contain every word of a text, in any order. Double quotes find an exact phrase:
+`search()` finds documents that contain every word of a text, in any order. Double quotes find a phrase, also when it is wrapped over several lines:
 
 ```ts
 const rows = await piq
@@ -24,8 +24,7 @@ With `staticContent`, every item that is searched needs its text in `body.raw`. 
 For authors of custom resolvers:
 
 - **To let piq search the records:** add `body.raw` to `fields`, and return the text of each record in it. Return empty text for a record without a body. You do not have to change a resolver that people do not search. A search of records without `body.raw` is an error.
-- **To use your own search:** the resolver receives the text in `query.search`. Return `searched: true` beside `records`, and piq does not search them again.
-- **Fields:** with a search, `query.fields` also has every field that piq searches. `query.fieldsWithoutSearch` leaves out those that only the search needs, which is enough when you return `searched: true`.
-- **The limit:** a resolver that stops at `query.limit` must also apply the search before it stops. Check this before you update, as it can otherwise return too few rows.
+- **To use your own search:** set `searches: true` on the resolver, and apply the text in `query.search`. piq then does not search the records. The default is `false`.
+- **Fields and the limit:** when piq searches, `query.fields` also has every field that it searches, and `query.limit` is undefined. A resolver that stops at `query.limit` therefore still returns the right rows.
 
 [Search in a custom resolver](https://github.com/djgrant/piq/blob/main/docs/manual/resolvers.md#search-in-a-custom-resolver) has examples.
