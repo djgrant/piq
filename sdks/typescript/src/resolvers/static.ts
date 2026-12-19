@@ -27,76 +27,9 @@
  *   .exec();
  */
 
-import type { Resolver, StandardSchema } from "../types.js"
-import { compileFilter, compileScan } from "./filter.js"
-
-// =============================================================================
-// Helpers
-// =============================================================================
-
-/**
- * Get a nested value from an object using dot-path notation.
- */
-function getByPath(obj: unknown, path: string): unknown {
-  const parts = path.split(".")
-  let current: unknown = obj
-
-  for (const part of parts) {
-    if (current == null || typeof current !== "object") {
-      return undefined
-    }
-    current = (current as Record<string, unknown>)[part]
-  }
-
-  return current
-}
-
-/**
- * Returns a namespace of an item, or an empty record when it is missing, so
- * that all of its fields count as missing.
- */
-function namespace(item: unknown, name: "params" | "frontmatter"): Record<string, unknown> {
-  const value = (item as Record<string, unknown>)[name]
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : {}
-}
-
-/**
- * Select specific fields from an item based on select paths.
- */
-function selectFields<T extends object>(item: T, selectPaths: string[]): Partial<T> {
-  const result: Record<string, unknown> = {}
-
-  for (const path of selectPaths) {
-    // Handle wildcards like "params.*"
-    if (path.endsWith(".*")) {
-      const namespace = path.slice(0, -2)
-      const nsValue = getByPath(item, namespace)
-      if (nsValue && typeof nsValue === "object") {
-        result[namespace] = { ...nsValue as object }
-      }
-    } else {
-      // Regular path like "params.slug" or "frontmatter.title"
-      const parts = path.split(".")
-      const namespace = parts[0]
-
-      // Ensure namespace exists in result
-      if (!result[namespace]) {
-        result[namespace] = {}
-      }
-
-      // Set the value
-      const value = getByPath(item, path)
-      if (parts.length === 2) {
-        (result[namespace] as Record<string, unknown>)[parts[1]] = value
-      } else {
-        // Deeper path - just copy the value
-        result[namespace] = value
-      }
-    }
-  }
-
-  return result as Partial<T>
-}
+import { compileSelect } from "../record.js"
+import { compileQuery, runsWholeQuery } from "../run.js"
+import type { BuiltInResolver, StandardSchema } from "../types.js"
 
 // =============================================================================
 // Schema Factories
@@ -152,7 +85,7 @@ function createPassthroughSchema<T>(): StandardSchema<T> {
  */
 export function staticContent<T extends object>(
   data: T[]
-): Resolver<
+): BuiltInResolver<
   StandardSchema<Partial<Record<string, unknown>>>,
   StandardSchema<Partial<Record<string, unknown>>>,
   StandardSchema<T>
@@ -168,22 +101,9 @@ export function staticContent<T extends object>(
       result: resultSchema,
     },
 
-    async resolve(spec): Promise<Partial<T>[]> {
-      // Compile both first, so that an invalid filter throws even without any data
-      const matchesScan = compileScan(spec.scan)
-      const matchesFilter = compileFilter(spec.filter)
-      const results = data.filter(
-        (item) =>
-          matchesScan(namespace(item, "params")) && matchesFilter(namespace(item, "frontmatter"))
-      )
-
-      // Apply select to return only requested fields
-      if (spec.select && spec.select.length > 0) {
-        return results.map((item) => selectFields(item, spec.select))
-      }
-
-      return results
-    },
+    resolve: runsWholeQuery(
+      async (spec) => compileQuery(spec)(data).map(compileSelect(spec.select)) as Partial<T>[]
+    ),
   }
 }
 

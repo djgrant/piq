@@ -31,6 +31,7 @@ export type {
 
   // Query types
   QuerySpec,
+  QueryResult,
   SortDirection,
   SortKey,
   ConstraintOperator,
@@ -43,8 +44,11 @@ export type {
   // Resolver types
   CollectionDescription,
   FieldDescription,
+  AnyResolver,
+  BuiltInResolver,
+  Resolved,
   Resolver,
-  ResolverMeta,
+  ResolverQuery,
 } from "./types.js"
 
 // =============================================================================

@@ -15,9 +15,15 @@ if (!PIQ_CONFIG || !PIQ_OUTPUT) {
   process.exit(1)
 }
 try {
-  const output = PIQ_QUERY
-    ? { rows: await runQuery(PIQ_CONFIG, JSON.parse(PIQ_QUERY)) }
-    : await createManifest(PIQ_CONFIG)
+  let output: object
+  if (PIQ_QUERY) {
+    const { rows, warnings } = await runQuery(PIQ_CONFIG, JSON.parse(PIQ_QUERY))
+    // The piq command shows this output to people, apart from the rows
+    for (const warning of warnings) console.error(`warning: ${warning}`)
+    output = { rows }
+  } else {
+    output = await createManifest(PIQ_CONFIG)
+  }
   writeFileSync(PIQ_OUTPUT, JSON.stringify(output))
 } catch (error) {
   console.error(error instanceof Error ? error.message : error)

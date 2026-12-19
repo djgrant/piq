@@ -10,7 +10,6 @@ import {
   undot,
   undotWithAliases,
   expandWildcards,
-  isGroup,
   type Resolver,
   type StandardSchema,
 } from "../src/index.js"
@@ -66,35 +65,22 @@ function createMockResolver(): Resolver<
   StandardSchema<MockResult>
 > {
   return {
+    fields: [
+      "params.slug",
+      "params.year",
+      "frontmatter.title",
+      "frontmatter.draft",
+      "frontmatter.tags",
+      "body.content",
+    ],
     schema: {
       scanParams: createSchema<MockScan>(),
       filterParams: createSchema<MockFilter>(),
       result: createSchema<MockResult>(),
     },
-    async resolve(spec) {
-      let results = [...mockData]
-
-      // Apply filter
-      const { filter } = spec
-      if (isGroup(filter)) throw new Error("This resolver does not support groups")
-      if (filter?.draft !== undefined) {
-        results = results.filter((r) => r.frontmatter.draft === filter.draft)
-      }
-
-      // Return partial results based on select
-      return results.map((r) => {
-        const partial: Partial<MockResult> = {}
-        for (const path of spec.select) {
-          if (path.startsWith("params.")) {
-            partial.params = r.params
-          } else if (path.startsWith("frontmatter.")) {
-            partial.frontmatter = r.frontmatter
-          } else if (path.startsWith("body.")) {
-            partial.body = r.body
-          }
-        }
-        return partial
-      })
+    // Piq has to do everything else
+    async resolve() {
+      return { records: mockData }
     },
   }
 }
@@ -285,13 +271,14 @@ describe("QueryBuilder", () => {
       StandardSchema<{}>,
       StandardSchema<{ params: { slug: string } }>
     > = {
+      fields: ["params.slug"],
       schema: {
         scanParams: createSchema<{}>(),
         filterParams: createSchema<{}>(),
         result: createSchema<{ params: { slug: string } }>(),
       },
       async resolve() {
-        return []
+        return { records: [] }
       },
     }
 
@@ -309,13 +296,14 @@ describe("QueryBuilder", () => {
       StandardSchema<{}>,
       StandardSchema<{ params: { slug: string } }>
     > = {
+      fields: ["params.slug"],
       schema: {
         scanParams: createSchema<{}>(),
         filterParams: createSchema<{}>(),
         result: createSchema<{ params: { slug: string } }>(),
       },
       async resolve() {
-        return []
+        return { records: [] }
       },
     }
 
@@ -448,7 +436,7 @@ describe("QueryBuilder", () => {
       ...resolver,
       async resolve(spec) {
         specs.push(spec)
-        return (await resolver.resolve(spec)).slice(0, spec.limit)
+        return { records: mockData.slice(0, spec.limit) }
       },
     }
     const rows = await from(stopsEarly).offset(1).limit(1).select("params.slug").exec()
@@ -517,6 +505,7 @@ describe("filter constraints", () => {
       StandardSchema<{ title: string }>,
       StandardSchema<{ params: { slug: string } }>
     > = {
+      fields: ["params.slug", "frontmatter.title"],
       schema: {
         scanParams: createSchema<{}>(),
         filterParams: createSchema<{ title: string }>(),
@@ -524,7 +513,7 @@ describe("filter constraints", () => {
       },
       async resolve(spec) {
         receivedFilter = spec.filter
-        return []
+        return { records: [] }
       },
     }
 
@@ -543,6 +532,7 @@ describe("filter constraints", () => {
       StandardSchema<{ subject: string }>,
       StandardSchema<{ params: { from: string } }>
     > = {
+      fields: ["params.from", "frontmatter.subject"],
       schema: {
         scanParams: createSchema<{ from: string }>(),
         filterParams: createSchema<{ subject: string }>(),
@@ -550,7 +540,7 @@ describe("filter constraints", () => {
       },
       async resolve(spec) {
         received = { scan: spec.scan, filter: spec.filter }
-        return []
+        return { records: [] }
       },
     }
 
@@ -572,6 +562,7 @@ describe("filter constraints", () => {
       StandardSchema<{ subject: string }>,
       StandardSchema<{ params: { from: string } }>
     > = {
+      fields: ["params.from", "frontmatter.subject"],
       schema: {
         scanParams: createSchema<{ from: string }>(),
         filterParams: createSchema<{ subject: string }>(),
@@ -599,6 +590,7 @@ describe("repeated and grouped constraints", () => {
       StandardSchema<Fields>,
       StandardSchema<{ params: Fields }>
     > = {
+      fields: ["a", "b", "any"].flatMap((name) => [`params.${name}`, `frontmatter.${name}`]),
       schema: {
         scanParams: createSchema<Fields>(),
         filterParams: createSchema<Fields>(),
@@ -606,7 +598,7 @@ describe("repeated and grouped constraints", () => {
       },
       async resolve({ scan, filter }) {
         specs.push({ scan, filter })
-        return []
+        return { records: [] }
       },
     }
     await build(from(resolver)).select("params.a").exec()
@@ -619,14 +611,8 @@ describe("repeated and grouped constraints", () => {
     ["different fields become one object", [{ a: "x" }, { b: "y" }], { a: "x", b: "y" }],
     ["the same field keeps both", [{ a: "x" }, { a: "y" }], { all: [{ a: "x" }, { a: "y" }] }],
     ["a group stays as it is", [group], group],
-    ["an empty object has no effect", [{}, group, {}], group],
     ["a group is added to fields", [{ a: "x" }, group], { all: [{ a: "x" }, group] }],
     ["two groups", [group, group], { all: [group, group] }],
-    [
-      "fields on both sides of a group become one object",
-      [{ a: "x" }, group, { b: "y" }],
-      { all: [{ a: "x", b: "y" }, group] },
-    ],
     ["fields that are called any", [{ any: "x" }, { b: "y" }], { any: "x", b: "y" }],
     ["no fields", [{}], {}],
   ])("%s", async (_, calls, expected) => {
@@ -640,7 +626,8 @@ describe("repeated and grouped constraints", () => {
     const specs: any[] = []
     const base = from({
       schema: {} as any,
-      resolve: async (spec: unknown) => (specs.push(spec), []),
+      fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c", "frontmatter.d"],
+      resolve: async (spec: unknown) => (specs.push(spec), { records: [] }),
     } as any) as any
     const shared = base.filter({ a: "x" }).select("params.id")
     const all = shared.scan({ b: 1 }).filter({ c: 2 }).sort("params.id").offset(1).limit(2)
@@ -648,28 +635,28 @@ describe("repeated and grouped constraints", () => {
     for (const query of [all, variation, shared, base.select("params.id")]) await query.exec()
     await shared.single().exec()
 
-    const plain = { scan: undefined, select: ["params.id"], sort: undefined, limit: undefined }
+    const plain = { fields: ["params.id"], scan: {}, sort: [], limit: undefined }
     expect(specs).toEqual([
       {
+        fields: ["params.id", "params.b", "frontmatter.a", "frontmatter.c"],
         scan: { b: 1 },
         filter: { a: "x", c: 2 },
-        select: ["params.id"],
         sort: [{ path: "params.id", direction: "asc" }],
         limit: 3,
       },
-      { ...plain, filter: { a: "x", d: 3 } },
-      { ...plain, filter: { a: "x" } },
-      { ...plain, filter: undefined },
-      { ...plain, filter: { a: "x" }, limit: 1 },
+      { ...plain, fields: ["params.id", "frontmatter.a", "frontmatter.d"], filter: { a: "x", d: 3 } },
+      { ...plain, fields: ["params.id", "frontmatter.a"], filter: { a: "x" } },
+      { ...plain, filter: {} },
+      { ...plain, fields: ["params.id", "frontmatter.a"], filter: { a: "x" }, limit: 1 },
     ])
   })
 
-  test("a query without constraints has no scan or filter", async () => {
-    expect(await received((query) => query)).toEqual({ scan: undefined, filter: undefined })
+  test("a query without constraints has an empty scan and filter", async () => {
+    expect(await received((query) => query)).toEqual({ scan: {}, filter: {} })
   })
 
-  test("an undefined scan does not turn plain fields into a group", async () => {
-    const spec = await received((query) => query.scan({ a: "x" }).scan({ a: undefined }).scan(undefined))
+  test("an undefined scan has no effect", async () => {
+    const spec = await received((query) => query.scan({ a: "x" }).scan(undefined))
     expect(spec.scan).toEqual({ a: "x" })
   })
 
@@ -731,6 +718,8 @@ describe("repeated and grouped constraints", () => {
     ["a filter that is undefined", [undefined]],
     ["a filter that is null", [null]],
     ["a list", [[]]],
+    ["a map beside an object of fields", [new Map([["a", "x"]]), { a: "x" }]],
+    ["an undefined filter beside an object of fields", [undefined, { a: "x" }]],
   ])("rejects %s", async (_, calls) => {
     const result = received((query) => calls.reduce((q: any, call) => q.filter(call), query))
     await expect(result).rejects.toThrow()

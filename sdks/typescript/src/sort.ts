@@ -1,3 +1,4 @@
+import { readNamespace, readValue, splitPath } from "./record.js"
 import type { SortDirection, SortKey } from "./types.js"
 
 /**
@@ -8,23 +9,18 @@ import type { SortDirection, SortKey } from "./types.js"
  * Undefined and null sort last in both directions.
  */
 export function createRowComparator(keys: readonly SortKey[]): (a: object, b: object) => number {
-  const compiled = keys.map(({ path, direction }) => ({ segments: path.split("."), direction }))
+  const compiled = keys.map(({ path, direction }) => {
+    const [namespace, name] = splitPath(path)
+    const read = (row: object) => readValue(readNamespace(row, namespace), name)
+    return { read, direction }
+  })
   return (a, b) => {
-    for (const { segments, direction } of compiled) {
-      const cmp = compareValues(getValue(a, segments), getValue(b, segments), direction)
+    for (const { read, direction } of compiled) {
+      const cmp = compareValues(read(a), read(b), direction)
       if (cmp !== 0) return cmp
     }
     return 0
   }
-}
-
-function getValue(row: object, segments: string[]): unknown {
-  let value: unknown = row
-  for (const segment of segments) {
-    if (value == null || typeof value !== "object") return undefined
-    value = (value as Record<string, unknown>)[segment]
-  }
-  return value
 }
 
 function compareValues(a: unknown, b: unknown, direction: SortDirection): number {

@@ -5,10 +5,9 @@
  */
 
 import type {
+  AnyResolver,
   ConstraintOperator,
-  Resolver,
   StandardSchema,
-  Infer,
   FilterConditions,
   ScanConditions,
   SelectablePaths,
@@ -17,9 +16,9 @@ import type {
   UndotWithAliases,
   SortDirection,
   SortKey,
+  QueryResult,
 } from "./types.js"
 import { combineConditions, isPlainObject } from "./conditions.js"
-import { checkConstraints } from "./resolvers/filter.js"
 import { runSpec } from "./run.js"
 import { undot, undotWithAliases } from "./undot.js"
 
@@ -28,17 +27,13 @@ import { undot, undotWithAliases } from "./undot.js"
 // =============================================================================
 
 /** Extract the result type from a resolver */
-type ResolverResult<R> = R extends Resolver<any, any, infer TResult>
-  ? Infer<TResult>
-  : never
+type ResolverResult<R> = R extends { schema: { result: StandardSchema<infer T> } } ? T : never
 
 /** Extract the scan params type from a resolver */
-type ResolverScan<R> = R extends Resolver<infer TScan, any, any> ? Infer<TScan> : never
+type ResolverScan<R> = R extends { schema: { scanParams: StandardSchema<infer T> } } ? T : never
 
 /** Extract the filter params type from a resolver */
-type ResolverFilter<R> = R extends Resolver<any, infer TFilter, any>
-  ? Infer<TFilter>
-  : never
+type ResolverFilter<R> = R extends { schema: { filterParams: StandardSchema<infer T> } } ? T : never
 
 /** Concrete (non-wildcard) selectable paths, usable as sort keys */
 type SortablePaths<R> = Exclude<SelectablePaths<ResolverResult<R>>, `${string}.*`>
@@ -68,7 +63,7 @@ function copy<T>(value: T): T {
  * @template TResult - The result type (defaults to resolver's result, changes after select)
  */
 export class QueryBuilder<
-  TResolver extends Resolver<StandardSchema, StandardSchema, StandardSchema>,
+  TResolver extends AnyResolver,
   TResult = ResolverResult<TResolver>
 > {
   private resolver: TResolver
@@ -142,9 +137,7 @@ export class QueryBuilder<
 
   /**
    * Sort results by a dot-path. Chain multiple calls for multi-key sorts;
-   * earlier keys take precedence. Sort keys don't need to be selected—the
-   * resolver materializes them for ordering, but they're stripped from rows
-   * unless also in the select.
+   * earlier keys take precedence. Sort keys don't need to be selected.
    *
    * @param path - Concrete dot-path to sort by (wildcards not allowed)
    * @param direction - 'asc' (default) or 'desc'
@@ -237,50 +230,42 @@ export class QueryBuilder<
   // ===========================================================================
 
   /**
-   * Execute the query and return all results.
+   * Execute the query and return all rows. Use {@link QueryBuilder.result} to
+   * also get the warnings of a custom resolver.
    *
    * @returns Promise resolving to array of typed results
    */
   async exec(): Promise<TResult[]> {
+    return (await this.result()).rows
+  }
+
+  /**
+   * Execute the query and return all rows, with the warnings of a custom
+   * resolver. The built-in resolvers do not give warnings.
+   *
+   * @example
+   * const { rows, warnings } = await query.select('params.slug').result()
+   */
+  async result(): Promise<QueryResult<TResult>> {
     if (!this._selectPaths && !this._selectAliases) {
       throw new Error(
         "Query execution requires .select(...). Call .select('params.*', 'frontmatter.*', 'body.*') before exec() if you want every namespace."
       )
     }
 
-    // Resolvers with their own matching may not notice an invalid constraint
-    for (const scan of this._scans) checkConstraints(scan, undefined)
-    for (const filter of this._filters) {
-      // checkConstraints allows undefined, for queries without a filter
-      if (filter === undefined) throw new Error("The filter is undefined")
-      checkConstraints(undefined, filter)
-    }
-
-    const scans = this._scans.filter((scan) => scan !== undefined)
-    const rawResults = await runSpec(this.resolver, {
-      scan: scans.length > 0 ? combineConditions(scans) : undefined,
-      filter: this._filters.length > 0 ? combineConditions(this._filters) : undefined,
+    const { rows, warnings } = await runSpec(this.resolver, {
+      scan: combineConditions(this._scans.filter((scan) => scan !== undefined)),
+      filter: combineConditions(this._filters),
       select: this.getSelectPaths(),
       sort: this._sortKeys,
       offset: this._offset,
       limit: this._limit,
     })
-
-    // Transform results based on select mode
-    if (this._selectAliases) {
-      return rawResults.map((r) =>
-        undotWithAliases(r as Record<string, unknown>, this._selectAliases!)
-      ) as TResult[]
-    }
-
-    if (this._selectPaths) {
-      return rawResults.map((r) =>
-        undot(r as Record<string, unknown>, this._selectPaths!)
-      ) as TResult[]
-    }
-
-    // No select - return raw results
-    return rawResults as TResult[]
+    const flatten = (row: object) =>
+      this._selectAliases
+        ? undotWithAliases(row as Record<string, unknown>, this._selectAliases)
+        : undot(row as Record<string, unknown>, this._selectPaths!)
+    return { rows: rows.map(flatten) as TResult[], warnings }
   }
 
   /**
@@ -387,7 +372,7 @@ export class SingleQueryBuilder<TResult> {
  *   .exec()
  */
 export function from<
-  TResolver extends Resolver<StandardSchema, StandardSchema, StandardSchema>
+  TResolver extends AnyResolver
 >(resolver: TResolver): QueryBuilder<TResolver> {
   return new QueryBuilder(resolver)
 }

@@ -4,30 +4,11 @@
  * Runtime transformation of namespaced results to flat objects.
  */
 
+import { readField } from "./record.js"
+
 // =============================================================================
 // Utility Functions
 // =============================================================================
-
-/**
- * Get a value from a nested object using a dot-path.
- *
- * @param obj - The source object
- * @param path - Dot-separated path like 'params.slug'
- * @returns The value at the path, or undefined
- */
-function getByPath(obj: Record<string, unknown>, path: string): unknown {
-  const parts = path.split(".")
-  let current: unknown = obj
-
-  for (const part of parts) {
-    if (current == null || typeof current !== "object") {
-      return undefined
-    }
-    current = (current as Record<string, unknown>)[part]
-  }
-
-  return current
-}
 
 /**
  * Extract the final segment from a dot-path.
@@ -127,7 +108,7 @@ export function undot<T extends Record<string, unknown>>(
 
   for (const path of expandedPaths) {
     const fieldName = getFieldName(path)
-    const value = getByPath(namespacedResult, path)
+    const value = readField(namespacedResult, path)
     result[fieldName] = value
   }
 
@@ -162,12 +143,12 @@ export function undotWithAliases<T extends Record<string, unknown>>(
       const expandedPaths = expandWildcards([path], namespacedResult)
       for (const expandedPath of expandedPaths) {
         const fieldName = getFieldName(expandedPath)
-        const value = getByPath(namespacedResult, expandedPath)
+        const value = readField(namespacedResult, expandedPath)
         // For wildcards in aliases, we use the field name since alias can't represent multiple
         result[fieldName] = value
       }
     } else {
-      const value = getByPath(namespacedResult, path)
+      const value = readField(namespacedResult, path)
       result[alias] = value
     }
   }

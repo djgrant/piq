@@ -209,88 +209,33 @@ export interface SortKey {
 }
 
 /**
- * Specification for a query against a resolver.
- *
- * @template TScan - The type of scan parameters (glob patterns, etc.)
- * @template TFilter - The type of filter parameters (predicates)
- * @template TSelect - The selectable paths as a string union
+ * A query for the `resolve` method of a {@link BuiltInResolver}. A custom
+ * resolver receives a {@link ResolverQuery} instead.
  */
 export interface QuerySpec<TScan, TFilter, TSelect extends string> {
-  /**
-   * Parameters for the initial scan phase (e.g., path params).
-   * These narrow down which files/items to consider.
-   * The query builder has checked that the constraints are valid.
-   * See {@link ConstraintOperator} for what they match.
-   *
-   * This can be a group, so use `isGroup` before you read a param from it.
-   */
+  /** Constraints on params, or a group */
   scan?: ScanConditions<TScan>
-
-  /**
-   * Parameters for filtering scanned items.
-   * Applied after scan to further reduce the result set.
-   * The query builder has checked that the constraints are valid.
-   * See {@link ConstraintOperator} for what they match.
-   *
-   * This can be a group, so use `isGroup` before you read a field from it.
-   */
+  /** Constraints on frontmatter fields, or a group */
   filter?: FilterConditions<TFilter>
-
-  /**
-   * Fields to include in the result using dot-notation paths.
-   * e.g., ["frontmatter.title", "params.slug", "body.content"]
-   */
+  /** The paths to return, such as `frontmatter.title` or `params.*` */
   select: TSelect[]
-
-  /**
-   * The order the caller wants. The query builder always sorts the returned
-   * rows, so a resolver can ignore this.
-   */
   sort?: SortKey[]
-
-  /**
-   * The number of rows the query needs, after sorting. The query builder
-   * always applies it, so a resolver can ignore it.
-   *
-   * When the query has an offset, this number includes the rows that the
-   * offset leaves out. The query builder leaves them out afterwards.
-   *
-   * A resolver may leave out rows only when it has applied the whole filter
-   * and can tell that the missing rows come after the first `limit` rows in
-   * `sort` order, as defined by `createRowComparator`.
-   */
+  /** The number of rows to leave out from the start, after sorting */
+  offset?: number
+  /** The largest number of rows to return, after the offset */
   limit?: number
+}
+
+/** What `result()` returns. */
+export interface QueryResult<Row> {
+  rows: Row[]
+  /** What the resolver reported, such as records that it could not load */
+  warnings: string[]
 }
 
 // =============================================================================
 // Resolver Interface
 // =============================================================================
-
-/**
- * A resolver that can query a data source and return typed results.
- *
- * The resolver owns its schemas:
- * - scanParams: What parameters control the initial scan (e.g., glob patterns)
- * - filterParams: What parameters filter the results (e.g., predicates)
- * - result: The namespaced shape of results { params: {...}, frontmatter: {...}, body: {...} }
- *
- * @template TScanSchema - StandardSchema for scan parameters
- * @template TFilterSchema - StandardSchema for filter parameters
- * @template TResultSchema - StandardSchema for the namespaced result shape
- */
-/**
- * Optional introspection metadata a resolver can expose for tooling
- * (e.g. the piq CLI's schema output). StandardSchema doesn't support
- * enumerating fields, so resolvers surface what they know here.
- */
-export interface ResolverMeta {
-  /** Keys accepted by scan() */
-  scanKeys?: string[]
-  /** Keys accepted by filter() */
-  filterKeys?: string[]
-  /** Concrete selectable dot-paths */
-  selectPaths?: string[]
-}
 
 /**
  * A frontmatter field, or only its name when nothing else is known. The
@@ -323,37 +268,113 @@ export interface CollectionDescription {
   body?: Array<"raw" | "html" | "headings">
 }
 
+/** The types of a resolver. piq does not validate any values against them. */
+interface ResolverSchema<
+  TScanSchema extends StandardSchema,
+  TFilterSchema extends StandardSchema,
+  TResultSchema extends StandardSchema
+> {
+  /** The params that `scan()` accepts */
+  scanParams: TScanSchema
+  /** The frontmatter fields that `filter()` accepts */
+  filterParams: TFilterSchema
+  /** The record, with its values grouped as `{ params: {...}, frontmatter: {...} }` */
+  result: TResultSchema
+}
+
+/**
+ * The query that a custom resolver receives. The resolver can ignore all of
+ * it and return every record, or use parts of it to fetch fewer records. piq
+ * has checked that the query is valid.
+ */
+export interface ResolverQuery<TScan = unknown, TFilter = unknown> {
+  /**
+   * The path of each field that the query selects, filters or sorts by, such as
+   * `frontmatter.title`. The records need all of them. There are no wildcards.
+   */
+  fields: string[]
+
+  /**
+   * Constraints on params. This is an empty object when there are none. It can
+   * be a group, so use `isGroup` before you read a param from it.
+   */
+  scan: ScanConditions<TScan>
+
+  /**
+   * Constraints on frontmatter fields. This is an empty object when there are
+   * none. It can be a group, so use `isGroup` before you read a field from it.
+   */
+  filter: FilterConditions<TFilter>
+
+  /** Empty when the query does not sort */
+  sort: SortKey[]
+
+  /**
+   * The number of rows that the query needs after filtering and sorting. This
+   * includes the rows that the query's offset leaves out, which piq removes
+   * afterwards.
+   *
+   * A resolver can only stop at the limit when it has applied every constraint
+   * and the sort exactly as piq does.
+   */
+  limit?: number
+}
+
+/** What a custom resolver returns. */
+export interface Resolved<TRecord> {
+  /**
+   * Every record that might match the query. There can be others too, as piq
+   * applies the whole query to them.
+   */
+  records: readonly PartialRecord<TRecord>[]
+  /** Problems to report with the rows. Throw an error to fail the query */
+  warnings?: readonly string[]
+}
+
+/** A record without the fields that the query does not need. */
+type PartialRecord<TRecord> = {
+  [Namespace in keyof TRecord]?:
+    | { [Field in keyof TRecord[Namespace]]?: TRecord[Namespace][Field] | null }
+    | null
+}
+
+/**
+ * A custom resolver, which fetches records from a place such as a database or
+ * an API. piq then filters, sorts and selects.
+ */
 export interface Resolver<
   TScanSchema extends StandardSchema,
   TFilterSchema extends StandardSchema,
   TResultSchema extends StandardSchema
 > {
   /**
-   * Optional introspection metadata for tooling.
+   * The full path of every field that the records can have, such as
+   * `frontmatter.title`. A query that uses another field is an error.
    */
-  meta?: ResolverMeta
-  /**
-   * Describes the collection as data, if `resolve` behaves the same as the
-   * shared engine would. Resolvers that run their own code leave this out.
-   */
-  describe?(): CollectionDescription | undefined
-  /**
-   * The schemas that define this resolver's contract.
-   */
-  schema: {
-    /** Schema for scan parameters */
-    scanParams: TScanSchema
-    /** Schema for filter parameters */
-    filterParams: TFilterSchema
-    /** Schema for result shape (namespaced: { params: {...}, frontmatter: {...}, body: {...} }) */
-    result: TResultSchema
-  }
+  fields: readonly string[]
+  schema: ResolverSchema<TScanSchema, TFilterSchema, TResultSchema>
+  /** Fetches every record that might match the query. */
+  resolve(
+    query: ResolverQuery<Infer<TScanSchema>, Infer<TFilterSchema>>
+  ): Promise<Resolved<Infer<TResultSchema>>>
+}
 
+/**
+ * A resolver that is part of piq, which `fileMarkdown` and `staticContent`
+ * return. It runs whole queries by itself.
+ */
+export interface BuiltInResolver<
+  TScanSchema extends StandardSchema,
+  TFilterSchema extends StandardSchema,
+  TResultSchema extends StandardSchema
+> {
+  /** Describes the collection as data, if the shared engine can query it. */
+  describe?(): CollectionDescription
+  schema: ResolverSchema<TScanSchema, TFilterSchema, TResultSchema>
   /**
-   * Execute a query against this resolver.
+   * Runs a query.
    *
-   * @param spec - The query specification with scan, filter, and select parameters
-   * @returns A promise resolving to an array of partial results based on selected fields
+   * @returns Rows with their values grouped by namespace
    */
   resolve(
     spec: QuerySpec<
@@ -363,3 +384,8 @@ export interface Resolver<
     >
   ): Promise<Partial<Infer<TResultSchema>>[]>
 }
+
+/** Any resolver that a query can start from. */
+export type AnyResolver =
+  | Resolver<StandardSchema, StandardSchema, StandardSchema>
+  | BuiltInResolver<StandardSchema, StandardSchema, StandardSchema>

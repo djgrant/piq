@@ -7,7 +7,7 @@
 
 import * as engine from "../engine.js"
 import { runsWholeQuery } from "../run.js"
-import type { CollectionDescription, Infer, Resolver, StandardSchema } from "../types.js"
+import type { BuiltInResolver, CollectionDescription, Infer, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
 import { checkConstraints } from "./filter.js"
@@ -159,7 +159,7 @@ export function fileMarkdown<
   TBody extends BodyOptions = Record<string, never>
 >(
   options: FileMarkdownOptions<TPath, TFrontmatter, TBody>
-): Resolver<
+): BuiltInResolver<
   StandardSchema<Partial<PathParams<TPath>>>,
   TFrontmatter,
   StandardSchema<
@@ -194,13 +194,6 @@ export function fileMarkdown<
   const frontmatterShape = (options.frontmatter as { shape?: Record<string, unknown> }).shape
   const filterKeys = frontmatterShape ? Object.keys(frontmatterShape) : undefined
 
-  const selectPaths = [
-    ...paramNames.map((name) => `params.${name}`),
-    ...(filterKeys?.map((key) => `frontmatter.${key}`) ?? ["frontmatter.*"]),
-    ...body.map((part) => `body.${part}`),
-    "file.path",
-  ]
-
   const collection: CollectionDescription = {
     base: options.base,
     path: options.path,
@@ -209,12 +202,6 @@ export function fileMarkdown<
   }
 
   return {
-    meta: {
-      scanKeys: [...paramNames],
-      filterKeys,
-      selectPaths,
-    },
-
     describe: () => ({
       ...collection,
       ...(filterKeys && { fields: describeFields(options.frontmatter, filterKeys) }),

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import type { CollectionDescription } from "../types.js"
-import { loadConfig, type AnyResolver } from "./config.js"
+import { splitPath } from "../record.js"
+import type { AnyResolver, CollectionDescription } from "../types.js"
+import { loadConfig } from "./config.js"
 import type { InputDescription } from "./inputs.js"
 import { findLockfile, trackSources } from "./sources.js"
 
@@ -45,10 +46,16 @@ export async function createManifest(configPath: string): Promise<Manifest> {
 }
 
 function describe(resolver: AnyResolver): CollectionDescription | HostCollection {
-  const { scanKeys: scan, filterKeys: filter, selectPaths: select } = resolver.meta ?? {}
-  return (
-    resolver.describe?.() ?? { host: "Its resolver runs in JavaScript", scan, filter, select }
-  )
+  const host = "Its resolver runs in JavaScript"
+  if (!("fields" in resolver)) return resolver.describe?.() ?? { host }
+  const names = (namespace: string) =>
+    resolver.fields.map(splitPath).flatMap(([first, name]) => (first === namespace ? [name] : []))
+  return {
+    host,
+    scan: names("params"),
+    filter: names("frontmatter"),
+    select: [...resolver.fields],
+  }
 }
 
 /**

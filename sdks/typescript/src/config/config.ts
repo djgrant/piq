@@ -5,13 +5,13 @@
  * directory where `piq` runs.
  */
 
-import type { Resolver, StandardSchema } from "../types.js"
+import type { AnyResolver } from "../types.js"
 import path from "node:path"
 import { existsSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 import type { Input, InputDescription } from "./inputs.js"
 
-export type AnyResolver = Resolver<StandardSchema, StandardSchema, StandardSchema>
+export type { AnyResolver }
 
 export interface PiqConfig {
   /** Named collections queryable via `piq <name>` */
