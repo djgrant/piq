@@ -24,7 +24,7 @@ Breaking changes:
 
 For authors of custom resolvers:
 
-piq rejects a resolver that has not been updated, with an error on the first query.
+A resolver that has not been updated does not compile. In plain JavaScript, its first query is an error.
 
 - **List the fields:** add `fields` with the path of every field that the records can have. A query that uses any other field is an error. `fields` also replaces `meta`.
 - **Return an object:** return `{ records }` in place of a list. You can add `warnings`, which is a list of text.
