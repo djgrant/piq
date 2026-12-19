@@ -382,10 +382,13 @@ impl Plan {
         self.may_defer_bodies && self.limit.is_some() && self.selects_body() && !sorts_by_body
     }
 
+    /// Returns whether the filter, the sort or the selection uses frontmatter.
+    fn needs_frontmatter(&self) -> bool {
+        !self.keys.is_empty() || self.select.contains(&Field::AllFrontmatter)
+    }
+
     fn reads_frontmatter(&self) -> bool {
-        !self.keys.is_empty()
-            || !self.search.is_empty()
-            || self.select.contains(&Field::AllFrontmatter)
+        self.needs_frontmatter() || !self.search.is_empty()
     }
 
     fn reads_files(&self) -> bool {

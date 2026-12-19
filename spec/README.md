@@ -188,7 +188,7 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 
 **Words and phrases.** The text of a search is split into terms. Each term is a word or a phrase:
 
-- A double quote (`"`, U+0022) starts a phrase, and the next double quote ends it. Every character between the two quotes is part of the phrase, including whitespace at its ends.
+- A double quote (`"`, U+0022) starts a phrase, and the next double quote ends it. Whitespace at the ends of a phrase is ignored, so `"door code "` is the same as `"door code"`.
 - Outside quotes, whitespace as defined by JavaScript's `trim()` separates words. A double quote also ends the word before it, so `a"b c"d` has the terms `a`, `b c` and `d`.
 - Every other character is part of a word, including punctuation, single quotes and curly quotes. There is no way to search for a double quote.
 
@@ -202,7 +202,7 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 | --- | --- |
 | `params` | Every param, as a scan tests it. The term is put in NFC for params, and only for params |
 | `frontmatter` | Every field that is text, and every item that is text in a field that is a list |
-| `body.raw` | The whole body as it is written, without the blank lines at its start |
+| `body.raw` | The whole body as it is written |
 
 - The document's own fields count, also when the collection does not list them, or does not expose the body.
 - Numbers, booleans, objects and lists inside lists in frontmatter are not searched. A param is always text, so `2024` finds the param `2024`, and does not find the frontmatter number 2024.
@@ -227,7 +227,7 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 
 **Repeated searches** all have to match, as repeated filters do. An API or a command that lets people search several times joins the texts with a space between them, because a query only has one `search`. Joining must not hide an error. A text without any terms, or with an odd number of double quotes, is an error by itself, so it must not be joined with another text.
 
-**Files** are only opened when they are left after the scan. A search opens all of those, unless the query has enough rows for its limit. It reads the frontmatter as a filter does, so a file without frontmatter is an error, also when its params contain every term.
+**Files** are only opened when they are left after the scan. A search opens all of those, unless the query has enough rows for its limit. It also finds plain Markdown. When only the search needs the frontmatter, a file without a frontmatter block has no fields. It stays an error when the filter, the selection or the sort needs the frontmatter. Frontmatter that is malformed or not closed is always an error in a search, also when the params contain every term.
 
 ### Offset and limit
 

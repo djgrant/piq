@@ -77,7 +77,8 @@ pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
 }
 
 /// Looks for every word and phrase in each value of a document. Any whitespace
-/// counts as a single space, in the search and in the values.
+/// counts as a single space, in the search and in the values. It does not count at
+/// the ends of a phrase.
 fn contains_search(document: &Row, search: &Value) -> bool {
     let Some(search) = search.as_str() else {
         return true;
@@ -85,7 +86,7 @@ fn contains_search(document: &Row, search: &Value) -> bool {
     let term = Regex::new(r#""([^"]*)"|([^\s"]+)"#).unwrap();
     let mut terms = term.captures_iter(search);
     terms.all(|found| {
-        let word = found.get(1).or(found.get(2)).unwrap().as_str();
+        let word = found.get(1).or(found.get(2)).unwrap().as_str().trim();
         let test = json!({ "word": spaced(&json!(word)), "ignoreCase": true });
         document.iter().any(|(path, value)| {
             let namespace = path.split('.').next().unwrap();

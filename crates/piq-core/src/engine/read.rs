@@ -187,7 +187,8 @@ impl Plan {
     }
 
     /// Reads until the closing fence is in the buffer, and returns the range
-    /// of the text between the fences.
+    /// of the text between the fences. The range is empty when the document has
+    /// no frontmatter and only the search looks in it.
     fn read_frontmatter(
         &self,
         candidate: &Candidate,
@@ -204,7 +205,11 @@ impl Plan {
                 Fence::Closed { start, end, .. } => return Ok((start, end)),
                 Fence::Open if read > 0 => {}
                 Fence::Open if !buffer.is_empty() => return fail(NOT_CLOSED),
-                Fence::Open | Fence::Missing => return fail("missing YAML frontmatter block"),
+                Fence::Open | Fence::Missing if self.needs_frontmatter() => {
+                    return fail("missing YAML frontmatter block")
+                }
+                // A search also finds documents that have no fields
+                Fence::Open | Fence::Missing => return Ok((0, 0)),
                 Fence::Malformed => return fail(MALFORMED),
             }
         }

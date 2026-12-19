@@ -888,7 +888,7 @@
     }
   },
   {
-    "name": "rejects a file without frontmatter in a search",
+    "name": "rejects a file without frontmatter when a search has a filter",
     "files": {
       "bad.md": "just text\n"
     },
@@ -896,7 +896,12 @@
       "path": "{slug}.md"
     },
     "query": {
-      "search": "text",
+      "search": "bad",
+      "filter": {
+        "a": {
+          "exists": false
+        }
+      },
       "select": [
         "params.slug"
       ]
@@ -906,9 +911,68 @@
     }
   },
   {
-    "name": "rejects a file without frontmatter in a search that its params match",
+    "name": "rejects a file without frontmatter when a search selects a field",
     "files": {
       "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "bad",
+      "select": [
+        "frontmatter.a"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
+    "name": "rejects a file without frontmatter when a search selects every field",
+    "files": {
+      "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "bad",
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
+    "name": "rejects a file without frontmatter when a search sorts by a field",
+    "files": {
+      "bad.md": "just text\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "search": "bad",
+      "sort": [
+        {
+          "path": "frontmatter.a"
+        }
+      ],
+      "select": [
+        "params.slug"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
+  },
+  {
+    "name": "rejects an unclosed fence in a search that the params match",
+    "files": {
+      "bad.md": "---\na: 1\n"
     },
     "collection": {
       "path": "{slug}.md"
@@ -924,27 +988,9 @@
     }
   },
   {
-    "name": "rejects a file without frontmatter in a search",
+    "name": "rejects text on the opening fence line in a search that the params match",
     "files": {
-      "bad.md": "just text\n"
-    },
-    "collection": {
-      "path": "{slug}.md"
-    },
-    "query": {
-      "search": "text",
-      "select": [
-        "params.slug"
-      ]
-    },
-    "error": {
-      "file": "bad.md"
-    }
-  },
-  {
-    "name": "rejects a file without frontmatter in a search that its params match",
-    "files": {
-      "bad.md": "just text\n"
+      "bad.md": "--- yaml\na: 1\n---\n"
     },
     "collection": {
       "path": "{slug}.md"

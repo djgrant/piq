@@ -30,8 +30,9 @@ export function parseSearch(search: unknown): string[] {
   const terms = parts.flatMap((part, i) => {
     // Every second part is between two quotes
     if (i % 2 === 0) return part.split(/\s+/).filter((word) => word !== "")
-    if (part.trim() === "") throw fail("A phrase between double quotes needs some text")
-    return [part]
+    const phrase = part.trim()
+    if (phrase === "") throw fail("A phrase between double quotes needs some text")
+    return [phrase]
   })
   if (terms.length === 0) throw fail("It needs at least one word")
   return terms

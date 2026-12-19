@@ -631,17 +631,19 @@
     ]
   },
   {
-    "name": "a space at the end of a phrase matches any whitespace",
+    "name": "whitespace at the ends of a phrase is ignored",
     "files": {
-      "a.md": "---\n---\ndoor code\n",
-      "b.md": "---\n---\ncode door\n",
-      "c.md": "---\n---\ndoor\ncode\n"
+      "a.md": "---\n---\nthe door code.\n",
+      "b.md": "---\n---\ndoor\ncode\n",
+      "c.md": "---\nx: (door code)\n---\n",
+      "d.md": "---\n---\ndoor codes\n",
+      "door code.md": "---\n---\n"
     },
     "collection": {
       "path": "{id}.md"
     },
     "query": {
-      "search": "\" code\"",
+      "search": "\"  door code\n\"",
       "select": [
         "params.id"
       ]
@@ -651,28 +653,34 @@
         "params.id": "a"
       },
       {
+        "params.id": "b"
+      },
+      {
         "params.id": "c"
+      },
+      {
+        "params.id": "door code"
       }
     ]
   },
   {
-    "name": "the body starts after its blank lines",
+    "name": "a word in double quotes can have whitespace around it",
     "files": {
-      "a.md": "---\n---\n\n\ndoor\n",
-      "b.md": "---\n---\n\n\nThe\ndoor\n"
+      "a.md": "---\n---\n(code)\n",
+      "b.md": "---\n---\ncodes\n"
     },
     "collection": {
       "path": "{id}.md"
     },
     "query": {
-      "search": "\"\ndoor\"",
+      "search": "\" code \"",
       "select": [
         "params.id"
       ]
     },
     "rows": [
       {
-        "params.id": "b"
+        "params.id": "a"
       }
     ]
   },
@@ -1113,6 +1121,76 @@
       },
       {
         "params.id": "9"
+      }
+    ]
+  },
+  {
+    "name": "a search finds files without frontmatter",
+    "files": {
+      "a.md": "The door\ncode\n",
+      "b.md": "﻿\n# Door code\n",
+      "c.md": "",
+      "d.md": "doors\n",
+      "e.md": "---\nx: door code\n---\n",
+      "door code.md": "",
+      "f.md": "\n---\nx: door code\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "search": "\"door code\"",
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "door code"
+      },
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "a search returns the bodies of files without frontmatter",
+    "files": {
+      "a.md": "\nThe door\n",
+      "b.md": "---\nx: 1\n---\nA door\n"
+    },
+    "collection": {
+      "path": "{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "search": "door",
+      "select": [
+        "body.raw"
+      ],
+      "sort": [
+        {
+          "path": "body.raw"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "A door\n"
+      },
+      {
+        "body.raw": "The door\n"
       }
     ]
   },
