@@ -31,7 +31,7 @@ const MAX_INTEGER: u64 = (1 << 53) - 1;
 /// let fields = ["params.id", "frontmatter.from"].map(String::from);
 /// let query = Query::select(["params.id"])
 ///     .filter("from", Constraint::equals(Value::String("sam".into())));
-/// let plan = RecordPlan::new(&fields, &query)?;
+/// let plan = RecordPlan::new(&fields, &query, false)?;
 /// assert_eq!(plan.fields(), ["params.id", "frontmatter.from"]);
 ///
 /// let rows = plan.run(
@@ -49,10 +49,9 @@ pub struct RecordPlan {
     /// The fields that the query uses. The indexes in the other properties refer
     /// to this list
     fields: Vec<String>,
-    /// How many fields the query uses without its search. These come first
-    without_search: usize,
     scan: Vec<Condition>,
     filter: Vec<Condition>,
+    /// Has no terms when the resolver does the search
     search: Search,
     columns: Vec<Column>,
     /// The source of each column
@@ -76,12 +75,19 @@ impl RecordPlan {
     /// Prepares a query. `fields` lists the full path of every field that the
     /// resolver has, such as `frontmatter.from`. A query that uses any other
     /// field is an error.
-    pub fn new(fields: &[String], query: &Query) -> Result<Self, Error> {
+    ///
+    /// `resolver_searches` is whether the resolver applies the search of the query
+    /// itself. Piq then leaves it out, as it cannot check the result of another
+    /// search. Otherwise, a search is an error when `fields` has no `body.raw`.
+    pub fn new(fields: &[String], query: &Query, resolver_searches: bool) -> Result<Self, Error> {
         for field in fields {
             check_field(field)?;
         }
         check_constraints(query)?;
-        let search = parse_search(query)?;
+        let mut search = parse_search(query)?;
+        if resolver_searches {
+            search = Search::default();
+        }
 
         let mut used = vec![];
         let mut index = |path: &str| {
@@ -125,8 +131,13 @@ impl RecordPlan {
             Ok((index(&key.path)?, key.direction))
         });
         let sort = sort.collect::<Result<_, Error>>()?;
-        let without_search = used.len();
         if !search.is_empty() {
+            if !fields.iter().any(|field| field == BODY) {
+                return Err(Error::new(format!(
+                    "Cannot search, as the resolver has no '{BODY}' field. Add it, or set \
+                     `searches` to true if the resolver does its own search"
+                )));
+            }
             for field in fields.iter().filter(|field| is_searched(field)) {
                 if !used.contains(field) {
                     used.push(field.clone());
@@ -136,7 +147,6 @@ impl RecordPlan {
 
         Ok(Self {
             fields: used,
-            without_search,
             scan,
             filter,
             search,
@@ -148,32 +158,21 @@ impl RecordPlan {
         })
     }
 
-    /// Returns the fields that the records need, with wildcards expanded. With a
-    /// search, this includes every field that piq searches.
+    /// Returns the fields that the records need, with wildcards expanded. This
+    /// includes every field that piq searches.
     pub fn fields(&self) -> &[String] {
         &self.fields
     }
 
-    /// Returns the fields that the records need when the resolver has already
-    /// searched them.
-    pub fn fields_without_search(&self) -> &[String] {
-        &self.fields[..self.without_search]
-    }
-
-    /// Sets whether the resolver has already searched the text. [`Self::run`] then
-    /// does not search again, as it cannot check the result of another search.
-    pub fn searched(mut self, searched: bool) -> Self {
-        if searched {
-            self.search = Search::default();
-            self.fields.truncate(self.without_search);
-        }
-        self
-    }
-
     /// Returns the limit to give to the resolver, which is the sum of the
-    /// offset and the limit. It is `None` when the query has no limit, or when
-    /// some languages could not represent the sum.
+    /// offset and the limit. It is `None` when the query has no limit, when piq
+    /// has to search the records, or when some languages could not represent the
+    /// sum.
     pub fn resolver_limit(&self) -> Option<usize> {
+        // A resolver cannot know how many of its records contain the search
+        if !self.search.is_empty() {
+            return None;
+        }
         match self.limit? {
             0 => Some(0),
             limit => limit
@@ -187,15 +186,9 @@ impl RecordPlan {
     ///
     /// `records` is a JSON array. Each record groups its values by namespace,
     /// such as `{"params": {"slug": "a"}}`. Values that the query does not use
-    /// are ignored. With a search, a record that passes the scan and the filter
-    /// but has no body is an error.
+    /// are ignored. When piq searches, a record that passes the scan and the
+    /// filter but has no body is an error.
     pub fn run(&self, records: &str) -> Result<Rows, Error> {
-        if !self.search.is_empty() && !self.fields.iter().any(|field| field == BODY) {
-            return Err(Error::new(format!(
-                "Cannot search, as the resolver has no '{BODY}' field. Add it, or say that the \
-                 resolver has already searched the text"
-            )));
-        }
         let records: Vec<Record> = serde_json::from_str(records)
             .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
         let mut found: Vec<Values> = vec![];
@@ -247,7 +240,7 @@ impl RecordPlan {
                 let Some(Value::String(body)) = value else {
                     return Err(Error::new(format!(
                         "Cannot search a record without text in '{BODY}'. Return the body, or empty \
-                         text if there is none, or say that the resolver has already searched the text"
+                         text if there is none"
                     )));
                 };
                 missing.look_in(body);
@@ -344,7 +337,7 @@ mod tests {
     fn plan(query: &str) -> RecordPlan {
         let fields = ["params.id", "frontmatter.n", "frontmatter.to"].map(String::from);
         let query: Query = serde_json::from_str(query).unwrap();
-        RecordPlan::new(&fields, &query).unwrap()
+        RecordPlan::new(&fields, &query, false).unwrap()
     }
 
     #[test]

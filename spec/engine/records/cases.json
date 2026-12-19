@@ -1813,9 +1813,6 @@
         "frontmatter.n",
         "body.raw"
       ],
-      "fieldsWithoutSearch": [
-        "params.id"
-      ],
       "limit": null
     },
     "rows": [
@@ -1831,7 +1828,7 @@
     ]
   },
   {
-    "name": "a search of records that the resolver has already searched",
+    "name": "piq does not search records when the resolver does",
     "fields": [
       "params.id",
       "frontmatter.subject",
@@ -1840,6 +1837,7 @@
       "body.html",
       "file.path"
     ],
+    "searches": true,
     "records": [
       {
         "params": {
@@ -1892,15 +1890,8 @@
         "params.id"
       ]
     },
-    "searched": true,
     "resolver": {
       "fields": [
-        "params.id",
-        "frontmatter.subject",
-        "frontmatter.n",
-        "body.raw"
-      ],
-      "fieldsWithoutSearch": [
         "params.id"
       ],
       "limit": null
@@ -1921,7 +1912,7 @@
     ]
   },
   {
-    "name": "the other steps apply to records that the resolver has searched",
+    "name": "the other steps apply to the records of a resolver that searches",
     "fields": [
       "params.id",
       "frontmatter.subject",
@@ -1930,6 +1921,7 @@
       "body.html",
       "file.path"
     ],
+    "searches": true,
     "records": [
       {
         "params": {
@@ -1975,15 +1967,8 @@
         "params.id"
       ]
     },
-    "searched": true,
     "resolver": {
       "fields": [
-        "params.id",
-        "frontmatter.subject",
-        "frontmatter.n",
-        "body.raw"
-      ],
-      "fieldsWithoutSearch": [
         "params.id",
         "frontmatter.subject"
       ],
@@ -1996,10 +1981,11 @@
     ]
   },
   {
-    "name": "records that the resolver has searched do not need a body",
+    "name": "a resolver that searches does not need a body field",
     "fields": [
       "params.id"
     ],
+    "searches": true,
     "records": [
       {
         "params": {
@@ -2013,12 +1999,8 @@
         "params.id"
       ]
     },
-    "searched": true,
     "resolver": {
       "fields": [
-        "params.id"
-      ],
-      "fieldsWithoutSearch": [
         "params.id"
       ],
       "limit": null
@@ -2030,82 +2012,7 @@
     ]
   },
   {
-    "name": "a search is the same when the resolver says that it has not searched",
-    "fields": [
-      "params.id",
-      "frontmatter.subject",
-      "frontmatter.n",
-      "body.raw",
-      "body.html",
-      "file.path"
-    ],
-    "records": [
-      {
-        "params": {
-          "id": "a"
-        },
-        "frontmatter": {
-          "subject": "The door"
-        },
-        "body": {
-          "raw": "A code"
-        }
-      },
-      {
-        "params": {
-          "id": "b"
-        },
-        "frontmatter": {
-          "subject": "Other"
-        },
-        "body": {
-          "raw": "The door code"
-        }
-      },
-      {
-        "params": {
-          "id": "c"
-        },
-        "frontmatter": {
-          "subject": "The door"
-        },
-        "body": {
-          "raw": "Other"
-        }
-      },
-      {
-        "params": {
-          "id": "door"
-        },
-        "frontmatter": {
-          "subject": "Code"
-        },
-        "body": {
-          "raw": ""
-        }
-      }
-    ],
-    "query": {
-      "search": "door code",
-      "select": [
-        "params.id"
-      ]
-    },
-    "searched": false,
-    "rows": [
-      {
-        "params.id": "a"
-      },
-      {
-        "params.id": "b"
-      },
-      {
-        "params.id": "door"
-      }
-    ]
-  },
-  {
-    "name": "a search comes before the limit of records",
+    "name": "a resolver receives no limit when piq searches",
     "fields": [
       "params.id",
       "frontmatter.subject",
@@ -2163,16 +2070,76 @@
         "frontmatter.n",
         "body.raw"
       ],
-      "fieldsWithoutSearch": [
-        "params.id"
-      ],
-      "limit": 1
+      "limit": null
     },
     "rows": [
       {
         "params.id": "b"
       }
     ]
+  },
+  {
+    "name": "a resolver receives no limit when piq searches, also when it is zero",
+    "fields": [
+      "params.id",
+      "frontmatter.subject",
+      "frontmatter.n",
+      "body.raw",
+      "body.html",
+      "file.path"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "subject": "x"
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "subject": "door"
+        },
+        "body": {
+          "raw": ""
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "subject": "door"
+        },
+        "body": {
+          "raw": ""
+        }
+      }
+    ],
+    "query": {
+      "search": "door",
+      "limit": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.subject",
+        "frontmatter.n",
+        "body.raw"
+      ],
+      "limit": null
+    },
+    "rows": []
   },
   {
     "name": "a search ignores fields that the resolver does not list",
@@ -2561,7 +2528,7 @@
     ]
   },
   {
-    "name": "a resolver that has searched without a search in the query",
+    "name": "a resolver that searches, without a search in the query",
     "fields": [
       "params.id",
       "frontmatter.subject",
@@ -2570,6 +2537,7 @@
       "body.html",
       "file.path"
     ],
+    "searches": true,
     "records": [
       {
         "params": {
@@ -2582,7 +2550,6 @@
         "params.id"
       ]
     },
-    "searched": true,
     "rows": [
       {
         "params.id": "a"
@@ -2590,36 +2557,12 @@
     ]
   },
   {
-    "name": "rejects a search of records without a body field",
+    "name": "rejects a search without a body field before calling the resolver",
     "fields": [
       "params.id",
       "frontmatter.subject",
       "body.html"
     ],
-    "records": [
-      {
-        "params": {
-          "id": "a"
-        },
-        "frontmatter": {
-          "subject": "door"
-        }
-      }
-    ],
-    "query": {
-      "search": "door",
-      "select": [
-        "params.id"
-      ]
-    },
-    "error": {}
-  },
-  {
-    "name": "rejects a search without a body field when there are no records",
-    "fields": [
-      "params.id"
-    ],
-    "records": [],
     "query": {
       "search": "door",
       "select": [
@@ -2806,6 +2749,20 @@
     ],
     "query": {
       "search": "\"door",
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "an empty search for a resolver that searches",
+    "fields": [
+      "params.id"
+    ],
+    "searches": true,
+    "query": {
+      "search": "",
       "select": [
         "params.id"
       ]

@@ -11,7 +11,7 @@ pub(crate) struct Search {
     terms: Vec<Term>,
 }
 
-/// A word or phrase in lower case.
+/// A word or phrase in lower case, with a single space for each run of whitespace.
 #[derive(Debug, Clone, PartialEq)]
 struct Term {
     text: String,
@@ -58,10 +58,27 @@ impl Search {
 impl Term {
     fn new(text: &str) -> Self {
         Self {
-            text: text.to_lowercase(),
-            composed: compose(text).to_lowercase(),
+            text: join_spaces(&text.to_lowercase()),
+            composed: join_spaces(&compose(text).to_lowercase()),
         }
     }
+
+    fn has_spaces(&self) -> bool {
+        self.text.contains(' ')
+    }
+}
+
+/// Replaces each run of whitespace with a single space, so that a phrase also
+/// matches where a line is wrapped.
+fn join_spaces(text: &str) -> String {
+    let mut joined = String::with_capacity(text.len());
+    for (i, word) in text.split(is_js_space).enumerate() {
+        if i > 0 && !joined.ends_with(' ') {
+            joined.push(' ');
+        }
+        joined.push_str(word);
+    }
+    joined
 }
 
 /// The terms that have not been found yet in a document.
@@ -98,7 +115,11 @@ impl Missing<'_> {
         if self.is_empty() {
             return;
         }
-        let text = text.to_lowercase();
+        let mut text = text.to_lowercase();
+        // Words are the same in both texts, so only phrases need this
+        if self.0.iter().any(|term| term.has_spaces()) {
+            text = join_spaces(&text);
+        }
         self.0.retain(|term| !contains_word(&text, form(term)));
     }
 }
@@ -112,7 +133,8 @@ mod tests {
         for (search, expected) in [
             ("door code", vec!["door", "code"]),
             (" Door\u{a0}\n\u{feff}CODE ", vec!["door", "code"]),
-            ("\"Door  code\"", vec!["door  code"]),
+            ("\"Door  code\"", vec!["door code"]),
+            ("\"\ndoor\u{a0}\t code \"", vec![" door code "]),
             ("a\"b c\"d", vec!["a", "b c", "d"]),
             ("\" a \"", vec![" a "]),
             // Not whitespace in JavaScript

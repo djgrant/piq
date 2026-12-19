@@ -76,7 +76,8 @@ pub fn matching(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
     documents
 }
 
-/// Looks for every word and phrase in each value of a document.
+/// Looks for every word and phrase in each value of a document. Any whitespace
+/// counts as a single space, in the search and in the values.
 fn contains_search(document: &Row, search: &Value) -> bool {
     let Some(search) = search.as_str() else {
         return true;
@@ -85,17 +86,27 @@ fn contains_search(document: &Row, search: &Value) -> bool {
     let mut terms = term.captures_iter(search);
     terms.all(|found| {
         let word = found.get(1).or(found.get(2)).unwrap().as_str();
-        let test = json!({ "word": word, "ignoreCase": true });
+        let test = json!({ "word": spaced(&json!(word)), "ignoreCase": true });
         document.iter().any(|(path, value)| {
             let namespace = path.split('.').next().unwrap();
             match namespace {
                 "params" if value.is_null() => false,
-                "params" => matches(&test, Some(&json!(composed(&text(value)))), true),
-                "frontmatter" | "body" => matches(&test, Some(value), false),
+                "params" => matches(&test, Some(&spaced(&json!(composed(&text(value))))), true),
+                "frontmatter" | "body" => matches(&test, Some(&spaced(value)), false),
                 _ => false,
             }
         })
     })
+}
+
+/// Replaces each run of whitespace in a text, or in the texts of a list, with a
+/// single space.
+fn spaced(value: &Value) -> Value {
+    match value {
+        Value::String(text) => json!(SPACES.replace_all(text, " ")),
+        Value::Array(items) => items.iter().map(spaced).collect(),
+        other => other.clone(),
+    }
 }
 
 /// Applies the offset and the limit, and selects.
@@ -229,6 +240,7 @@ fn matches_one(constraint: &Value, actual: &Value, is_param: bool) -> bool {
         && within("lte", Ordering::is_le)
 }
 
+static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 static LETTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\p{L}\p{N}]$").unwrap());
 static MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\p{M}$").unwrap());
 static NO_SPACES: LazyLock<Regex> = LazyLock::new(|| {
