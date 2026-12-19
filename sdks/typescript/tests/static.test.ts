@@ -44,6 +44,36 @@ describe("staticContent scan", () => {
   })
 })
 
+describe("staticContent params that are not text", () => {
+  const items = staticContent([
+    { params: { id: "a", year: 2024, draft: true } },
+    { params: { id: "b", year: 2025, draft: false } },
+    { params: { id: "c", year: null } },
+    { params: { id: "d" } },
+  ])
+
+  test.each([
+    [{ year: 2024 }, ["a"]],
+    [{ year: "2024" }, ["a"]],
+    [{ year: { not: 2024 } }, ["b", "c", "d"]],
+    [{ year: { in: [2025, "2026"] } }, ["b"]],
+    [{ year: { contains: "202" } }, ["a", "b"]],
+    [{ year: { gte: 2025 } }, ["b"]],
+    [{ year: { lt: "2025" } }, ["a"]],
+    [{ draft: true }, ["a"]],
+    [{ draft: "false" }, ["b"]],
+    [{ draft: { not: true } }, ["b", "c", "d"]],
+    // Null is the same as a param that the path does not have
+    [{ year: { exists: false } }, ["c", "d"]],
+    [{ year: { in: [null] } }, []],
+    [{ year: { not: null } }, ["a", "b", "c", "d"]],
+    [{ year: "null" }, []],
+  ])("%j", async (scan, expected) => {
+    const rows = await items.resolve({ scan, select: [] })
+    expect(rows.map((row) => row.params?.id)).toEqual(expected)
+  })
+})
+
 describe("staticContent filter", () => {
   test("equals with ignoreCase ignores case", async () => {
     expect(
