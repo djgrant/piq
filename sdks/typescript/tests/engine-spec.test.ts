@@ -73,18 +73,10 @@ function createResolver(base: string, { collection }: EngineCase) {
   })
 }
 
-type QueryCase = Pick<EngineCase, "keys" | "query" | "rows">
-
-/**
- * Returns how to name the values of rows. `runQuery` gets full paths from
- * aliases, which a wildcard cannot have.
- */
-function keysOf({ keys, query }: QueryCase): EngineCase["keys"] {
-  return query.select.some((path) => path.endsWith(".*")) ? "name" : keys
-}
-
-async function runQuery(resolver: any, testCase: QueryCase): Promise<unknown[]> {
-  const { query } = testCase
+async function runQuery(
+  resolver: any,
+  { keys, query }: Pick<EngineCase, "keys" | "query">
+): Promise<unknown[]> {
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)
@@ -94,7 +86,7 @@ async function runQuery(resolver: any, testCase: QueryCase): Promise<unknown[]> 
   if (query.offset !== undefined) builder = builder.offset(query.offset)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   // Aliasing each path to itself gives rows keyed by the full path
-  return keysOf(testCase) === "name"
+  return keys === "name"
     ? builder.select(...query.select).exec()
     : builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
 }
@@ -108,16 +100,9 @@ const nameByLastPart = (row: object) =>
     Object.entries(row).map(([key, value]) => [key.slice(key.lastIndexOf(".") + 1), value])
   )
 
-/** Names the values of a case's rows as `runQuery` does. */
-const expectedRows = (testCase: QueryCase) =>
-  testCase.keys !== "name" && keysOf(testCase) === "name"
-    ? testCase.rows!.map(nameByLastPart)
-    : testCase.rows!
-
-function expectRows(actual: unknown[], base: string, testCase: EngineCase): void {
-  const { query } = testCase
+function expectRows(actual: unknown[], base: string, { query, rows }: EngineCase): void {
   const expected = JSON.parse(
-    JSON.stringify(expectedRows(testCase)).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
+    JSON.stringify(rows).replaceAll("$BASE", base.replaceAll(path.sep, "/"))
   ) as object[]
   if (query.sort) expect(toJson(actual)).toEqual(expected)
   else expect(asSet(toJson(actual))).toEqual(asSet(expected))
@@ -202,6 +187,9 @@ describe("spec/engine/records/cases.json", async () => {
   for (const testCase of cases) {
     test(testCase.name, async () => {
       const received: ResolverQuery[] = []
+      // `runQuery` gets full paths as keys from aliases, which a wildcard cannot have
+      const hasWildcard = testCase.query.select.some((path) => path.endsWith(".*"))
+      const keys = hasWildcard ? "name" : testCase.keys
       const result = runQuery(
         {
           fields: testCase.fields,
@@ -210,7 +198,7 @@ describe("spec/engine/records/cases.json", async () => {
             return { records: testCase.records ?? [], searched: testCase.searched }
           },
         },
-        testCase
+        { keys, query: testCase.query }
       )
       if (testCase.error) {
         await expect(result).rejects.toThrow()
@@ -219,8 +207,9 @@ describe("spec/engine/records/cases.json", async () => {
         return
       }
 
+      const expected = keys === "name" ? testCase.rows!.map(nameByLastPart) : testCase.rows
       // The order matters in every case, as records keep the resolver's order
-      expect(toJson(await result)).toEqual(expectedRows(testCase))
+      expect(toJson(await result)).toEqual(expected!)
       if (!testCase.resolver) return
       const [{ fields, fieldsWithoutSearch, limit }] = received
       const { resolver } = testCase

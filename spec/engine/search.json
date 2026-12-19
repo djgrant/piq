@@ -1053,6 +1053,7 @@
         "raw"
       ]
     },
+    "keys": "name",
     "query": {
       "search": "door",
       "select": [
@@ -1062,8 +1063,8 @@
     },
     "rows": [
       {
-        "frontmatter.n": 1,
-        "body.raw": "The door\n"
+        "n": 1,
+        "raw": "The door\n"
       }
     ]
   },
