@@ -88,7 +88,7 @@ const TEMPLATES: &[Template] = &[
 
 const NAMES: &[&str] = &[
     "2023", "2024", "9", "10", "a", "b", "B", "a-b", "x y", "é", "É", "🎉", "ﬀ", "[x]", "a.b",
-    ".hidden", "readme",
+    ".hidden", "readme", "n\u{303}",
 ];
 
 const FIELDS: &[&str] = &["title", "n", "tags", "v"];
@@ -344,6 +344,7 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
     let names = [params, &["missing"]].concat();
     let param_value = prop_oneof![
         8 => select(NAMES).prop_map(|name| json!(name)),
+        1 => Just(json!("ñ")),
         1 => select(&[9, 10, 2024][..]).prop_map(|n| json!(n)),
         1 => Just(Value::Null),
     ];

@@ -17,12 +17,14 @@ mod read;
 
 use crate::path_pattern::Segment;
 use crate::plan::{Field, Plan};
+use crate::unicode::{compose, is_composed};
 use crate::value::{compare, compare_present, compare_str};
 use crate::{BodyPart, Direction, Error, Rows, Value};
 use candidate::Candidate;
 use list::Dir;
 use parallel::parallel_map;
 use read::Contents;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::time::{Duration, Instant};
 
@@ -160,7 +162,11 @@ impl Plan {
         let variants = self.pattern.variants(&exact, &required);
 
         if let Some((parent, depth, direction)) = self.sorted_level(&variants, &exact) {
-            if let Ok(mut names) = list::list_dir_names(&self.dir.join(&parent)) {
+            let names = list::list_dir_names(&self.dir.join(&parent));
+            // Two directories can have the same name in different forms, and
+            // then their documents sort together
+            let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));
+            if let Some(mut names) = names {
                 // The next directory to list is taken from the end
                 names.sort_unstable_by(|a, b| {
                     compare_present(Some(b), Some(a), direction, |a, b| compare_str(a, b))
@@ -226,8 +232,16 @@ impl Plan {
     }
 
     fn match_path(&self, path: String) -> Option<Candidate> {
-        let captures = self.pattern.captures(&path)?;
-        let candidate = Candidate { path, captures };
+        let composed = match compose(&path) {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(composed) => Some(composed),
+        };
+        let captures = self.pattern.captures(composed.as_ref().unwrap_or(&path))?;
+        let candidate = Candidate {
+            path,
+            composed,
+            captures,
+        };
         self.scan
             .iter()
             .all(|(i, constraint)| {

@@ -43,6 +43,7 @@ Some rules apply to every case:
 - A repeated frontmatter key keeps its first value.
 - Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
 - A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
+- Accented letters in paths can be one character, or a letter and an accent. Both forms match each other, and params are always returned in the first form (NFC). `file.path` is unchanged.
 - `$BASE` in an expected value stands for the collection's base.
 - `file.path` uses `/` on every platform, including Windows.
 - A file that is deleted while a query runs is left out, as if it was never there.

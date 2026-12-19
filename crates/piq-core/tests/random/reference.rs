@@ -13,8 +13,9 @@ pub fn run(collection: &Collection, query: &Value) -> Vec<Row> {
     let regex = Regex::new(collection.template.regex).unwrap();
     let mut documents: Vec<Row> = vec![];
     for document in &collection.documents {
+        let path = composed(&document.path);
         let hidden = document.path.split('/').any(|name| name.starts_with('.'));
-        let Some(found) = regex.captures(&document.path).filter(|_| !hidden) else {
+        let Some(found) = regex.captures(&path).filter(|_| !hidden) else {
             continue;
         };
         let mut values = Row::new();
@@ -81,16 +82,25 @@ pub fn normalise(value: &mut Value) {
     }
 }
 
+/// Puts accents in the form that params have. No other name needs this.
+fn composed(text: &str) -> String {
+    text.replace("n\u{303}", "ñ")
+}
+
 /// Params are strings, so a scan compares its value as a string. Returns null
 /// for a scan of null, which places no constraint.
 fn scan_constraint(constraint: &Value) -> Value {
     let text = |value: &Value| match value {
         Value::Number(n) => json!(n.to_string()),
+        Value::String(text) => json!(composed(text)),
         other => other.clone(),
     };
     match constraint.get("equals") {
         Some(Value::Null) => Value::Null,
         Some(value) => json!({ "equals": text(value), "ignoreCase": constraint["ignoreCase"] }),
+        None if constraint.is_object() => {
+            json!({ "contains": text(&constraint["contains"]), "ignoreCase": constraint["ignoreCase"] })
+        }
         None => text(constraint),
     }
 }

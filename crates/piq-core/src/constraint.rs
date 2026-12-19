@@ -1,3 +1,4 @@
+use crate::unicode::compose;
 use crate::value::{js_number_to_string, Value};
 use serde::ser::SerializeMap;
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
@@ -22,27 +23,26 @@ impl Constraint {
         }
     }
 
-    /// Adapts a constraint to path params, which are always strings. Returns
-    /// `None` for null, which places no constraint on a param.
+    /// Adapts a constraint to path params, which are always composed strings.
+    /// Returns `None` for null, which places no constraint on a param.
     pub(crate) fn for_param(&self) -> Option<Self> {
-        let Self::Equals { value, ignore_case } = self else {
-            return Some(self.clone());
-        };
-        let text = match value {
-            Value::Null => return None,
-            Value::Bool(b) => b.to_string(),
-            Value::Number(n) => js_number_to_string(*n),
-            other => {
-                return Some(Self::Equals {
-                    value: other.clone(),
+        let (value, ignore_case) = match self {
+            Self::Contains { text, ignore_case } => {
+                return Some(Self::Contains {
+                    text: compose(text).into_owned(),
                     ignore_case: *ignore_case,
                 })
             }
+            Self::Equals { value, ignore_case } => (value, *ignore_case),
         };
-        Some(Self::Equals {
-            value: Value::String(text),
-            ignore_case: *ignore_case,
-        })
+        let value = match value {
+            Value::Null => return None,
+            Value::Bool(b) => Value::String(b.to_string()),
+            Value::Number(n) => Value::String(js_number_to_string(*n)),
+            Value::String(text) => Value::String(compose(text).into_owned()),
+            other => other.clone(),
+        };
+        Some(Self::Equals { value, ignore_case })
     }
 
     /// Returns the only string that can match, if there is just one.
