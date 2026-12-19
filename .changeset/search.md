@@ -13,7 +13,7 @@ const rows = await piq
   .exec()
 ```
 
-It looks in the params, in the frontmatter fields that are text or a list of text, and in the body as it is written. Each word can be in a different place. It finds whole words and ignores case.
+It looks in the params, in the frontmatter fields that are text or a list of text, and in the body as it is written. Each word can be in a different place. It finds whole words and ignores case. Files without frontmatter are searched too.
 
 A search with a sort on params and a limit stops reading files when it has enough rows.
 

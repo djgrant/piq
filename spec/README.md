@@ -285,7 +285,7 @@ A query runs in this order:
 - A wildcard in `select` stands for the fields in the list. Values that the resolver does not list are ignored.
 - The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded. It also receives every field that piq [searches](#searching-records).
 
-**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, when the sum is larger than 2<sup>53</sup> − 1, or when piq has to search the records. In the last case, the resolver cannot know how many records piq needs, so this includes a limit of 0. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does, and its own search if it has one.
+**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, when the sum is larger than 2<sup>53</sup> − 1, or when piq has to search the records. In the last case, the resolver cannot know how many of its records contain the search. To keep the rule simple, this includes a limit of 0. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does, and its own search if it has one.
 
 **Records.** A record groups its values by namespace. A namespace can be missing or null when the record has no values in it.
 

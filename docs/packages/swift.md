@@ -116,7 +116,7 @@ let messages = try await mail.query()
 - It looks in the body as it is written, in `params`, and in the text and lists of text in the frontmatter. The words can be in different places, but a phrase has to be in one of them.
 - A space in a phrase matches any spaces and line breaks, so `"door code"` also matches where a line is wrapped. Formatting can split a phrase, so it does not match `The **door** code`.
 - Only straight double quotes find a phrase. iOS and macOS often type curly quotes (`“` and `”`), which are part of the word beside them, so replace them in text that a person types.
-- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field.
+- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field. A file that starts with a `---` line and has no closing one is always an error.
 - A document has to match the scan, the filter and the search. A search cannot be in a group.
 - A search without any words is an error, and so is a double quote that is not closed. When a person types the text, catch the `PiqError` and show its message.
 

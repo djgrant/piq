@@ -303,7 +303,7 @@ Double quotes find a phrase. The shell removes the outer quotes, so put the doub
 - Only straight double quotes (`"`) find a phrase. Curly quotes (`“` and `”`), which phones and Macs often type, are part of the word beside them.
 - Formatting splits a phrase, so `"door code"` does not find `The **door** code`. Search for the words without quotes to find this too.
 - Numbers in frontmatter are not searched. Use `--filter` for those.
-- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field.
+- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field. A file that starts with a `---` line and has no closing one is always an error.
 - `--scan`, `--filter` and every `--search` all have to match. A search is slower than a scan or a filter, as it has to read whole documents. Add a `--scan` to read fewer files.
 - A search without any words, an empty phrase and a double quote that is not closed are errors.
 

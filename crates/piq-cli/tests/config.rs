@@ -300,8 +300,8 @@ fn a_generator_can_answer_queries_itself() {
         .contains("Unknown select path 'params.ix'"));
 }
 
-/// An older `piqit` rejects every key that it does not know, so the key is
-/// missing from a query without a search.
+/// Versions of `piqit` from before searches reject a key that they do not know, so
+/// the key is missing from a query without a search.
 #[test]
 fn a_generator_receives_a_search() {
     let project = Project::new(
