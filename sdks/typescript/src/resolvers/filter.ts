@@ -103,6 +103,16 @@ export function compileFilter(
 }
 
 /**
+ * Puts accented letters in the form that the engine's params have, where `é`
+ * is one character. Programs on macOS often save file names in another form.
+ */
+function compose<T>(value: T): T {
+  if (typeof value === "string") return value.normalize("NFC") as T
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, compose(item)])) as T
+}
+
+/**
  * Compiles scan constraints into a predicate over path params.
  *
  * Path params are always strings, so exact values are compared as strings
@@ -122,9 +132,9 @@ export function compileScan(
       : operator.contains !== undefined
         ? operator
         : { ...operator, equals: String(operator.equals) }
-    matchers.push([key, compileConstraint(normalized)])
+    matchers.push([key, compileConstraint(compose(normalized))])
   }
-  return (params) => matchers.every(([key, matches]) => matches(params[key]))
+  return (params) => matchers.every(([key, matches]) => matches(compose(params[key])))
 }
 
 /**

@@ -91,6 +91,16 @@ final class QueryTests: XCTestCase {
         XCTAssertEqual(rows, [Row(file: "both", document: "other")])
     }
 
+    func testFindsAccentsInFileNames() throws {
+        // On macOS, Foundation saves this as an `e` and an accent
+        try write("2026/Café.md", "title: Menu")
+        let query = posts.query().select("params.slug")
+        for constraint in [Constraint.equals("Café"), .contains("fé")] {
+            let rows = try query.scan("slug", constraint).rowsBlocking(as: [String: String].self)
+            XCTAssertEqual(rows.map { Array($0["slug"]!.utf8) }, [Array("Café".utf8)])
+        }
+    }
+
     func testSelectsTheBody() throws {
         let query = posts.query().scan("slug", .equals("old")).select("body.*")
         let row = try XCTUnwrap(query.rowsBlocking(as: [String: DocumentValue].self).first)

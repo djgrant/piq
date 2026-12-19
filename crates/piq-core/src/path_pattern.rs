@@ -1,5 +1,6 @@
 //! Path patterns such as `{year}/{date}< {time}> - {slug}.md`.
 
+use crate::unicode::compose;
 use crate::Error;
 use memchr::memmem;
 use regex::Regex;
@@ -46,6 +47,7 @@ pub struct PathPattern {
 
 impl PathPattern {
     pub fn parse(pattern: &str) -> Result<Self, Error> {
+        let pattern = &*compose(pattern);
         let mut params = vec![];
         let mut chunks = vec![];
         let mut rest = pattern;
@@ -94,7 +96,7 @@ impl PathPattern {
         })
     }
 
-    /// Matches a path relative to the base, returning the span of each param.
+    /// Matches a composed path relative to the base, returning the span of each param.
     pub fn captures(&self, path: &str) -> Option<Captures> {
         if let Some(regex) = &self.regex {
             let found = regex.captures(path)?;
@@ -318,10 +320,11 @@ impl Segment {
         self.0 == [Token::Any]
     }
 
-    /// Returns the name when the pattern has no params here.
+    /// Returns the name when the pattern has no params here. Leaves out names
+    /// with accents, as the file can have another form of them.
     pub fn literal(&self) -> Option<&str> {
         match self.0.as_slice() {
-            [Token::Literal(s)] => Some(s),
+            [Token::Literal(s)] if s.is_ascii() => Some(s),
             _ => None,
         }
     }
@@ -334,7 +337,7 @@ impl Segment {
         }
     }
 
-    /// Tests a directory entry. This can accept names the full pattern
+    /// Tests a directory entry's composed name. This can accept names the full pattern
     /// rejects, so matching paths still need [`PathPattern::captures`].
     pub fn may_match(&self, name: &str) -> bool {
         let first = self.0.first();

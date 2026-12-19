@@ -2,6 +2,7 @@
 
 use super::parallel::parallel_map;
 use crate::path_pattern::Segment;
+use crate::unicode::compose;
 use crate::Error;
 use std::fs::DirEntry;
 use std::io;
@@ -153,11 +154,12 @@ fn list_dir(
         let name = entry.file_name();
         // Names that are not UTF-8 cannot be returned as text
         let Some(name) = name.to_str() else { continue };
+        let composed = &*compose(name);
         let matching = |last: bool| {
             listed
                 .iter()
                 .copied()
-                .filter(move |&v| is_last(v) == last && variants[v][depth].may_match(name))
+                .filter(move |&v| is_last(v) == last && variants[v][depth].may_match(composed))
         };
         let may_be_file = matching(true).next().is_some();
         let matched: Vec<usize> = matching(false).collect();

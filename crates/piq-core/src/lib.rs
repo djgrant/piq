@@ -27,6 +27,7 @@ mod path_pattern;
 mod plan;
 mod query;
 mod rows;
+mod unicode;
 mod value;
 
 pub use collection::{BodyPart, Collection};

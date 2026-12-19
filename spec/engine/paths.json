@@ -515,5 +515,112 @@
         "params.id": "x"
       }
     ]
+  },
+  {
+    "name": "a scan finds accents in another form",
+    "files": {
+      "Café/Café 1.md": "",
+      "other/x.md": ""
+    },
+    "collection": {
+      "path": "{dir}/{subject} {n}.md"
+    },
+    "query": {
+      "scan": {
+        "dir": "Café",
+        "subject": {
+          "contains": "fé"
+        }
+      },
+      "select": [
+        "params.subject",
+        "params.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.subject": "Café",
+        "params.n": "1"
+      }
+    ]
+  },
+  {
+    "name": "a scan with accents in another form finds a file",
+    "files": {
+      "Café/Café 1.md": "",
+      "other/x.md": ""
+    },
+    "collection": {
+      "path": "{dir}/{subject} {n}.md"
+    },
+    "query": {
+      "scan": {
+        "dir": "Café",
+        "subject": {
+          "contains": "fé"
+        }
+      },
+      "select": [
+        "params.subject",
+        "params.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.subject": "Café",
+        "params.n": "1"
+      }
+    ]
+  },
+  {
+    "name": "a pattern matches accents in another form",
+    "files": {
+      "Café/a-Café.md": ""
+    },
+    "collection": {
+      "path": "Café/{id}-Café.md"
+    },
+    "query": {
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      }
+    ]
+  },
+  {
+    "name": "sorts accents in either form together",
+    "files": {
+      "é/1.md": "",
+      "ez/1.md": "",
+      "f/1.md": "",
+      "ê/1.md": ""
+    },
+    "collection": {
+      "path": "{dir}/{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.dir",
+          "direction": "asc"
+        }
+      ],
+      "limit": 2,
+      "select": [
+        "params.dir"
+      ]
+    },
+    "rows": [
+      {
+        "params.dir": "ez"
+      },
+      {
+        "params.dir": "f"
+      }
+    ]
   }
 ]
