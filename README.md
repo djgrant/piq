@@ -172,6 +172,18 @@ piq.from(messages)
   .filter({ any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] })
 ```
 
+### search()
+
+Finds documents that contain every word of a text. Double quotes find an exact phrase.
+
+```typescript
+piq.from(messages)
+  .scan({ year: '2026' })
+  .search('"door code" office')
+```
+
+It looks in the params, the frontmatter and the body, finds whole words, and ignores case. It reads every document that is left after the scan, unless a `limit()` lets it stop early. [Text Search](docs/manual/query-pipeline.md#text-search) has the rules.
+
 ### select()
 
 Declares which fields to include in results. **Required before exec().**
@@ -385,6 +397,7 @@ import { fileMarkdown } from 'piqit/resolvers'
 
 const posts = fileMarkdown({ base: 'content/posts', path: '{year}/{slug}.md', ... })
 
+// search() in the worker needs body.raw, so add `body: { raw: true }` above to use it.
 // Unlike exec(), resolve() keeps the namespaces that staticContent needs
 const allPosts = await posts.resolve({
   select: ['params.*', 'frontmatter.*', 'body.*'],

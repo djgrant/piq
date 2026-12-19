@@ -56,7 +56,8 @@ const rows = await piq
 
 - `select()` is required before execution.
 - `scan()` and `filter()` take values or [operators](../manual/query-pipeline.md#constraint-operators) such as `{ contains: 'text' }`, and [groups](../manual/query-pipeline.md#groups) such as `{ any: [{ status: 'draft' }, { title: 'Hello' }] }`.
-- Repeated `scan()` and `filter()` calls all have to match, even those on the same field.
+- `search(text)` finds documents that contain every word of a text. Double quotes find a phrase, as in `search('"door code" acme')`. See [Text Search](../manual/query-pipeline.md#text-search).
+- Repeated `scan()`, `filter()` and `search()` calls all have to match, even those on the same field.
 - `sort(path, direction?)` orders rows. Then `offset(n)` leaves out the first rows, and `limit(n)` caps the rest.
 - `single()` wraps a query for access to the first row after the offset (`exec`, `execOrThrow`).
 - `result()` returns `{ rows, warnings }`. `exec()` returns only the rows.
@@ -64,12 +65,14 @@ const rows = await piq
 
 ## Custom resolvers
 
-`Resolver<TRecord>` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, sorts and selects them. `TRecord` is the type of a record, such as `{ params: { id: string }; frontmatter: { title: string } }`.
+`Resolver<TRecord>` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, searches, sorts and selects them. `TRecord` is the type of a record, such as `{ params: { id: string }; frontmatter: { title: string } }`.
 
 | Property | Value |
 | --- | --- |
 | `fields` | The path of every field that the records can have, such as `frontmatter.title` |
-| `resolve(query)` | Returns a promise of `{ records, warnings? }`. `query` is a `ResolverQuery<TRecord>` with `fields`, `scan`, `filter`, `sort` and `limit` |
+| `resolve(query)` | Returns a promise of `{ records, searched?, warnings? }`. `query` is a `ResolverQuery<TRecord>` with `fields`, `fieldsWithoutSearch`, `scan`, `filter`, `search`, `sort` and `limit` |
+
+`searched: true` says that the resolver has already applied the search. Otherwise, piq searches the records, and each of them needs text in `body.raw`. See [Search in a custom resolver](../manual/resolvers.md#search-in-a-custom-resolver).
 
 `fileMarkdown` and `staticContent` return a `BuiltInResolver`. You can call its `resolve()` yourself, with a `QuerySpec` such as `{ select: ['params.*'] }`, to get rows that keep their namespaces.
 
@@ -86,6 +89,7 @@ const postsResolver = staticContent(precompiledPosts)
 ```
 
 - Queries data in memory, so it works in edge runtimes such as Cloudflare Workers.
+- A search needs text in the `body.raw` of every item.
 - `staticResolver` is an alias.
 
 ## `piqit/resolvers`

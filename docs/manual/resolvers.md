@@ -27,7 +27,7 @@ A record groups its values into namespaces. This is an email message:
 | --- | --- |
 | `params` | What `scan()` tests. `fileMarkdown` takes them from the file path |
 | `frontmatter` | What `filter()` tests |
-| `body` | The content, such as `body.html` |
+| `body` | The content, such as `body.html`. [`search()`](./query-pipeline.md#text-search) looks in `body.raw` |
 | `file` | Where the record came from, such as `file.path` |
 
 A query refers to a value by its path, such as `frontmatter.from`.
@@ -63,7 +63,7 @@ const mail: Resolver<MailRecord> = {
 - `fields` lists the path of every field that the records can have, because types do not exist when a query runs. A query that uses any other field is an error, and `frontmatter.*` selects the fields in this list. TypeScript reports a path that is not in `MailRecord`, but not a field that is missing from the list.
 - `resolve` returns the records.
 
-The resolver ignores the query here, but every query still returns the right rows. piq applies the scan and the filter to the records, sorts them, applies the offset and the limit, and selects:
+The resolver ignores the query here, but every query still returns the right rows. piq applies the scan, the filter and the search to the records, sorts them, applies the offset and the limit, and selects:
 
 ```typescript
 const rows = await piq
@@ -83,8 +83,10 @@ Reading the whole table is slow when it is large. `resolve` receives the query, 
 
 | Property | Value |
 | --- | --- |
-| `fields` | The path of each field that the query selects, filters or sorts by. Each record needs all of them |
+| `fields` | The path of each field that the query selects, filters or sorts by, and of each field that piq has to [search](#search-in-a-custom-resolver). Each record needs all of them |
+| `fieldsWithoutSearch` | The same, without the fields that are only needed for the search |
 | `scan`, `filter` | The [constraints](./query-pipeline.md#constraint-operators), or an empty object when there are none |
+| `search` | The text to [search](#search-in-a-custom-resolver) for, or `undefined` |
 | `sort` | A list of `{ path, direction }`, which is empty when the query does not sort |
 | `limit` | The number of rows that the query needs, or `undefined` |
 
@@ -119,11 +121,61 @@ The resolver only reads the form of the filter that it knows, which is a plain v
 
 A resolver can ignore a group, because piq applies it. When a query calls `filter()` several times, the resolver receives one object if the calls test different fields. If they test the same field, or if one of them is a group, it receives an `all` group with the calls as its items. `scan()` works the same way.
 
+### Search in a custom resolver
+
+A query can [search](./query-pipeline.md#text-search) the records, and either piq or the resolver can do it.
+
+**To let piq search,** return the text of each record in `body.raw`, and add it to `fields`:
+
+```typescript
+interface MailRecord {
+  params: { id: string }
+  frontmatter: { from: string; subject: string; date: string }
+  body: { raw: string }
+}
+
+const mail: Resolver<MailRecord> = {
+  fields: ['params.id', 'frontmatter.from', 'frontmatter.subject', 'frontmatter.date', 'body.raw'],
+
+  async resolve({ fields }) {
+    // Bodies are large, so only read them when the query needs them
+    const body = fields.includes('body.raw') ? ', body' : ''
+    const rows = await db.all(`SELECT id, sender, subject, date${body} FROM emails`)
+    return {
+      records: rows.map((row) => ({
+        params: { id: row.id },
+        frontmatter: { from: row.sender, subject: row.subject, date: row.date },
+        body: { raw: row.body ?? '' },
+      })),
+    }
+  },
+}
+```
+
+- piq searches the params, the frontmatter fields and `body.raw`. When the query has a search, `fields` includes all of them that the resolver lists.
+- A record without text in `body.raw` is an error, because piq would otherwise miss matches. Return empty text for a record that has no body.
+- Return plain text if you can. Formatting such as `<b>door</b> code` splits the phrase `"door code"`.
+
+**To use a search of your own,** such as the search of an email service, pass it the text in `search` and return `searched: true`:
+
+```typescript
+async resolve({ search, fieldsWithoutSearch }) {
+  if (search === undefined) return { records: await listEmails(fieldsWithoutSearch) }
+  return { records: await searchEmails(search, fieldsWithoutSearch), searched: true }
+}
+```
+
+piq then does not search the records again, because it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit. The other search can have different rules, such as finding `doors` for `door`.
+
+A record only needs the fields in `fieldsWithoutSearch` when you return `searched: true`. This list only has `body.raw` when the query selects or sorts by it, so you do not have to fetch bodies that the query does not use.
+
+When the resolver does not list `body.raw` and does not return `searched: true`, a query with a search is an error.
+
 ### Offset and limit in a custom resolver
 
 **A resolver must not apply the offset.** piq does this, so the resolver does not receive the offset. Its `limit` is the sum of the offset and the limit. For `.offset(100).limit(50)` it is 150, and piq then leaves out the first 100 rows.
 
-A resolver can ignore `limit`. It can only stop at the limit when it has applied every constraint and the whole sort exactly as piq does. Otherwise, the records that it leaves out could be the ones that the query needs. For example, a database that ignores case when it sorts would return the wrong first 10 rows.
+A resolver can ignore `limit`. It can only stop at the limit when it has applied every constraint, the search and the whole sort exactly as piq does. With `searched: true`, its own search counts instead. Otherwise, the records that it leaves out could be the ones that the query needs. For example, a database that ignores case when it sorts would return the wrong first 10 rows.
 
 Records that tie on every sort key keep the order in which the resolver returned them. Without a sort, all of them do.
 
@@ -170,6 +222,7 @@ const posts = fileMarkdown({
 - Runs in Node.js and Bun. Reading happens on other threads, so it does not block the event loop.
 - Scan values come from path placeholders. Exact, case-sensitive scan values limit which directories are listed; other [operators](./query-pipeline.md#constraint-operators) are checked against each matched path without opening the file.
 - Filter checks frontmatter fields with the same operators.
+- [`search()`](./query-pipeline.md#text-search) looks in the params, the frontmatter and the whole body, also when the `body` option does not expose it.
 - `file.path` selects each record's source path (the configured `base` joined to the matched file), for citing or opening the file. Materialised only when selected.
 
 Use `fileMarkdown` in servers, scripts and builds.
@@ -208,6 +261,7 @@ const postsResolver = staticContent(precompiledPosts)
 - Works in edge runtimes, Cloudflare Workers, and browserless environments.
 - Scan checks each item's `params` and filter checks its `frontmatter`, with the same [operators](./query-pipeline.md#constraint-operators) and [groups](./query-pipeline.md#groups) as `fileMarkdown`.
 - Scan compares params as text, so `params: { year: 2024 }` works the same as `params: { year: '2024' }`.
+- [`search()`](./query-pipeline.md#text-search) looks in each item's `params`, `frontmatter` and `body.raw`. An item without text in `body.raw` is an error, so export it with `body: { raw: true }` in `fileMarkdown`.
 - Store dates in `frontmatter` as text, such as `'2026-10-05'`. A real `Date` object only matches `not` and `exists`.
 
 Use `staticContent` when filesystem access is unavailable, usually by building a dataset with `fileMarkdown` at build time and importing it into an edge runtime.

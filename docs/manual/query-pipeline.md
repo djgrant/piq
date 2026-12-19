@@ -9,12 +9,13 @@ description: How piq's layered query chain works
 
 ## Cost Model
 
-The query builder uses four stages:
+The query builder uses these stages:
 
 1. `scan()` narrows the candidate set with path-derived parameters. This is the cheapest stage.
 2. `filter()` checks resolved data such as frontmatter fields. This stage requires loading candidates.
-3. `select()` declares which fields to extract and which namespaces to materialize.
-4. `exec()` or `stream()` executes the query and returns rows.
+3. `search()` looks for words in the whole document. This stage also reads the body of every candidate.
+4. `select()` declares which fields to extract and which namespaces to materialize.
+5. `exec()` or `stream()` executes the query and returns rows.
 
 Each stage can increase work. The chain makes that cost visible before the query runs.
 
@@ -247,6 +248,65 @@ With `fileMarkdown`, a scan on a param that the path pattern does not have is an
 
 piq checks constraints before it calls a [custom resolver](./resolvers.md#custom-resolvers), so the resolver only receives valid ones. A query that uses a field which the resolver does not list is an error too.
 
+## Text Search
+
+`search()` finds documents that contain every word of a text, in any order. This query finds the messages from Acme that mention a door code:
+
+```typescript
+.scan({ from: { contains: 'acme' } })
+.search('door code')
+```
+
+A search looks in these places, and each word can be in a different one:
+
+- Every param.
+- Every frontmatter field that is text or a list of text.
+- The body as it is written. You do not have to select the body, or expose it with the `body` option of `fileMarkdown`.
+
+Double quotes find an exact phrase:
+
+| Search | Text | Matches | Why |
+| --- | --- | --- | --- |
+| `'door code'` | `The code for the door` | Yes | Both words are in the text |
+| `'"door code"'` | `The code for the door` | No | The phrase is not in the text |
+| `'"door code"'` | `Door code.` | Yes | A search ignores case, and punctuation ends a word |
+| `'door'` | `Two doors` | No | A search finds [whole words](#whole-words), like the `word` constraint |
+| `'code,'` | `The code` | No | Punctuation in the search is part of the word |
+
+**Formatting can split a phrase.** `"door code"` does not match `The **door** code`, because the body is searched as it is written. A line break between the two words also splits the phrase. Search for the words without quotes to find these documents too.
+
+- `scan()`, `filter()` and `search()` all have to match. A search cannot be in a group.
+- Repeated `search()` calls all have to match too.
+- Numbers and booleans in frontmatter are not searched. Use `filter()` for those.
+- piq has no search index, and does not rank the results. Use `sort()` to order them.
+
+### Cost of a search
+
+`fileMarkdown` reads every file that is left after the scan, so add a `scan()` to read fewer files. A search can also [stop early](#stopping-early). This query reads the newest messages until it has found 10:
+
+```typescript
+.search('door code')
+.sort('params.date', 'desc')
+.limit(10)
+```
+
+On 10,000 messages of 2,000 bytes and an Apple M1 Pro, a search of every message took 130 ms, and the latest 10 matches took 9 ms. The files were in the operating system's cache.
+
+### Invalid searches
+
+These searches throw an error when the query runs:
+
+- A text without any words, such as `''`.
+- A phrase without any words, such as `'""'`.
+- A double quote that is not closed, such as `'5" pipe'`.
+
+Text that a person types can have any of these mistakes. This code searches for its words, and ignores the quotes:
+
+```typescript
+const words = input.replaceAll('"', ' ').trim()
+if (words) query = query.search(words)
+```
+
 ## Sorting, Offset and Limit
 
 `sort()` orders results by a concrete dot-path. After sorting, `offset()` leaves out rows from the start, and then `limit()` caps the row count.
@@ -292,9 +352,9 @@ An offset past the last row returns no rows. `single()` returns the first row af
 
 When the first sort key is a whole directory name, `fileMarkdown` also stops listing directories once the limit is met. With files stored as `{year}/{date} - {slug}.md`, sorting by `params.year` and then `params.date` lists only the newest years. Sorting by `params.date` alone lists every year, because the resolver does not know that the two are related.
 
-With a `limit()`, `fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body.
+With a `limit()`, `fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body or has to search them.
 
-When a query has no `filter()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`.
+When a query has no `filter()` or `search()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`.
 
 If the first sort key is a frontmatter field, every file that matches the scan must be read.
 
@@ -303,7 +363,7 @@ A file with malformed frontmatter causes an error only if the query reads it. A 
 ## Execution Notes
 
 - `select()` is required before `exec()`. Missing select throws at runtime.
-- Repeated `scan()` and `filter()` calls all have to match, even those on the same field.
+- Repeated `scan()`, `filter()` and `search()` calls all have to match, even those on the same field.
 - `result()` returns `{ rows, warnings }`, where `warnings` is a list of messages from a [custom resolver](./resolvers.md#warnings-and-errors). `exec()` returns only the rows.
 - `single().exec()` returns the first row after the offset, or `undefined`.
 - `single().execOrThrow()` throws if zero rows are returned.

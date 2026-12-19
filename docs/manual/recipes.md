@@ -42,6 +42,29 @@ piq messages --scan from:ieq=alice@example.com --scan subject:icontains=kickoff 
 
 Both constraints are in `scan()`, so the resolver matches them against file names without opening any files.
 
+## Search the Text of Documents
+
+Find the 10 latest messages in the same collection that contain the phrase “door code” and the word “office”:
+
+```typescript
+const messages = await piq
+  .from(messagesResolver)
+  .search('"door code" office')
+  .sort('params.date', 'desc')
+  .limit(10)
+  .select('params.date', 'params.subject', 'file.path')
+  .exec()
+```
+
+The same query from the CLI:
+
+```bash
+piq messages --search '"door code" office' --sort params.date:desc --limit 10 \
+  --select params.date,params.subject,file.path
+```
+
+The words can be in the file name, the frontmatter or the body. The query sorts by a param, so the resolver reads the newest files first and stops after 10 matches.
+
 ## Date Ranges and Exclusions
 
 Find messages in the same collection from a range of dates, without those from automatic senders:
@@ -120,6 +143,7 @@ Generally explicit fields are recommend but you can use wildcards when you want 
 ```typescript
 // build-content.ts (Bun)
 // Unlike exec(), resolve() keeps the namespaces that staticContent needs
+// search() needs body.raw, so postsResolver has `body: { raw: true }`
 const allPosts = await postsResolver.resolve({
   select: ['params.*', 'frontmatter.*', 'body.*'],
 })

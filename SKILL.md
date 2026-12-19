@@ -1,6 +1,6 @@
 ---
 name: piq
-description: Query document collections with the piq CLI and build cost-aware, type-safe TypeScript queries with piqit. Use when discovering or reading a repo's Markdown and other file-backed collections, configuring piq.config.ts, defining resolvers, or writing scan/filter/select queries.
+description: Query document collections with the piq CLI and build cost-aware, type-safe TypeScript queries with piqit. Use when discovering or reading a repo's Markdown and other file-backed collections, configuring piq.config.ts, defining resolvers, searching the text of documents, or writing scan/filter/search/select queries.
 ---
 
 # piq
@@ -17,12 +17,12 @@ Each collection has a resolver. The resolver knows how to find its records and e
 A query progressively reduces a collection into result rows:
 
 ```text
-collection → scan by path → filter by document data → select fields → rows
+collection → scan by path → filter by document data → search the text → select fields → rows
 ```
 
 Each returned row is a flat object. Selecting `params.slug` and `frontmatter.title`, for example, produces `{ slug, title }`.
 
-This progression also avoids unnecessary work. Path values are already known while finding files, frontmatter requires opening files, and body fields may require parsing or rendering content. Therefore, narrow with `scan` first, use `filter` only where needed, and `select` only the fields the task requires.
+This progression also avoids unnecessary work. Path values are already known while finding files, frontmatter requires opening files, and body fields may require parsing or rendering content. Therefore, narrow with `scan` first, use `filter` and `search` only where needed, and `select` only the fields the task requires.
 
 ## Query a repository as an agent
 
@@ -83,7 +83,23 @@ piq messages --filter date:gte=2026-10-01 --filter date:lt=2026-12-16 --select f
 piq messages --sort frontmatter.date:desc --offset 50 --limit 50 --select file.path
 ```
 
-These forms need no shell quoting unless the value has spaces or other characters that the shell interprets.
+`--search` finds documents that contain every word, anywhere in their params, frontmatter text or body:
+
+```bash
+# Both words, in any order and in any of these places
+piq messages --search 'door code' --select file.path
+
+# An exact phrase, inside single quotes, and a word. The 10 latest matches
+piq messages --search '"door code" acme' --sort params.date:desc --limit 10 --select file.path
+```
+
+- Use it instead of `grep` to find documents in a collection. Add a `--scan`, or a sort on params with a `--limit`, to read fewer files.
+- It ignores case and finds whole words, so `door` does not find `doors`. There is no stemming or ranking, so try other forms of a word if there are no results.
+- A phrase has to match the source text exactly. `"door code"` does not find `**door** code` or a line break between the words. Search without the double quotes to find these.
+- Punctuation is part of a word, so leave out commas and full stops. Numbers in frontmatter are not searched.
+- It works together with `--scan` and `--filter`, and every `--search` has to match. A search without words, or with a double quote that is not closed, is an error.
+
+The `--scan` and `--filter` forms above need no shell quoting unless the value has spaces or other characters that the shell interprets.
 
 `--scan` and `--filter` also take a JSON object in single quotes. Use it for groups, where `any` matches when at least one item does, and `all` when every item does. Items are objects of fields or other groups:
 
@@ -172,6 +188,7 @@ Design and write queries in cost order:
 
 - `scan()` uses path-derived parameters and is cheapest. Encode common access dimensions in paths.
 - `filter()` resolves candidate data such as frontmatter.
+- `search()` finds words and phrases in the whole document, so it also reads bodies.
 - `scan()` and `filter()` take exact values or operator objects, described below.
 - `sort()` orders by a concrete dot-path; repeated sorts form a multi-key sort.
 - `offset()` leaves out rows from the start, after sorting. `limit()` then caps the rest.
@@ -213,7 +230,17 @@ Several fields in an object all have to match. Use a group when only some of the
 - A group cannot have other keys. `scan()` takes groups of params, and `filter()` takes groups of frontmatter fields.
 - A group without items is an error, so check lists that your code creates.
 
-Every query method returns a new query and does not change the original, so use the result: `query = query.filter(...)`. Repeated `scan()` and `filter()` calls all have to match, even those on the same field. Each call can match a different item of a list, so `.filter({ tags: 'a' }).filter({ tags: 'b' })` finds documents with both tags.
+Search the text of documents with words, and phrases in double quotes:
+
+```ts
+.search('"door code" acme') // contains the phrase and the word
+```
+
+- It looks in every param, every frontmatter field that is text or a list of text, and the body as it is written. The body does not have to be selected or exposed.
+- It always ignores case, finds whole words, and cannot be in a group.
+- Text without words, such as `''`, and a double quote that is not closed are errors. Check text that a person types.
+
+Every query method returns a new query and does not change the original, so use the result: `query = query.filter(...)`. Repeated `scan()`, `filter()` and `search()` calls all have to match, even those on the same field. Each call can match a different item of a list, so `.filter({ tags: 'a' }).filter({ tags: 'b' })` finds documents with both tags.
 
 **Full docs:** [Quick start](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/quickstart.md) · [Query pipeline](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/query-pipeline.md) · [Recipes](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/recipes.md)
 
@@ -283,7 +310,7 @@ const notes = fileMarkdown({
 
 Path patterns support named placeholders (`{slug}`), regex constraints (`{year:\d+}`), and non-nested optional segments (`<...>`).
 
-Write a custom resolver for records in another place, such as a database. The resolver fetches the records, and piq filters, sorts, limits and selects:
+Write a custom resolver for records in another place, such as a database. The resolver fetches the records, and piq filters, searches, sorts, limits and selects:
 
 ```ts
 import type { Resolver } from 'piqit'
@@ -307,10 +334,11 @@ const mail: Resolver<MailRecord> = {
 ```
 
 - If you have a Zod schema of the record, use `Resolver<z.infer<typeof schema>>`.
-- `query` has `fields`, `scan`, `filter`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
+- `query` has `fields`, `fieldsWithoutSearch`, `scan`, `filter`, `search`, `sort` and `limit`. Use them to fetch fewer records, or ignore them. Each record needs every field in `query.fields`.
 - Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them. In SQLite, `LIKE` and `lower()` only ignore the case of A to Z, so leave `ignoreCase` to piq. Only pass on a `not` when the database applies the test inside it exactly as piq does, and an `any` group when it can test every item.
 - `scan` and `filter` can be a group. Check with `isGroup` from `piqit` before you read a field from them.
-- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint and the sort exactly as piq does.
+- For `search()`, list `body.raw` in `fields` and return it as plain text, with empty text for a record without a body. If the place has its own search, pass it `query.search` and return `searched: true` beside `records`. piq then does not search again, and the records only need `query.fieldsWithoutSearch`.
+- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint, the search and the sort exactly as piq does. With `searched: true`, your own search counts.
 
 Use `staticContent` for precompiled records in edge runtimes, Cloudflare Workers, or other environments without filesystem access:
 
@@ -320,7 +348,7 @@ import { staticContent } from 'piqit'
 const posts = staticContent(precompiledPosts)
 ```
 
-Compile complete content at build time with `fileMarkdown`, then import it and query through `staticContent` at runtime. Keep dates as text, because filters other than `not` and `exists` do not match `Date` objects.
+Compile complete content at build time with `fileMarkdown`, then import it and query through `staticContent` at runtime. Export `body.raw` too if you use `search()`, as every item needs it. Keep dates as text, because filters other than `not` and `exists` do not match `Date` objects.
 
 **Full docs:** [Resolvers](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/resolvers.md) · [Package reference](https://raw.githubusercontent.com/djgrant/piq/main/docs/packages/piqit.md)
 

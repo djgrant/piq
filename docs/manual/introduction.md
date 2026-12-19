@@ -23,6 +23,7 @@ The API is intentionally layered as `scan()`, `filter()`, `select()`, and `exec(
 
 - `scan()` narrows candidates from path-derived fields before loading records.
 - `filter()` tests loaded data such as frontmatter fields.
+- `search()` finds words and phrases anywhere in a document, including its body.
 - `select()` declares the output shape and controls which namespaces are materialized.
 - Result rows are flat and typed, with compile-time collision detection for conflicting keys.
 - Resolvers own the I/O strategy. `piq` types and executes the query spec, but it does not plan joins or hide waterfall costs.

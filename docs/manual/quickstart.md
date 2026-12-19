@@ -49,6 +49,7 @@ Note that query results are flattened, so a select with `params.slug` and `front
 
 - `scan()` narrows by path parameters.
 - `filter()` narrows by loaded fields such as frontmatter.
+- `search()` narrows by words in the whole document, such as `.search('release notes')`.
 - `select()` declares returned fields and the resolver work needed to produce them.
 - `exec()` runs query and returns all rows.
 
