@@ -9,7 +9,7 @@ public struct Constraint: Equatable, Sendable {
     }
 
     private init(range bounds: [String: any ConstraintBound]) {
-        tests = bounds.mapValues(\.documentValue)
+        tests = bounds.mapValues(\._documentValue)
     }
 }
 
@@ -32,8 +32,8 @@ extension Constraint {
         Self("equals", .string(text), ignoringCase: ignoringCase)
     }
 
-    public static func equals(_ number: some BinaryInteger) -> Self {
-        Self("equals", .number(Double(number)))
+    public static func equals(_ value: some ConstraintBound) -> Self {
+        Self("equals", value._documentValue)
     }
 
     // Without the attribute, `.in([])` does not compile, as it is also a list of text
@@ -49,8 +49,8 @@ extension Constraint {
         Self("in", .array(texts.map(DocumentValue.string)), ignoringCase: ignoringCase)
     }
 
-    public static func `in`(_ numbers: [some BinaryInteger]) -> Self {
-        Self("in", .array(numbers.map { .number(Double($0)) }))
+    public static func `in`(_ values: [some ConstraintBound]) -> Self {
+        Self("in", .array(values.map(\._documentValue)))
     }
 
     /// Matches text that has `text` in it.
@@ -80,23 +80,36 @@ extension Constraint {
 
 // MARK: - Ranges
 
-/// A number or text that a range starts or ends at. `Piq` defines all of the
-/// types that work, so do not add others.
+/// Text, a `Double` or an integer, which a range can start or end at. `Piq`
+/// defines all of the types that work, so do not add others.
 public protocol ConstraintBound: Sendable {
-    var documentValue: DocumentValue { get }
+    // Xcode does not suggest names that start with an underscore, so this does
+    // not show up on everyone's text and numbers
+    var _documentValue: DocumentValue { get }
 }
 
 extension String: ConstraintBound {
-    public var documentValue: DocumentValue { .string(self) }
+    public var _documentValue: DocumentValue { .string(self) }
 }
 
 extension Double: ConstraintBound {
-    public var documentValue: DocumentValue { .number(self) }
+    public var _documentValue: DocumentValue { .number(self) }
 }
 
-extension Int: ConstraintBound {
-    public var documentValue: DocumentValue { .number(Double(self)) }
+extension ConstraintBound where Self: BinaryInteger {
+    public var _documentValue: DocumentValue { .number(Double(self)) }
 }
+
+extension Int: ConstraintBound {}
+extension Int8: ConstraintBound {}
+extension Int16: ConstraintBound {}
+extension Int32: ConstraintBound {}
+extension Int64: ConstraintBound {}
+extension UInt: ConstraintBound {}
+extension UInt8: ConstraintBound {}
+extension UInt16: ConstraintBound {}
+extension UInt32: ConstraintBound {}
+extension UInt64: ConstraintBound {}
 
 /// Number bounds match numbers, and params that can be read as a number. Text
 /// bounds match text, in the order that ``DocumentQuery/sort(_:_:)`` uses.

@@ -91,6 +91,15 @@ final class QueryTests: XCTestCase {
         try await check("old") { $0.scan("year", .lessThan(2026)) }
         try await check("old") { $0.scan("year", .atMost("2025")) }
 
+        let (double, int64, byte) = (2.0, Int64(2), UInt8(2))
+        try await check("draft") { $0.filter("priority", .equals(double)) }
+        try await check("draft") { $0.filter("priority", .equals(int64)) }
+        try await check("draft") { $0.filter("priority", .in([double])) }
+        try await check("draft") { $0.filter("priority", .in([byte])) }
+        try await check("new") { $0.filter("priority", .greaterThan(double)) }
+        try await check("draft") { $0.filter("priority", .atLeast(int64, lessThan: 3)) }
+        try await check("draft", "old") { $0.filter("priority", .atMost(byte)) }
+
         try await check("new") { $0.filter("title", .contains(word: "NEW", ignoringCase: true)) }
         try await check() { $0.filter("title", .contains(word: "raft")) }
         try await check("old") { $0.filter("tags", .exists()) }
