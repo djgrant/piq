@@ -6,7 +6,7 @@
  */
 
 import * as engine from "../engine.js"
-import { appliesOffset } from "../run.js"
+import { runsWholeQuery } from "../run.js"
 import type { CollectionDescription, Infer, Resolver, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
@@ -226,7 +226,7 @@ export function fileMarkdown<
       result: resultSchema,
     },
 
-    resolve: appliesOffset(async (spec) => {
+    resolve: runsWholeQuery(async (spec) => {
       // The engine cannot find these mistakes, as it receives JSON, which drops
       // undefined values, and turns NaN into null and dates into text
       checkConstraints(spec.scan, spec.filter)
