@@ -694,6 +694,21 @@ describe("repeated and grouped constraints", () => {
     await expect(result).rejects.toThrow(message)
   })
 
+  class FieldsClass {
+    a = "x"
+  }
+  test.each<[string, unknown]>([
+    ["map", new Map([["a", "x"]])],
+    ["date", new Date()],
+    ["class instance", new FieldsClass()],
+  ])("rejects a %s in place of an object of fields", async (_, value) => {
+    for (const conditions of [value, { all: [value] }, { any: [{ a: "x" }, value] }] as any[]) {
+      const message = "Expected a plain object of fields"
+      await expect(received((query) => query.filter(conditions))).rejects.toThrow(message)
+      await expect(received((query) => query.scan(conditions))).rejects.toThrow(message)
+    }
+  })
+
   test.each<[string, unknown[]]>([
     ["a group without items, also when a later call adds to it", [{ all: [] }, { a: "x" }]],
     ["an invalid constraint that a later call repeats", [{ a: { word: "" } }, { a: "x" }]],

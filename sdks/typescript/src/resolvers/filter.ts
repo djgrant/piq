@@ -5,7 +5,7 @@
  * of `spec/README.md`, for resolvers that do not use the Rust engine.
  */
 
-import { isGroup } from "../conditions.js"
+import { isGroup, isPlainObject } from "../conditions.js"
 
 /** Tests a param or field, which is undefined when the document lacks it. */
 export type Matcher = (actual: unknown) => boolean
@@ -189,8 +189,9 @@ type Stage = "scan" | "filter"
 /** Compiles an object of fields or a group. */
 function compileConditions(conditions: unknown, stage: Stage): Conditions {
   const fail = (problem: string) => new Error(`Invalid ${stage}: ${problem}.`)
-  if (conditions === null || typeof conditions !== "object" || Array.isArray(conditions)) {
-    throw fail("Expected an object of fields, or a group with `any` or `all`")
+  // The entries of a Map would be ignored
+  if (!isPlainObject(conditions)) {
+    throw fail("Expected a plain object of fields, or a group with `any` or `all`")
   }
   if (!isGroup(conditions)) {
     const matchers = stage === "scan" ? scanMatchers(conditions) : filterMatchers(conditions)
