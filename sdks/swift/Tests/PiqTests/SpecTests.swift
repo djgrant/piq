@@ -42,12 +42,14 @@ final class SpecTests: XCTestCase {
 private struct RecordsCase: Decodable {
     struct Expected: Decodable {
         let fields: [String]
+        let fieldsWithoutSearch: [String]?
         let limit: Int?
     }
 
     let name: String
     let fields: [String]
     let records: [[String: [String: DocumentValue]?]]?
+    let searched: Bool?
     let query: Query
     let keys: String?
     let resolver: Expected?
@@ -57,29 +59,29 @@ private struct RecordsCase: Decodable {
     /// Returns the records of the case, and keeps the query that it receives.
     private actor CaseResolver: Resolver {
         nonisolated let fields: [String]
-        private let records: [ResolverRecord]
+        private let resolved: Resolved
         private(set) var received: ResolverQuery?
 
-        init(fields: [String], records: [ResolverRecord]) {
+        init(fields: [String], resolved: Resolved) {
             self.fields = fields
-            self.records = records
+            self.resolved = resolved
         }
 
         func resolve(_ query: ResolverQuery) -> Resolved {
             received = query
-            return Resolved(records: records)
+            return resolved
         }
     }
 
     func check() async {
+        let records = (records ?? []).map { record in
+            func values(_ name: String) -> [String: DocumentValue] { (record[name] ?? nil) ?? [:] }
+            return ResolverRecord(
+                params: values("params"), frontmatter: values("frontmatter"),
+                body: values("body"), file: values("file"))
+        }
         let resolver = CaseResolver(
-            fields: fields,
-            records: (records ?? []).map { record in
-                func values(_ name: String) -> [String: DocumentValue] { (record[name] ?? nil) ?? [:] }
-                return ResolverRecord(
-                    params: values("params"), frontmatter: values("frontmatter"),
-                    body: values("body"), file: values("file"))
-            })
+            fields: fields, resolved: Resolved(records: records, searched: searched ?? false))
         guard let query = query.apply(to: resolver.query()) else {
             return XCTAssertNotNil(error, "\(name): Swift cannot write this query")
         }
@@ -93,9 +95,13 @@ private struct RecordsCase: Decodable {
             XCTAssertTrue(error is PiqError, "\(name): \(error)")
         }
         let received = await resolver.received
-        if error != nil { XCTAssertNil(received, "\(name): the resolver was called") }
+        // Records can only cause an error after the resolver has returned them
+        XCTAssertEqual(received == nil, error != nil && self.records == nil, name)
         if let expected = self.resolver {
             XCTAssertEqual(received?.fields.sorted(), expected.fields.sorted(), name)
+            XCTAssertEqual(
+                received?.fieldsWithoutSearch.sorted(),
+                (expected.fieldsWithoutSearch ?? expected.fields).sorted(), name)
             XCTAssertEqual(received?.limit, expected.limit, name)
         }
     }
@@ -176,10 +182,15 @@ private struct Query: Decodable {
 
     let scan: DocumentValue?
     let filter: DocumentValue?
+    let search: Search?
     let sort: [SortKey]?
     let offset: DocumentValue?
     let limit: Double?
     let select: [String]
+
+    struct Search: Decodable {
+        let value: DocumentValue
+    }
 
     /// Returns nil for an invalid query, which Swift code cannot write.
     func apply(to query: DocumentQuery) -> DocumentQuery? {
@@ -191,6 +202,10 @@ private struct Query: Decodable {
         if let filter, filter != [:] {
             guard let condition = condition(filter) else { return nil }
             query = query.filter(condition)
+        }
+        if let search {
+            guard case .string(let text) = search.value else { return nil }
+            query = query.search(text)
         }
         for key in sort ?? [] {
             query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
@@ -271,5 +286,13 @@ private struct Query: Decodable {
         case ["gte", "lte"]: return .atLeast(values[0], atMost: values[1])
         default: return nil
         }
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Reads null as a value. By default, an optional property is nil for both
+    /// null and a missing key.
+    fileprivate func decodeIfPresent(_ type: Query.Search.Type, forKey key: Key) throws -> Query.Search? {
+        contains(key) ? Query.Search(value: try decode(DocumentValue.self, forKey: key)) : nil
     }
 }

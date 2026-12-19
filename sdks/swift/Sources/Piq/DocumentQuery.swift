@@ -49,10 +49,35 @@ public struct DocumentQuery: Sendable {
     struct Options: Encodable {
         var scan = Conditions()
         var filter = Conditions()
+        private(set) var search: String?
         var sort: [SortKey] = []
         var offset: Int?
         var limit: Int?
         var select: [String] = []
+
+        /// Adds a search to the earlier ones, as the engine only takes one text.
+        mutating func addSearch(_ text: String) {
+            // Joining an invalid text with another one could make it valid, so
+            // keep it by itself. The engine then returns the error
+            if let search, Self.isInvalidAlone(search) { return }
+            if let search, !Self.isInvalidAlone(text) {
+                self.search = "\(search) \(text)"
+            } else {
+                search = text
+            }
+        }
+
+        /// Whether a text has no words, or a double quote that is not closed.
+        private static func isInvalidAlone(_ search: String) -> Bool {
+            // A `Character` can be a quote together with an accent after it
+            let scalars = search.unicodeScalars
+            return scalars.filter { $0 == "\"" }.count % 2 == 1
+                || scalars.allSatisfy { scalar in
+                    // Whitespace as JavaScript's `trim()` defines it
+                    scalar == "\u{feff}"
+                        || (scalar != "\u{85}" && scalar.properties.isWhitespace)
+                }
+        }
     }
 
     let source: Source
@@ -87,6 +112,23 @@ public struct DocumentQuery: Sendable {
     /// group. Earlier filters also have to match.
     public func filter(_ condition: Condition) -> Self {
         with { $0.filter.calls.append(condition) }
+    }
+
+    /// Keeps documents that contain every word of a text, in any order. Put
+    /// double quotes around an exact phrase, as in `search("\"door code\" berlin")`.
+    ///
+    /// This looks for whole words and ignores case. It looks in the body as it is
+    /// written, in `params`, and in the text and lists of text in the frontmatter.
+    /// The words can be in different places, but a phrase has to be in one of them.
+    ///
+    /// This has to read every file that the scan keeps, unless the query finds
+    /// enough rows for its limit earlier. When you call this several times, every
+    /// search has to match. The query throws an error when a text has no words, or
+    /// a double quote that is not closed.
+    ///
+    /// A custom ``Resolver`` can do the search itself, with rules of its own.
+    public func search(_ text: String) -> Self {
+        with { $0.addSearch(text) }
     }
 
     /// Sorts by a path such as `params.slug`. Later calls sort the documents
@@ -190,11 +232,12 @@ extension DocumentQuery {
             let prepared = try Engine.prepare(options, fields: fields, keys: keys)
             let resolved = try await resolver.resolve(
                 ResolverQuery(
-                    fields: prepared.fields, scan: options.scan.calls, filter: options.filter.calls,
+                    fields: prepared.fields, fieldsWithoutSearch: prepared.fieldsWithoutSearch,
+                    scan: options.scan.calls, filter: options.filter.calls, search: options.search,
                     sort: options.sort, limit: prepared.limit))
             let rows: [Row] = try await onAnotherThread {
                 try Engine.query(
-                    resolved.records, needed: prepared.fields, options, fields: fields, keys: keys)
+                    resolved, prepared, options, fields: fields, keys: keys)
             }
             return QueryResult(rows: rows, warnings: resolved.warnings)
         }

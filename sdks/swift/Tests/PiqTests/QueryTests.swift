@@ -232,4 +232,46 @@ final class QueryTests: XCTestCase {
             for try await count in group { XCTAssertEqual(count, 3) }
         }
     }
+
+    /// Returns the slugs of the posts that match every search.
+    private func slugs(_ searches: [String]) async throws -> [String] {
+        var query = posts.query().sort("params.slug").select("params.slug")
+        for search in searches { query = query.search(search) }
+        return try await query.rows(as: [String: String].self).compactMap { $0["slug"] }
+    }
+
+    func testEverySearchHasToMatch() async throws {
+        for (searches, expected) in [
+            (["BODY"], ["draft", "new", "old"]),
+            (["body draft"], ["draft"]),
+            (["body", "draft"], ["draft"]),
+            (["body", "new", "draft"], []),
+            (["\"# body\"", "new"], ["new"]),
+            (["\"body #\"", "new"], []),
+        ] {
+            let actual = try await slugs(searches)
+            XCTAssertEqual(actual, expected, "\(searches)")
+        }
+    }
+
+    func testJoiningSearchesDoesNotHideErrors() async throws {
+        for searches in [
+            ["", "body"], ["body", ""], ["body", " \n\u{feff}", "new"],
+            // Together, these would have an even number of quotes
+            ["\"body", "new\""], ["body", "\"new", "\"old"],
+            // An accent after a quote is a part of the same `Character`
+            ["\"\u{301}body", "new\""], ["body", "\"\""],
+        ] {
+            do {
+                let actual = try await slugs(searches)
+                XCTFail("\(searches): expected an error, and not \(actual)")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains("Invalid search"), error.message)
+            }
+        }
+
+        // JavaScript does not count U+0085 as whitespace, so this is a word
+        let rows = try await slugs(["\u{85}", "body"])
+        XCTAssertEqual(rows, [])
+    }
 }
