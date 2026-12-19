@@ -150,7 +150,12 @@ fn list_dir(
         Err(e) => return Err(e),
     };
     for entry in entries {
-        let entry = entry?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            // The directory was deleted while this loop was reading it
+            Err(e) if is_gone(&e) => break,
+            Err(e) => return Err(e),
+        };
         let name = entry.file_name();
         // Names that are not UTF-8 cannot be returned as text
         let Some(name) = name.to_str() else { continue };
