@@ -135,6 +135,28 @@ describe("a search", () => {
   })
 })
 
+describe("unique fields", () => {
+  test("a resolver that stops at the limit does not lose rows", async () => {
+    const received: ResolverQuery[] = []
+    const all = ["sam", "sam", "alex"].map((from, n) => ({ params: { id: n }, frontmatter: { from, n } }))
+    const resolve = async (query: ResolverQuery) => {
+      received.push(query)
+      return { records: all.slice(0, query.limit) }
+    }
+    const rows = query({ resolve }).sort("frontmatter.n").uniqueBy("frontmatter.from").limit(2)
+    expect(await rows.select("params.id").exec()).toEqual([{ id: 0 }, { id: 2 }])
+    expect(received[0].limit).toBeUndefined()
+    expect(received[0]).not.toHaveProperty("uniqueBy")
+  })
+
+  test("a built-in resolver from a version that ignores them is an error", async () => {
+    const resolve = Object.assign(async () => records, { runsWholeQuery: true })
+    const ids = (from({ schema: {}, resolve } as any) as any).sort("params.id").select("params.id")
+    expect(await ids.uniqueBy().exec()).toHaveLength(2)
+    await expect(ids.uniqueBy("params.id").exec()).rejects.toThrow("older version of piqit")
+  })
+})
+
 describe("mistakes in a resolver", () => {
   test.each<[string, object, string]>([
     ["no resolve function", { resolve: undefined }, "needs a `resolve` function"],

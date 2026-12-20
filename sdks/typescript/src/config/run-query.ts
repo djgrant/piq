@@ -4,7 +4,7 @@ import { loadConfig } from "./config.js"
 
 export interface QueryRequest {
   collection: string
-  query: Pick<QuerySpec<any, any, string>, "scan" | "filter" | "search"> & {
+  query: Pick<QuerySpec<any, any, string>, "scan" | "filter" | "search" | "uniqueBy"> & {
     select: string[]
     sort: SortKey[]
     limit?: number | null
@@ -14,13 +14,15 @@ export interface QueryRequest {
 /**
  * Runs a query with a collection's own resolver.
  *
- * @returns Documents with their values grouped by namespace, and the resolver's warnings
+ * @returns Documents with their values grouped by namespace, and the resolver's
+ * warnings. With unique fields, it repeats them in `uniqueBy`, as the piq command
+ * refuses rows from a version that could have ignored them
  */
 export async function runQuery(
   configPath: string,
   { collection, query }: QueryRequest
-): Promise<QueryResult<object>> {
-  const { scan, filter, search, select, sort, limit, ...unknown } = query
+): Promise<QueryResult<object> & { uniqueBy?: string[] }> {
+  const { scan, filter, search, select, sort, uniqueBy, limit, ...unknown } = query
   // A newer piq command could ask for something that this version would ignore
   const [name] = Object.keys(unknown)
   if (name !== undefined) {
@@ -30,12 +32,14 @@ export async function runQuery(
   const { collections } = await loadConfig(configPath)
   const resolver = collections[collection]
   if (!resolver) throw new Error(`${configPath} has no collection '${collection}'`)
-  return runSpec(resolver, {
+  const result = await runSpec(resolver, {
     scan,
     filter,
     search,
     select,
     sort,
+    uniqueBy,
     limit: limit ?? undefined,
   })
+  return { ...result, uniqueBy }
 }

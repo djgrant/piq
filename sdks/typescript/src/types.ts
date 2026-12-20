@@ -222,6 +222,12 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
   /** The paths to return, such as `frontmatter.title` or `params.*` */
   select: TSelect[]
   sort?: SortKey[]
+  /**
+   * The paths of the fields to have unique rows for, such as `params.package`. Only
+   * the first row for each combination of their values is returned, in the order of
+   * the sort, which the query then has to have
+   */
+  uniqueBy?: string[]
   /** The number of rows to leave out from the start, after sorting */
   offset?: number
   /** The largest number of rows to return, after the offset */
@@ -292,8 +298,8 @@ interface ResolverSchema<
 export interface ResolverQuery<TRecord = unknown> {
   /**
    * The path of each field that the records need, such as `frontmatter.title`.
-   * These are the fields that the query selects, filters or sorts by. When piq
-   * searches the records, they are also `body.raw` and every param and frontmatter
+   * These are the fields that the query selects, filters, sorts by or is unique
+   * by. When piq searches the records, they are also `body.raw` and every param and frontmatter
    * field that the resolver lists. There are no wildcards.
    */
   fields: string[]
@@ -323,8 +329,8 @@ export interface ResolverQuery<TRecord = unknown> {
   /**
    * The number of rows that the query needs after filtering and sorting. This
    * includes the rows that the query's offset leaves out, which piq removes
-   * afterwards. It is undefined when the query needs every row, and when piq has
-   * to search the records.
+   * afterwards. It is undefined when the query needs every row, when piq has to
+   * search the records, and when the query has unique fields.
    *
    * A resolver can only stop at the limit when it has applied every constraint and
    * the sort exactly as piq does, and its own search if it has one.
@@ -401,6 +407,8 @@ export interface Resolver<TRecord> {
  */
 export interface BuiltInMark {
   readonly runsWholeQuery: true
+  /** Missing in resolvers from versions of piq that would ignore `uniqueBy` */
+  readonly appliesUniqueBy?: true
 }
 
 /**

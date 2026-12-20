@@ -47,8 +47,8 @@ type ResolverFilter<R> = R extends { schema: { filterParams: StandardSchema<infe
   ? T
   : FieldsOf<ResolverResult<R>, "frontmatter">
 
-/** Paths that can be sort keys */
-type SortablePaths<R> = FieldPaths<ResolverResult<R>>
+/** Paths of single fields, which can be sort keys and unique fields */
+type SingleFieldPaths<R> = FieldPaths<ResolverResult<R>>
 
 /**
  * Copies conditions, so that a builder does not change when its caller changes
@@ -88,6 +88,7 @@ export class QueryBuilder<
   private _selectPaths?: string[]
   private _selectAliases?: Record<string, string>
   private _sortKeys?: SortKey[]
+  private _uniqueBy?: string[]
   private _offset?: number
   private _limit?: number
 
@@ -179,7 +180,7 @@ export class QueryBuilder<
   }
 
   // ===========================================================================
-  // Sort, Offset & Limit
+  // Sort, Unique Fields, Offset & Limit
   // ===========================================================================
 
   /**
@@ -193,9 +194,34 @@ export class QueryBuilder<
    * @example
    * query.sort('params.date', 'desc').sort('frontmatter.title')
    */
-  sort(path: SortablePaths<TResolver>, direction: SortDirection = "asc"): QueryBuilder<TResolver, TResult> {
+  sort(path: SingleFieldPaths<TResolver>, direction: SortDirection = "asc"): QueryBuilder<TResolver, TResult> {
     const key = { path: path as string, direction }
     return this.with((query) => (query._sortKeys = [...(this._sortKeys || []), key]))
+  }
+
+  /**
+   * Keep only the first result for each value of a field, in the order of the
+   * sort. The query needs a sort, as it would otherwise not be clear which result
+   * is the first. Without one, it is an error when the query runs.
+   *
+   * With several fields, the first result for each combination of their values is
+   * kept. Calling this several times adds fields. The fields don't need to be
+   * selected.
+   *
+   * This applies after the scan, the filter, the search and the sort, and before
+   * the offset and the limit. Documents that lack the field, or where it is null,
+   * all have the same value, so only the first of them is kept. To leave them
+   * out, filter with `{ exists: true }`.
+   *
+   * @param paths - Concrete dot-paths of the fields (wildcards not allowed)
+   * @returns A new builder
+   *
+   * @example
+   * // The latest release of each package
+   * query.sort('frontmatter.date', 'desc').uniqueBy('params.package')
+   */
+  uniqueBy(...paths: SingleFieldPaths<TResolver>[]): QueryBuilder<TResolver, TResult> {
+    return this.with((query) => (query._uniqueBy = [...(this._uniqueBy || []), ...(paths as string[])]))
   }
 
   /**
@@ -306,6 +332,7 @@ export class QueryBuilder<
       search: combineSearches(this._searches),
       select: this.getSelectPaths(),
       sort: this._sortKeys,
+      uniqueBy: this._uniqueBy,
       offset: this._offset,
       limit: this._limit,
     })

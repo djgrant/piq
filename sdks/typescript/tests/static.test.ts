@@ -150,3 +150,34 @@ describe("staticContent search", () => {
     )
   })
 })
+
+describe("staticContent unique fields", () => {
+  const sort = [{ path: "params.id", direction: "asc" as const }]
+  const ids = async (values: unknown[], uniqueBy = ["frontmatter.v"]) => {
+    const items = staticContent(values.map((v, id) => ({ params: { id }, frontmatter: { v } })))
+    const rows = await items.resolve({ sort, uniqueBy, select: ["params.id"] })
+    return rows.map((row) => row.params?.id)
+  }
+
+  test("values that JSON cannot represent are the same only when they are equal", async () => {
+    expect(await ids([undefined, null, NaN, Infinity, NaN, "NaN", 0, -0, 1n, 1, "1n", 1n])).toEqual([0, 2, 3, 5, 6, 8, 9, 10])
+    const date = "2026-12-20T00:00:00.000Z"
+    expect(await ids([new Date(date), date, new Date(date), new Date(0)])).toEqual([0, 1, 3])
+    expect(await ids([{ a: undefined }, {}, { a: null }, [undefined], [null], []])).toEqual([0, 2, 3, 5])
+    const map = new Map([["a", 1]])
+    expect(await ids([map, new Map(), map, {}])).toEqual([0, 1, 3])
+  })
+
+  test("a param that no item has is missing, and other paths have to exist", async () => {
+    expect(await ids([1, 2], ["params.nope"])).toEqual([0])
+    for (const path of ["body.nope", "file.nope", "param.id"]) {
+      await expect(ids([], [path])).rejects.toThrow(`Unknown uniqueBy field '${path}'`)
+    }
+  })
+
+  test("a value that is not a list of paths is an error, also without any items", async () => {
+    for (const uniqueBy of [null, "params.id", [null], [["params.id"]]]) {
+      await expect(ids([], uniqueBy as never)).rejects.toThrow("uniqueBy")
+    }
+  })
+})

@@ -39,6 +39,7 @@ export async function testQuery() {
     .filter({ from: { contains: "acme" }, priority: { gt: 1 } })
     .search("door code")
     .sort("frontmatter.priority", "desc")
+    .uniqueBy("params.folder", "frontmatter.status")
     .select("params.id", "params.folder", "frontmatter.status", "body.html")
     .exec()
   type Row = {
@@ -67,6 +68,12 @@ from(mail).sort("frontmatter.form")
 
 // @ts-expect-error - a sort has no wildcards
 from(mail).sort("frontmatter.*")
+
+// @ts-expect-error - not a field
+from(mail).uniqueBy("frontmatter.form")
+
+// @ts-expect-error - unique fields have no wildcards
+from(mail).uniqueBy("params.id", "params.*")
 
 // @ts-expect-error - both are named `id`
 from(mail).select("params.id", "frontmatter.id")

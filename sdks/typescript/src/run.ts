@@ -3,6 +3,7 @@ import { compileSelect, readNamespace, readValue, splitPath } from "./record.js"
 import { compileFilter, compileScan } from "./resolvers/filter.js"
 import { BODY, compileSearch, isSearched, parseSearch } from "./resolvers/search.js"
 import { createRowComparator } from "./sort.js"
+import { compileUnique } from "./unique.js"
 import type { AnyResolver, BuiltInMark, BuiltInResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
 
 type Spec = QuerySpec<any, any, string>
@@ -14,7 +15,7 @@ type Spec = QuerySpec<any, any, string>
 export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolve & BuiltInMark {
   // The mark is on the function, and not on the resolver, so that a copy of the
   // resolver with another `resolve` function does not have it
-  return Object.assign(resolve, { runsWholeQuery: true } as const)
+  return Object.assign(resolve, { runsWholeQuery: true, appliesUniqueBy: true } as const)
 }
 
 /**
@@ -37,6 +38,13 @@ export function isBuiltIn(resolver: AnyResolver): resolver is BuiltInResolver<an
  */
 export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryResult<object>> {
   if (isBuiltIn(resolver)) {
+    // The resolver can come from another copy of piqit, such as a dependency's
+    if (spec.uniqueBy?.length && !resolver.resolve.appliesUniqueBy) {
+      throw new Error(
+        "The resolver comes from an older version of piqit, which does not support uniqueBy. " +
+          "Update the piqit that creates it"
+      )
+    }
     return { rows: (await resolver.resolve(spec as never)) as object[], warnings: [] }
   }
 
@@ -57,21 +65,23 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
 }
 
 /**
- * Compiles a query into a function that filters, searches and sorts records, and
- * applies the offset and the limit. It does not select.
+ * Compiles a query into a function that filters, searches and sorts records, keeps
+ * the first for each value of the unique fields, and applies the offset and the
+ * limit. It does not select.
  *
  * @param fields - The fields that the records have, which limits where a search
  * looks. By default, it looks in every param, every frontmatter field and the body
- * @throws Error when the scan, the filter or the search is invalid
+ * @throws Error when the scan, the filter, the search or the unique fields are invalid
  */
 export function compileQuery(
-  { scan, filter, search, sort = [], offset = 0, limit }: Spec,
+  { scan, filter, search, sort = [], uniqueBy = [], offset = 0, limit }: Spec,
   fields?: readonly string[]
 ) {
   const matchesScan = compileScan(scan)
   const matchesFilter = compileFilter(filter)
   const matchesSearch = search === undefined ? () => true : compileSearch(search, fields)
   const compare = createRowComparator(sort)
+  const keepUnique = compileUnique(uniqueBy, sort)
   return <T extends object>(records: readonly T[]): T[] => {
     const matching = records.filter(
       (record) =>
@@ -80,7 +90,7 @@ export function compileQuery(
         matchesSearch(record)
     )
     if (sort.length > 0) matching.sort(compare)
-    return matching.slice(offset, limit === undefined ? undefined : offset + limit)
+    return keepUnique(matching).slice(offset, limit === undefined ? undefined : offset + limit)
   }
 }
 
@@ -121,7 +131,7 @@ function checkResolver(resolver: object): { fields: string[]; searches: boolean 
  */
 function planFields(
   fields: string[],
-  { scan = {}, filter = {}, search, select, sort = [], offset = 0, limit }: Spec
+  { scan = {}, filter = {}, search, select, sort = [], uniqueBy = [], offset = 0, limit }: Spec
 ): { query: Omit<ResolverQuery<any>, "search">; select: string[] } {
   const find = (path: string, matches = (field: string) => field === path): string[] => {
     const found = fields.filter(matches)
@@ -142,6 +152,7 @@ function planFields(
       if (path.endsWith(".*")) throw new Error(`Cannot sort by the wildcard '${path}'`)
       return find(path)
     }),
+    ...uniqueBy.flatMap((path) => find(path)),
   ])
   if (search !== undefined) {
     if (!fields.includes(BODY)) {
@@ -155,8 +166,9 @@ function planFields(
 
   // A limit of 0 needs no records, whatever the offset is
   const end = limit ? offset + limit : limit
-  // A resolver cannot know how many of its records contain the search
-  const hasLimit = search === undefined && Number.isSafeInteger(end)
+  // A resolver cannot know how many of its records contain the search, or repeat
+  // the values of another one
+  const hasLimit = search === undefined && uniqueBy.length === 0 && Number.isSafeInteger(end)
   return {
     select: selected,
     query: {
