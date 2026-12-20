@@ -14,15 +14,12 @@ export interface QueryRequest {
 /**
  * Runs a query with a collection's own resolver.
  *
- * @returns Documents with their values grouped by namespace, and the resolver's
- * warnings. `uniqueBy` repeats the query's unique fields, to confirm that they were
- * applied. Without it, the piq command refuses the rows, as older versions of piqit
- * can ignore unique fields
+ * @returns Documents with their values grouped by namespace, and the resolver's warnings
  */
 export async function runQuery(
   configPath: string,
   { collection, query }: QueryRequest
-): Promise<QueryResult<object> & { uniqueBy?: string[] }> {
+): Promise<QueryResult<object>> {
   const { scan, filter, search, select, sort, uniqueBy, limit, ...unknown } = query
   // A newer piq command could ask for something that this version would ignore
   const [name] = Object.keys(unknown)
@@ -33,7 +30,7 @@ export async function runQuery(
   const { collections } = await loadConfig(configPath)
   const resolver = collections[collection]
   if (!resolver) throw new Error(`${configPath} has no collection '${collection}'`)
-  const result = await runSpec(resolver, {
+  return runSpec(resolver, {
     scan,
     filter,
     search,
@@ -42,5 +39,4 @@ export async function runQuery(
     uniqueBy,
     limit: limit ?? undefined,
   })
-  return { ...result, uniqueBy }
 }

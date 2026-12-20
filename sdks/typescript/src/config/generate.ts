@@ -17,10 +17,10 @@ if (!PIQ_CONFIG || !PIQ_OUTPUT) {
 try {
   let output: object
   if (PIQ_QUERY) {
-    const { warnings, ...answer } = await runQuery(PIQ_CONFIG, JSON.parse(PIQ_QUERY))
-    // The piq command shows stderr to the user, and reads the answer from PIQ_OUTPUT
+    const { rows, warnings } = await runQuery(PIQ_CONFIG, JSON.parse(PIQ_QUERY))
+    // The piq command shows stderr to the user, and reads the rows from PIQ_OUTPUT
     for (const warning of warnings) console.error(`warning: ${warning}`)
-    output = answer
+    output = { rows }
   } else {
     output = await createManifest(PIQ_CONFIG)
   }
