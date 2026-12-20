@@ -53,7 +53,7 @@ export const queries: Record<string, Query> = {
     limit: 10,
     select: ["file.path"],
   },
-  // The archive has 6 senders, and 5 or 6 messages for most days
+  // The archive has 6 senders, and 5 or 6 messages for each day
   "latest per sender, all from the path": {
     sort: newest,
     uniqueBy: ["params.from"],

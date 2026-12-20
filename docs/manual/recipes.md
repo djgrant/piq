@@ -101,6 +101,28 @@ const messages = await piq
   .exec()
 ```
 
+## Latest of Each Group
+
+Find the latest release of each package, in a collection with files such as `releases/core/1.1.0.md`:
+
+```typescript
+const latest = await piq
+  .from(releasesResolver)
+  .sort('frontmatter.date', 'desc')
+  .uniqueBy('params.package')
+  .select('params.package', 'params.version', 'frontmatter.date')
+  .exec()
+```
+
+The same query from the CLI:
+
+```bash
+piq releases --sort frontmatter.date:desc --unique-by params.package \
+  --select params.package,params.version,frontmatter.date
+```
+
+The query has to read every release, because the date is in the frontmatter. With the date in the path, it [opens fewer files](./query-pipeline.md#cost-of-unique-rows).
+
 ## Detail Page Query
 
 ```typescript

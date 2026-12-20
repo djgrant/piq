@@ -168,8 +168,9 @@ piq posts \
 | `--select a,b` | `.select('a', 'b')` | Required |
 | `--select file.path` | `.select('file.path')` | Source path of each record |
 | `--sort path:desc` | `.sort('path', 'desc')` | Repeatable; direction defaults to `asc` |
-| `--offset n` | `.offset(n)` | Leaves out the first `n` rows, after sort |
-| `--limit n` | `.limit(n)` | Applied after sort and offset |
+| `--unique-by a,b` | `.uniqueBy('a', 'b')` | Repeatable; needs a `--sort`; see [Unique Rows](#unique-rows) |
+| `--offset n` | `.offset(n)` | Leaves out the first `n` rows, after sort and unique-by |
+| `--limit n` | `.limit(n)` | Applied after sort, unique-by and offset |
 
 `--scan` and `--filter` also take a [JSON object](#json-objects-and-groups).
 
@@ -302,9 +303,45 @@ Double quotes find a phrase. The shell removes the outer quotes, so put the doub
 - Only straight double quotes (`"`) find a phrase. Curly quotes (`“` and `”`), which phones and Macs often type, are part of the word beside them.
 - Formatting splits a phrase, so `"door code"` does not find `The **door** code`. Search for the words without quotes to find this too.
 - Numbers in frontmatter are not searched. Use `--filter` for those.
-- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field. A file that starts with a `---` line and has no closing one is always an error.
+- Files without frontmatter are searched too. They are still an error when the query also uses a frontmatter field in another place, such as the filter or the sort. A file that starts with a `---` line and has no closing one is always an error.
 - `--scan`, `--filter` and every `--search` all have to match. A search is slower than a scan or a filter, as it has to read whole documents. Add a `--scan` to read fewer files.
 - A search without any words, an empty phrase and a double quote that is not closed are errors.
+
+### Unique Rows
+
+`--unique-by` keeps only the first row for each value of a field, in the order of the sort. This query returns the latest release of each package:
+
+```
+$ piq releases --sort frontmatter.date:desc --unique-by params.package \
+    --select params.package,params.version
+{"package":"cli","version":"1.0.0-beta.1"}
+{"package":"core","version":"1.1.0"}
+```
+
+- Separate several fields with commas to keep the first row for each combination of their values, such as `--unique-by params.package,frontmatter.status`. Repeated flags add fields.
+- `--offset` and `--limit` apply afterwards, so `--limit 10` returns 10 packages.
+- A query without a `--sort` is an error, as it would not be clear which row is the first.
+- Documents that lack the field, or where it is null, all have the same value, so only the first of them is kept. Add a filter such as `--filter thread:exists=true` to leave them out.
+- When a collection does not list its frontmatter fields, `piq` cannot notice a typo in one. Every document then lacks the field, and the query returns a single row.
+
+`--filter` applies before `--unique-by`. This query therefore returns the latest beta of each package, also when the package has a newer stable release:
+
+```bash
+piq releases --filter status=beta --sort frontmatter.date:desc \
+  --unique-by params.package --select params.package,params.version
+```
+
+To find the packages whose latest release is a beta, filter the output instead, and do not use `--limit`:
+
+```bash
+piq releases --sort frontmatter.date:desc --unique-by params.package \
+  --select params.package,params.version,frontmatter.status \
+  | jq -c 'select(.status == "beta")'
+```
+
+For a collection with `staticContent` or a custom resolver, `piq` runs the query with the `piqit` package of the project. If this version of `piqit` does not support `uniqueBy()`, the query is an error. Update `piqit` to fix it.
+
+[Unique Rows](./query-pipeline.md#unique-rows) in the query pipeline explains when two values are equal, and how many files a query opens.
 
 ### Errors
 
@@ -312,7 +349,7 @@ An unknown operator is an error that lists the valid operators. `--filter title~
 
 ## Output
 
-Select and sort paths are validated against the collection's schema when the resolver exposes it; an unknown path errors and lists the valid paths.
+Select, sort and unique-by paths are validated against the collection's schema when the resolver exposes it; an unknown path errors and lists the valid paths.
 
 Warnings from a [custom resolver](./resolvers.md#warnings-and-errors) print to stderr, apart from the rows.
 

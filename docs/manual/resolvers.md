@@ -63,7 +63,7 @@ const mail: Resolver<MailRecord> = {
 - `fields` lists the path of every field that the records can have, because types do not exist when a query runs. A query that uses any other field is an error, and `frontmatter.*` selects the fields in this list. TypeScript reports a path that is not in `MailRecord`, but not a field that is missing from the list.
 - `resolve` returns the records.
 
-The resolver ignores the query here, but every query still returns the right rows. piq applies the scan, the filter and the search to the records, sorts them, applies the offset and the limit, and selects:
+The resolver ignores the query here, but every query still returns the right rows. piq applies the scan, the filter and the search to the records, sorts them, keeps the [unique rows](./query-pipeline.md#unique-rows), applies the offset and the limit, and selects:
 
 ```typescript
 const rows = await piq
@@ -83,11 +83,11 @@ Reading the whole table is slow when it is large. `resolve` receives the query, 
 
 | Property | Value |
 | --- | --- |
-| `fields` | The path of each field that the query selects, filters or sorts by, and of each field that piq [searches](#search-in-a-custom-resolver). Each record needs all of them |
+| `fields` | The path of each field that the query selects, filters, sorts by or passes to `uniqueBy()`, and of each field that piq [searches](#search-in-a-custom-resolver). Each record needs all of them |
 | `scan`, `filter` | The [constraints](./query-pipeline.md#constraint-operators), or an empty object when there are none |
 | `search` | The text to [search](#search-in-a-custom-resolver) for, or `undefined` |
 | `sort` | A list of `{ path, direction }`, which is empty when the query does not sort |
-| `limit` | The number of rows that the query needs, or `undefined`. It is always `undefined` when piq searches the records |
+| `limit` | The number of rows that the query needs, or `undefined`. It is always `undefined` when piq searches the records, and when the query uses `uniqueBy()` |
 
 This version lets the database find the messages from one address:
 
@@ -170,9 +170,9 @@ const mail: Resolver<MailRecord> = {
 }
 ```
 
-- piq does not search these records, because it cannot check the result of another search. It still applies the scan, the filter, the sort, the offset and the limit.
+- piq does not search these records, because it cannot check the result of another search. It still applies the scan, the filter, the sort, `uniqueBy()`, the offset and the limit.
 - The other search can have different rules, such as finding `doors` for `door`.
-- `fields` only includes `body.raw` when the query selects or sorts by it, so you do not have to fetch bodies that the query does not use. The resolver does not need a `body.raw` field at all.
+- `fields` only includes `body.raw` when the query uses it outside the search, such as in `select()`, so you do not have to fetch bodies that the query does not use. The resolver does not need a `body.raw` field at all.
 
 `searches` applies to every query of a resolver. If an app needs both kinds of search, create a resolver for each of them. A function can create both:
 
@@ -193,6 +193,8 @@ const createMail = (searches: boolean): Resolver<MailRecord> => ({
 **A resolver must not apply the offset.** piq does this, so the resolver does not receive the offset. Its `limit` is the sum of the offset and the limit. For `.offset(100).limit(50)` it is 150, and piq then leaves out the first 100 rows.
 
 A resolver can ignore `limit`. It can only stop at the limit when it has applied every constraint and the whole sort exactly as piq does, and its own search if it has `searches: true`. Otherwise, the records that it leaves out could be the ones that the query needs. For example, a database that ignores case when it sorts would return the wrong first 10 rows.
+
+**With `uniqueBy()`, `limit` is `undefined`.** piq keeps the first record for each value, and the resolver cannot know how many records piq leaves out. The resolver has to return every record that might match. It does not receive `uniqueBy`, only the fields in `fields`.
 
 Records that tie on every sort key keep the order in which the resolver returned them. Without a sort, all of them do.
 

@@ -184,6 +184,19 @@ piq.from(messages)
 
 It looks in the params, the frontmatter and the body, finds whole words, and ignores case. It reads every document that is left after the scan, unless a `limit()` lets it stop early. [Text Search](docs/manual/query-pipeline.md#text-search) has the rules.
 
+### uniqueBy()
+
+Keeps only the first row for each value of a field, in the order of the sort. This returns the latest release of each package:
+
+```typescript
+piq.from(releases)
+  .sort('frontmatter.date', 'desc')
+  .uniqueBy('params.package')
+  .select('params.package', 'params.version')
+```
+
+The query needs a `sort()`. When the sort and the field both come from the path, piq doesn't have to open every file. [Unique Rows](docs/manual/query-pipeline.md#unique-rows) has the rules.
+
 ### select()
 
 Declares which fields to include in results. **Required before exec().**

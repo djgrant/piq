@@ -280,7 +280,7 @@ Double quotes find a phrase, which is words beside each other in the same order:
 - Repeated `search()` calls all have to match too.
 - Only straight double quotes (`"`) find a phrase. Phones and Macs often type curly quotes (`“` and `”`), which are part of the word beside them, so replace them in text that a person types.
 - Numbers and booleans in frontmatter are not searched. Use `filter()` for those.
-- Files without frontmatter are searched too. They are still an error when the query also filters, selects or sorts by a frontmatter field. A file that starts with a `---` line and has no closing one is always an error.
+- Files without frontmatter are searched too. They are still an error when the query also uses a frontmatter field in another place, such as the filter or the sort. A file that starts with a `---` line and has no closing one is always an error.
 - piq has no search index, and does not rank the results. Use `sort()` to order them.
 
 ### Cost of a search
@@ -357,11 +357,101 @@ When the first sort key is a whole directory name, `fileMarkdown` also stops lis
 
 With a `limit()`, `fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body or has to search them.
 
-When a query has no `filter()` or `search()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`.
+When a query has no `filter()` or `search()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`, but not when [`uniqueBy()`](#unique-rows) uses a field in the document.
 
 If the first sort key is a frontmatter field, every file that matches the scan must be read.
 
 A file with malformed frontmatter causes an error only if the query reads it. A query that stops early can therefore succeed even though a later file is malformed.
+
+## Unique Rows
+
+`uniqueBy()` keeps only the first row for each value of a field. The sort decides which row is the first. Take this collection of releases, with files stored as `{package}/{version}.md`:
+
+| `params.package` | `params.version` | `frontmatter.date` | `frontmatter.status` |
+| --- | --- | --- | --- |
+| `cli` | `1.0.0-beta.1` | `2026-03-10` | `beta` |
+| `core` | `1.1.0` | `2026-03-02` | `stable` |
+| `core` | `2.0.0-beta.1` | `2026-02-20` | `beta` |
+| `cli` | `0.9.0` | `2026-02-01` | `stable` |
+
+This query returns the latest release of each package:
+
+```typescript
+.sort('frontmatter.date', 'desc')
+.uniqueBy('params.package')
+.select('params.package', 'params.version')
+// { package: 'cli', version: '1.0.0-beta.1' }
+// { package: 'core', version: '1.1.0' }
+```
+
+- The rows stay in the order of the sort.
+- The query needs a `sort()`, and is an error without one. Rows that tie in the sort are in file path order, so add another sort key if a different one of them should be kept.
+- Text sorts by its characters, so version `1.9.0` sorts after `1.10.0`. Sort by a date to find the latest release.
+- With several fields, `uniqueBy()` keeps the first row for each combination of their values. `.uniqueBy('params.package', 'frontmatter.status')` returns the latest stable release and the latest beta of each package. Repeated calls add fields.
+- You do not have to select the fields.
+- Wildcards such as `params.*` are an error, and so is a param that the path pattern does not have. `staticContent` has no path pattern, so it treats the param as missing from every item.
+- Values have to be equal, including their type and case. Lists are equal when they have the same items in the same order, so `uniqueBy()` does not look at each item of a list.
+
+### Order of the steps
+
+It does not matter where you call `uniqueBy()` in the chain. piq always applies these steps in this order:
+
+1. `scan()`, `filter()` and `search()`
+2. `sort()`
+3. `uniqueBy()`
+4. `offset()` and `limit()`
+
+A limit therefore counts the unique rows, so `.limit(10)` returns 10 packages.
+
+**The filter runs before `uniqueBy()`, so it changes which row is the first.** This query returns the latest beta of each package. `core` is in the result, although its latest release is stable:
+
+```typescript
+.filter({ status: 'beta' })
+.sort('frontmatter.date', 'desc')
+.uniqueBy('params.package')
+// cli 1.0.0-beta.1, core 2.0.0-beta.1
+```
+
+To find the packages whose latest release is a beta, filter the rows that the query returns:
+
+```typescript
+const latest = await piq
+  .from(releases)
+  .sort('frontmatter.date', 'desc')
+  .uniqueBy('params.package')
+  .select('params.package', 'params.version', 'frontmatter.status')
+  .exec()
+
+const betas = latest.filter((release) => release.status === 'beta')
+// cli 1.0.0-beta.1
+```
+
+Do not use `limit()` in this query, because it would apply before your own filter.
+
+### Documents without the field
+
+Documents where the field is missing or null all have the same value, as in SQL. Only the first of them is kept. Use `exists` to leave them out:
+
+```typescript
+// The latest message of each thread, without messages that are not in a thread
+.filter({ thread: { exists: true } })
+.sort('frontmatter.date', 'desc')
+.uniqueBy('frontmatter.thread')
+```
+
+`{ exists: true }` also leaves out documents where the field is an empty list. For a param in an optional part of the path, use `exists` in `scan()`.
+
+### Cost of unique rows
+
+The number of files that `fileMarkdown` opens depends on where the fields come from:
+
+| Sort and unique fields | Files that it opens |
+| --- | --- |
+| All of them are `params` or `file.path` | The first file of each value. When a filter or a search rejects the file, it opens more files of that value, in groups that get larger, until a file matches. With a `limit()`, it stops when it has enough rows |
+| The first sort key is a param, and another field is in the document | Every file that is left after the scan. With a `limit()`, it [stops early](#stopping-early) |
+| The first sort key is in the document | Every file that is left after the scan |
+
+Put the field and the date in the path if you often need the latest document of each group, such as `{package}/{date} {version}.md`.
 
 ## Execution Notes
 
