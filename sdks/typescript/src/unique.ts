@@ -49,8 +49,8 @@ function checkUnique(uniqueBy: unknown, sort: readonly SortKey[]): void {
 }
 
 /**
- * Checks that documents can have the unique fields, when there is no list of
- * fields to check. Every param and frontmatter field can exist.
+ * Checks the unique fields for a resolver that does not know which fields its
+ * documents have. Any name is valid in `params` and `frontmatter`.
  *
  * @throws Error for any other path that a Markdown document does not have, as
  * every row would have the same value
@@ -70,7 +70,8 @@ export function checkDocumentFields(uniqueBy: readonly string[] = []): void {
  * same as null, except in an object, where it is the same as a missing field. The
  * order of an object's fields makes no difference.
  *
- * Other objects, such as a URL, are compared by their text, as in a sort.
+ * Dates are compared by their time. Objects of other classes, such as a URL, are
+ * compared by their text, as in a sort.
  *
  * @throws Error for an object whose text does not show what it contains
  */
@@ -90,7 +91,7 @@ function identify(value: unknown): string {
     return `{${fields.sort().join()}}`
   }
   const text = String(value)
-  // This text, such as "[object Map]", is the same for different values
+  // The default text, such as "[object Map]", is the same for different values
   if (text === Object.prototype.toString.call(value)) {
     throw new Error(`uniqueBy cannot compare values of the type '${text.slice(8, -1)}'`)
   }

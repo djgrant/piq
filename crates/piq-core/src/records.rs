@@ -177,8 +177,8 @@ impl RecordPlan {
     /// unique fields, when piq has to search the records, or when some languages
     /// could not represent the sum.
     pub fn resolver_limit(&self) -> Option<usize> {
-        // A resolver cannot know how many of its records contain the search, or
-        // repeat the values of another one
+        // A resolver cannot know how many of its records piq will leave out, because
+        // they do not contain the search or repeat the values of the unique fields
         if !self.search.is_empty() || !self.unique.is_empty() {
             return None;
         }

@@ -1,8 +1,8 @@
 /**
  * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
  * Rust engine. The cases about filters, groups, offsets, searches and unique fields
- * also run through `staticContent`, which matches in TypeScript. The cases in `records` run
- * through a custom resolver, and also match in TypeScript.
+ * also run through `staticContent`, which matches in TypeScript. The cases in
+ * `records` run through a custom resolver, and also match in TypeScript.
  * See spec/README.md for the case format.
  */
 

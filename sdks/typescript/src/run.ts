@@ -166,8 +166,8 @@ function planFields(
 
   // A limit of 0 needs no records, whatever the offset is
   const end = limit ? offset + limit : limit
-  // A resolver cannot know how many of its records contain the search, or repeat
-  // the values of another one
+  // A resolver cannot know how many of its records piq will leave out, because they
+  // do not contain the search or repeat the values of the unique fields
   const hasLimit = search === undefined && uniqueBy.length === 0 && Number.isSafeInteger(end)
   return {
     select: selected,

@@ -14,9 +14,9 @@
 //! When the first sort key is a directory name, such as `{year}`, directories
 //! are also listed in that order, and only until the result is complete.
 //!
-//! With unique fields, only the first row for each of their values counts. When
-//! these fields and the sort keys all come from the path, a value's other files
-//! are not opened once its first row is known. See `unique`.
+//! With unique fields, only the first row for each combination of their values is
+//! kept. When these fields and the sort keys all come from the path, the other
+//! files with the same values are not opened once that row is known. See `unique`.
 
 mod candidate;
 mod list;
@@ -64,11 +64,11 @@ struct Document {
 #[derive(Default)]
 struct Found {
     documents: Vec<Document>,
-    /// The values of the unique fields that a document already has
+    /// The keys of the documents in `firsts`, from [`Plan::unique_key`]
     seen: HashSet<String>,
-    /// The candidates of the documents that were the first with their values, in the
-    /// order they were read. Only used when the query has unique fields and can stop
-    /// early
+    /// The candidate of the first document that was found for each unique key, in the
+    /// order they were found. Stays empty when the query has no unique fields, or when
+    /// every file has to be read to know the first rows
     firsts: Vec<usize>,
 }
 
@@ -309,7 +309,8 @@ impl Plan {
         };
         // When there is no filter or search, and every sort key comes from the
         // path, the rows that the offset leaves out are known without opening
-        // their files. That is not so here when the unique fields need the files
+        // their files. Queries with unique fields only get here when those fields
+        // or the sort need the files
         let paths_decide = path_keys == self.sort.len() && self.unique.is_empty();
         let unread = match paths_decide && !self.can_reject_documents() {
             true => self.offset,
@@ -434,13 +435,13 @@ impl Plan {
     }
 
     /// With a limit or unique fields, most documents that are read may be dropped,
-    /// so bodies wait until the final rows are known. Otherwise reading each file
-    /// once is cheaper, and so it is when few files are read for a unique row.
+    /// so bodies wait until the final rows are known. Reading each file once is
+    /// cheaper when most of the documents that are read become rows.
     fn defers_bodies(&self) -> bool {
         let sort = self.sort.iter().map(|(field, _)| field);
         let needs_body = |field: &Field| matches!(field, Field::Body(_));
         let drops_documents = match self.is_unique_by_path() {
-            // Without a filter or a search, the files that it opens are the rows
+            // Without a filter or a search, `read_firsts` only opens files of rows
             true => self.limit.is_some() && self.can_reject_documents(),
             false => self.limit.is_some() || !self.unique.is_empty(),
         };

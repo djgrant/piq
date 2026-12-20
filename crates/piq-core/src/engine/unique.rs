@@ -28,7 +28,8 @@ impl Plan {
         unique_key(values.map(|field| self.value(*field, candidate, contents)))
     }
 
-    /// Looks for documents with new unique values, from the index `start` on.
+    /// Adds the documents from the index `start` on to `found.firsts`, except those
+    /// with the same unique values as an earlier document.
     pub(super) fn find_firsts(&self, start: usize, candidates: &[Candidate], found: &mut Found) {
         for document in &found.documents[start..] {
             if found.seen.insert(self.unique_key(document, candidates)) {
@@ -39,8 +40,9 @@ impl Plan {
 
     /// Like [`Plan::read_documents`], for queries that are unique by path.
     ///
-    /// Every batch takes the next files of each value that has no row yet. At first
-    /// this is a single file, and more when the filter or the search rejects it.
+    /// Every batch reads the next files of each unique value that has no row yet. The
+    /// first batch reads a single file for each value. Later batches read more, for
+    /// the values whose files did not pass the filter or the search.
     pub(super) fn read_firsts(
         &self,
         candidates: &mut [Candidate],
@@ -56,14 +58,14 @@ impl Plan {
             self.compare_path_keys(a, b, self.sort.len())
                 .then_with(|| compare_str(&a.path, &b.path))
         });
-        // Candidates with their unique values, in the order of the sort
+        // Indexes of candidates with their unique keys, in the order of the sort
         let mut unread: Vec<(usize, String)> = (start..candidates.len())
             .map(|i| (i, self.key_of(&candidates[i], &Contents::default())))
             .collect();
 
         let mut batch_size = needed - self.count(found);
-        // The rows that the offset leaves out do not need their files, when the
-        // first file of each value is certain to be its row
+        // Without a filter or a search, the first file of each value is its row, so
+        // the rows that the offset leaves out are known without opening their files
         let mut skipped = self.offset.saturating_sub(self.count(found));
         if self.can_reject_documents() {
             batch_size = batch_size.max(FIRST_BATCH);
@@ -71,8 +73,9 @@ impl Plan {
         }
         let mut files_per_value = 1;
         loop {
-            // Once there are enough rows, only files that sort before the last of
-            // them can still change the result
+            // Candidates are in the order of the sort, so a lower index is an earlier
+            // row. Once there are enough rows, only files that sort before the last
+            // of them can still change the result
             let mut firsts = found.firsts.clone();
             firsts.sort_unstable();
             let last = firsts.get(needed - 1).copied().unwrap_or(usize::MAX);

@@ -1,11 +1,11 @@
-//! Tells which rows have the same values in the unique fields of a query.
+//! Identifies rows by their values in the unique fields of a query.
 
 use crate::value::write_json_list;
 use crate::Value;
 use std::borrow::Borrow;
 
-/// Returns text that is the same for two rows when all of their values are the
-/// same. A value that is missing is the same as null.
+/// Returns text that is the same for two rows only when all of their values are
+/// equal. A missing value is the same as null.
 pub fn unique_key(values: impl Iterator<Item = Option<impl Borrow<Value>>>) -> String {
     let mut key = String::new();
     write_json_list(
