@@ -1,0 +1,1323 @@
+[
+  {
+    "name": "uniqueBy keeps the first row for each value, in the order of the sort",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      }
+    ]
+  },
+  {
+    "name": "the unique fields do not have to be selected",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "params.version"
+      ]
+    },
+    "rows": [
+      {
+        "params.version": "2"
+      },
+      {
+        "params.version": "2"
+      },
+      {
+        "params.version": "1"
+      }
+    ]
+  },
+  {
+    "name": "a limit counts unique rows",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "limit": 2,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      }
+    ]
+  },
+  {
+    "name": "an offset leaves out unique rows",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "offset": 1,
+      "limit": 1,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/2.md"
+      }
+    ]
+  },
+  {
+    "name": "a limit of zero with unique fields returns no rows",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "limit": 0,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": []
+  },
+  {
+    "name": "several unique fields keep the first row for each combination",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package",
+        "frontmatter.channel"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/beta/1.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      }
+    ]
+  },
+  {
+    "name": "a filter comes before the unique fields",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "filter": {
+        "status": "beta"
+      },
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/beta/1.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      }
+    ]
+  },
+  {
+    "name": "a scan comes before the unique fields",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "scan": {
+        "version": 1
+      },
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/1.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      },
+      {
+        "file.path": "$BASE/alpha/1.md"
+      }
+    ]
+  },
+  {
+    "name": "a search comes before the unique fields",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "search": "stable",
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/1.md"
+      }
+    ]
+  },
+  {
+    "name": "unique by a field in the frontmatter",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.status"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      }
+    ]
+  },
+  {
+    "name": "unique and sorted by the path",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.package"
+        },
+        {
+          "path": "params.version",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      }
+    ]
+  },
+  {
+    "name": "unique and sorted by the path, with an offset and a limit",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.package"
+        },
+        {
+          "path": "params.version",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "offset": 1,
+      "limit": 1,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      }
+    ]
+  },
+  {
+    "name": "an offset reads only the unique rows that it keeps",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.package"
+        },
+        {
+          "path": "params.version",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "frontmatter.date"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.date": "2026-04-01"
+      },
+      {
+        "frontmatter.date": "2026-01-20"
+      }
+    ]
+  },
+  {
+    "name": "a later file takes the place of one that the filter rejects",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "filter": {
+        "status": "beta"
+      },
+      "sort": [
+        {
+          "path": "params.version",
+          "direction": "desc"
+        },
+        {
+          "path": "params.package",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      },
+      {
+        "file.path": "$BASE/beta/1.md"
+      }
+    ]
+  },
+  {
+    "name": "a later file can be the last row within a limit",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "filter": {
+        "status": "beta"
+      },
+      "sort": [
+        {
+          "path": "params.version",
+          "direction": "desc"
+        },
+        {
+          "path": "params.package",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.package"
+      ],
+      "limit": 2,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      }
+    ]
+  },
+  {
+    "name": "sorted by the path and unique by the frontmatter, with a limit",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.version",
+          "direction": "desc"
+        },
+        {
+          "path": "params.package",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.status"
+      ],
+      "limit": 2,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      }
+    ]
+  },
+  {
+    "name": "sort keys from the path and the frontmatter decide the first row",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.version",
+          "direction": "desc"
+        },
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.status"
+      ],
+      "limit": 2,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      }
+    ]
+  },
+  {
+    "name": "rows that tie are unique in the order of their paths",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.version",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.version"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/alpha/1.md"
+      }
+    ]
+  },
+  {
+    "name": "unique by the file path keeps every row",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "uniqueBy": [
+        "file.path"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/alpha/1.md"
+      },
+      {
+        "file.path": "$BASE/alpha/2.md"
+      },
+      {
+        "file.path": "$BASE/beta/1.md"
+      },
+      {
+        "file.path": "$BASE/beta/2.md"
+      },
+      {
+        "file.path": "$BASE/gamma/1.md"
+      }
+    ]
+  },
+  {
+    "name": "an empty list of unique fields has no effect",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.package",
+          "direction": "desc"
+        },
+        {
+          "path": "params.version"
+        }
+      ],
+      "uniqueBy": [],
+      "limit": 2,
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/gamma/1.md"
+      },
+      {
+        "file.path": "$BASE/beta/1.md"
+      }
+    ]
+  },
+  {
+    "name": "documents without a unique field, and those with null, have the same value",
+    "files": {
+      "a.md": "---\nv: 1\n---\n",
+      "b.md": "---\n---\n",
+      "c.md": "---\nv: null\n---\n",
+      "d.md": "---\n---\n",
+      "e.md": "---\nv: 2\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "empty text and an empty list are not missing values",
+    "files": {
+      "a.md": "---\n---\n",
+      "b.md": "---\nv: \"\"\n---\n",
+      "c.md": "---\nv: []\n---\n",
+      "d.md": "---\nv: \"\"\n---\n",
+      "e.md": "---\nv: []\n---\n",
+      "f.md": "---\nv: {}\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "unique values do not convert types",
+    "files": {
+      "a.md": "---\nv: 1\n---\n",
+      "b.md": "---\nv: \"1\"\n---\n",
+      "c.md": "---\nv: true\n---\n",
+      "d.md": "---\nv: \"true\"\n---\n",
+      "e.md": "---\nv: \"null\"\n---\n",
+      "f.md": "---\nv: null\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "unique numbers can be written in other forms",
+    "files": {
+      "a.md": "---\nv: 10\n---\n",
+      "b.md": "---\nv: 1e1\n---\n",
+      "c.md": "---\nv: 10.0\n---\n",
+      "d.md": "---\nv: 0xA\n---\n",
+      "e.md": "---\nv: -0\n---\n",
+      "f.md": "---\nv: 0\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "unique text is exact",
+    "files": {
+      "a.md": "---\nv: a\n---\n",
+      "b.md": "---\nv: A\n---\n",
+      "c.md": "---\nv: é\n---\n",
+      "d.md": "---\nv: \"é\"\n---\n",
+      "e.md": "---\nv: \"a \"\n---\n",
+      "f.md": "---\nv: a\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "unique lists compare every item in order",
+    "files": {
+      "a.md": "---\nv: [a, b]\n---\n",
+      "b.md": "---\nv: [b, a]\n---\n",
+      "c.md": "---\nv: [a, b]\n---\n",
+      "d.md": "---\nv: [a]\n---\n",
+      "e.md": "---\nv: a\n---\n",
+      "f.md": "---\nv: \"a,b\"\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "d"
+      },
+      {
+        "params.id": "e"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "the order of fields in a unique object makes no difference",
+    "files": {
+      "a.md": "---\nv: { x: 1, y: 2 }\n---\n",
+      "b.md": "---\nv: { y: 2, x: 1 }\n---\n",
+      "c.md": "---\nv: { x: 1 }\n---\n",
+      "d.md": "---\nv: { x: 1, y: null }\n---\n"
+    },
+    "collection": {
+      "path": "{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.v"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "c"
+      },
+      {
+        "params.id": "d"
+      }
+    ]
+  },
+  {
+    "name": "files without an optional param have the same unique value",
+    "files": {
+      "a.md": "",
+      "b.md": "",
+      "x/a.md": "",
+      "x/b.md": ""
+    },
+    "collection": {
+      "path": "<{dir}/>{id}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "params.dir"
+        },
+        {
+          "path": "params.id",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.dir"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "b"
+      }
+    ]
+  },
+  {
+    "name": "unique rows have their own body",
+    "files": {
+      "x/1.md": "---\nn: 1\n---\none",
+      "x/2.md": "---\nn: 2\n---\ntwo",
+      "y/1.md": "---\nn: 3\n---\none"
+    },
+    "collection": {
+      "path": "{dir}/{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.dir"
+      ],
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "one"
+      },
+      {
+        "body.raw": "two"
+      }
+    ]
+  },
+  {
+    "name": "unique by the body",
+    "files": {
+      "x/1.md": "---\nn: 1\n---\none",
+      "x/2.md": "---\nn: 2\n---\ntwo",
+      "y/1.md": "---\nn: 3\n---\none"
+    },
+    "collection": {
+      "path": "{dir}/{id}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "body.raw"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "rows": [
+      {
+        "file.path": "$BASE/y/1.md"
+      },
+      {
+        "file.path": "$BASE/x/2.md"
+      }
+    ]
+  },
+  {
+    "name": "uniqueBy without a sort is an error",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "uniqueBy": [
+        "params.package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "uniqueBy with a limit of zero still needs a sort",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "uniqueBy": [
+        "params.package"
+      ],
+      "limit": 0,
+      "select": [
+        "file.path"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "uniqueBy rejects a wildcard",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.*"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "uniqueBy rejects a param that the pattern does not have",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "params.pakage"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "uniqueBy rejects an unknown namespace",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "package"
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "uniqueBy rejects an empty path",
+    "files": {
+      "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
+      "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/1.md": "---\ndate: 2026-02-01\nstatus: beta\nchannel: npm\n---\n",
+      "beta/2.md": "---\ndate: 2026-04-01\nstatus: stable\nchannel: web\n---\n",
+      "gamma/1.md": "---\ndate: 2026-01-20\nstatus: beta\nchannel: web\n---\n"
+    },
+    "collection": {
+      "path": "{package}/{version}.md"
+    },
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.date",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        ""
+      ],
+      "select": [
+        "file.path"
+      ]
+    },
+    "error": {}
+  }
+]

@@ -2768,5 +2768,473 @@
       ]
     },
     "error": {}
+  },
+  {
+    "name": "a resolver receives the unique fields that it needs, and no limit",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 4
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "e"
+        }
+      },
+      {
+        "params": {
+          "id": "f"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 0
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.from"
+      ],
+      "offset": 1,
+      "limit": 2,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.n",
+        "frontmatter.from"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "a resolver receives no limit with unique fields, also when it is zero",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 4
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "e"
+        }
+      },
+      {
+        "params": {
+          "id": "f"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 0
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.from"
+      ],
+      "limit": 0,
+      "select": [
+        "params.id"
+      ]
+    },
+    "resolver": {
+      "fields": [
+        "params.id",
+        "frontmatter.n",
+        "frontmatter.from"
+      ],
+      "limit": null
+    },
+    "rows": []
+  },
+  {
+    "name": "records are unique after the filter",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 4
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "e"
+        }
+      },
+      {
+        "params": {
+          "id": "f"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 0
+        }
+      }
+    ],
+    "query": {
+      "filter": {
+        "n": {
+          "lt": 4
+        }
+      },
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.from"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "f"
+      }
+    ]
+  },
+  {
+    "name": "records that tie are unique in the order of the resolver",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": "a"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": "b"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 3
+        }
+      },
+      {
+        "params": {
+          "id": "c"
+        },
+        "frontmatter": {
+          "from": "sam",
+          "n": 4
+        }
+      },
+      {
+        "params": {
+          "id": "d"
+        },
+        "frontmatter": {
+          "from": "alex",
+          "n": 2
+        }
+      },
+      {
+        "params": {
+          "id": "e"
+        }
+      },
+      {
+        "params": {
+          "id": "f"
+        },
+        "frontmatter": {
+          "from": null,
+          "n": 0
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.from"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.from"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      },
+      {
+        "params.id": "a"
+      },
+      {
+        "params.id": "e"
+      }
+    ]
+  },
+  {
+    "name": "unique params of records do not convert types",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "id": 1
+        },
+        "frontmatter": {
+          "n": 0
+        }
+      },
+      {
+        "params": {
+          "id": "1"
+        },
+        "frontmatter": {
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "id": 1
+        },
+        "frontmatter": {
+          "n": 2
+        }
+      }
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n"
+        }
+      ],
+      "uniqueBy": [
+        "params.id"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": 1
+      },
+      {
+        "params.id": "1"
+      }
+    ]
+  },
+  {
+    "name": "records cannot be unique by an unknown field",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.form"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "records cannot be unique by a wildcard",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "sort": [
+        {
+          "path": "frontmatter.n",
+          "direction": "desc"
+        }
+      ],
+      "uniqueBy": [
+        "frontmatter.*"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "unique records need a sort",
+    "fields": [
+      "params.id",
+      "frontmatter.from",
+      "frontmatter.n"
+    ],
+    "query": {
+      "uniqueBy": [
+        "frontmatter.from"
+      ],
+      "select": [
+        "params.id"
+      ]
+    },
+    "error": {}
   }
 ]

@@ -44,7 +44,7 @@ Some rules apply to every case:
 - A repeated frontmatter key keeps its first value.
 - Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
 - `scan` and `filter` follow the rules in [Filters](#filters) and [Groups](#groups), and `search` those in [Search](#search).
-- `offset` and `limit` follow the rules in [Offset and limit](#offset-and-limit).
+- `uniqueBy` follows the rules in [Unique fields](#unique-fields), and `offset` and `limit` those in [Offset and limit](#offset-and-limit).
 - A param never matches a name that starts with a dot, even when a scan asks for that name. The pattern itself can contain the dot.
 - Accented letters in paths can be one character, or a letter and an accent. Both forms match each other, and params are always returned in the first form (NFC). `file.path` is unchanged.
 - `$BASE` in an expected value stands for the collection's base.
@@ -227,7 +227,38 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 
 **Repeated searches** all have to match, as repeated filters do. An API or a command that lets people search several times joins the texts with a space between them, because a query only has one `search`. Joining must not hide an error. A text without any terms, or with an odd number of double quotes, is an error by itself, so it must not be joined with another text.
 
-**Files** are only opened when they are left after the scan. A search opens all of those, unless the query has enough rows for its limit. It also finds plain Markdown. When only the search needs the frontmatter, a file without a frontmatter block has no fields. It stays an error when the filter, the selection or the sort needs the frontmatter. Frontmatter that is malformed or not closed is always an error in a search, also when the params contain every term.
+**Files** are only opened when they are left after the scan. A search opens all of those, unless the query has enough rows for its limit. It also finds plain Markdown. When only the search needs the frontmatter, a file without a frontmatter block has no fields. It stays an error when the filter, the selection, the sort or a unique field needs the frontmatter. Frontmatter that is malformed or not closed is always an error in a search, also when the params contain every term.
+
+### Unique fields
+
+`uniqueBy` is a list of paths, such as `["params.package"]`. Only the first row for each value of the field is returned, in the order of the sort. This query returns the latest release of each package:
+
+```json
+{
+  "sort": [{ "path": "frontmatter.date", "direction": "desc" }],
+  "uniqueBy": ["params.package"],
+  "select": ["params.version"]
+}
+```
+
+With several paths, the first row for each combination of their values is returned. The fields do not have to be selected. An empty list has no effect.
+
+**Two values are the same** when they have the same type and are equal. Types are not converted, so the number 1 and the text `"1"` are different.
+
+- A field that is missing and a field that is null have the same value. Only the first document without the field is therefore returned. Empty text, an empty list and an empty object are other values.
+- Text is compared exactly, including case and the form of its accents. Params from a path always have the same form.
+- Numbers are compared as numbers, so `10` and `1e1` are the same, and so are `0` and `-0`.
+- Lists are the same when they have the same items in the same order. An item that is null is a value.
+- Objects are the same when they have the same fields with the same values, in any order. Inside an object, a field that is null is different from a field that is missing.
+
+**These are errors**, even when no file matches the query:
+
+- A query with unique fields and no `sort`, as it would not be clear which row is the first.
+- A path that ends in `.*`, or that is not a namespace and a name.
+- A param that the pattern does not have, and any other path that cannot exist, as every row would have the same value. `staticContent` has no pattern, so it treats such a param as missing from every item. The engine cannot know which frontmatter fields exist. Only the `piq` command checks their names, when the collection lists them.
+- A value that is not a list of texts, which includes null.
+
+**Files.** When the sort keys and the unique fields all come from the path, the engine opens no other file for a value once it has found the first row. With a limit, it also stops when it has enough rows. Otherwise it opens every file that the scan keeps, unless the first sort key comes from the path and the query has a limit.
 
 ### Offset and limit
 
@@ -237,8 +268,9 @@ A query does these steps in this order:
 
 1. Apply `scan`, `filter` and `search`.
 2. Sort, with the file path to order rows that tie.
-3. Leave out the first `offset` rows.
-4. Return the first `limit` of the rows that remain.
+3. Keep the first row for each value of the [unique fields](#unique-fields), if the query has any.
+4. Leave out the first `offset` rows.
+5. Return the first `limit` of the rows that remain.
 
 An offset past the last row returns no rows, and is not an error. A limit of 0 always returns no rows.
 
@@ -280,18 +312,20 @@ A query runs in this order:
 
 **Fields.** The resolver lists the full path of each of its fields, such as `frontmatter.from`. The namespaces are `params`, `frontmatter`, `body` and `file`. A path that ends in `.*` is an error in this list.
 
-- A query that uses any other field is an error, in `select`, `scan`, `filter` or `sort`. This includes a scan for null, and a wildcard for a namespace without fields.
+- A query that uses any other field is an error, in `select`, `scan`, `filter`, `sort` or `uniqueBy`. This includes a scan for null, and a wildcard for a namespace without fields.
 - Only a whole namespace has a wildcard, such as `frontmatter.*`. `frontmatter.a.*` is an unknown field.
 - A wildcard in `select` stands for the fields in the list. Values that the resolver does not list are ignored.
-- The resolver receives each field that the query selects, filters or sorts by once, with wildcards expanded. It also receives every field that piq [searches](#searching-records).
+- The resolver receives each field that the query selects, filters, sorts by or is unique by once, with wildcards expanded. It also receives every field that piq [searches](#searching-records).
 
-**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, when the sum is larger than 2<sup>53</sup> − 1, or when piq has to search the records. In the last case, the resolver cannot know how many of its records contain the search. To keep the rule simple, this includes a limit of 0. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does, and its own search if it has one.
+**Limit.** The resolver receives the sum of the offset and the limit. 0 stays 0. It receives no limit when the query has none, when the sum is larger than 2<sup>53</sup> − 1, when piq has to search the records, or when the query has [unique fields](#unique-fields). In the last two cases, the resolver cannot know how many of its records piq leaves out. To keep the rule simple, this includes a limit of 0. A resolver can only stop at the limit when it has applied every filter and the sort exactly as piq does, and its own search if it has one.
+
+**Unique fields.** The resolver does not receive `uniqueBy`. It only receives these fields in its list of fields, and piq keeps the first record for each value.
 
 **Records.** A record groups its values by namespace. A namespace can be missing or null when the record has no values in it.
 
 - Records that tie on every sort key keep the order in which the resolver returned them. Without a `sort`, all records do. Their `file.path` does not affect this.
 - Values are returned as the resolver gave them. Params can be numbers or booleans, and their accents keep their form.
-- A scan tests a param as the text that JavaScript's `String()` gives, in NFC. A param that is null counts as missing. A `sort` uses the value itself, so params that are numbers sort as numbers.
+- A scan tests a param as the text that JavaScript's `String()` gives, in NFC. A param that is null counts as missing. A `sort` uses the value itself, so params that are numbers sort as numbers. Unique fields also use the value itself.
 
 #### Searching records
 
@@ -299,8 +333,8 @@ A resolver declares whether it does its own search, such as Gmail's. This is a p
 
 | | Piq searches (`searches` is false) | The resolver searches (`searches` is true) |
 | --- | --- | --- |
-| `fields` for the resolver | Those that the query selects, filters or sorts by, and every field in the resolver's list that piq searches | Those that the query selects, filters or sorts by |
-| `limit` for the resolver | None | The sum of the offset and the limit |
+| `fields` for the resolver | Those that the query selects, filters, sorts by or is unique by, and every field in the resolver's list that piq searches | Those that the query selects, filters, sorts by or is unique by |
+| `limit` for the resolver | None | The sum of the offset and the limit, or none with unique fields |
 | `body.raw` | The resolver has to list it, and the records need it | Only needed when the query uses it |
 
 The property has no effect on a query without a search. An invalid search is an error in both cases.
@@ -324,7 +358,7 @@ Cases only cover what someone thought of, so other tests run random queries on r
 
 | Test | Checks |
 | --- | --- |
-| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result. Scans, filters and searches only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit or does its own search. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result, also with unique fields. Scans, filters and searches only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit or does its own search. Damaged files and invalid patterns never cause a crash |
 | `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
@@ -401,13 +435,15 @@ To query such a collection, piq runs the generator again with `PIQ_QUERY` set:
 }
 ```
 
-`scan` and `filter` can be [groups](#groups). `limit` is null when the query does not have one. When the query has a [search](#search), `search` is its text. Otherwise the key is missing.
+`scan` and `filter` can be [groups](#groups). `limit` is null when the query does not have one. When the query has a [search](#search), `search` is its text. Otherwise the key is missing. The same applies to `uniqueBy`, which is the list of [unique fields](#unique-fields).
 
-The generator must follow the same rules as the engine. An invalid filter, group or search is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the search, the sort and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
+The generator must follow the same rules as the engine. An invalid filter, group or search is an error, and so is a key in `query` that the generator does not know, as ignoring it would return the wrong rows. The generator must apply the scan, the filter, the search, the sort, the unique fields and the limit, in this order. It then has to write documents to `PIQ_OUTPUT` with their values grouped by namespace:
 
 ```json
 { "rows": [{ "params": { "id": "docs" } }] }
 ```
+
+**The answer to a query with `uniqueBy` has to repeat that list**, as `"uniqueBy": ["params.package"]` beside `rows`. This confirms that the generator applied it. Without the list, or with another one, piq reports an error and shows no rows, because an older generator could ignore the key and return rows that are not unique.
 
 piq shows what the generator prints, on stderr. A generator has to print the warnings of a resolver, as the answer only has rows.
 

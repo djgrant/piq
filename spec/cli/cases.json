@@ -34,6 +34,7 @@
       "--filter k[:op]=v",
       "icontains",
       "--offset n",
+      "--unique-by a,b",
       "{\"any\": ",
       "--search text"
     ]
@@ -1825,6 +1826,136 @@
     "stdout": "",
     "stderrContains": [
       "other"
+    ]
+  },
+  {
+    "name": "--unique-by keeps the first row for each value",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "frontmatter.priority",
+      "--unique-by",
+      "frontmatter.status"
+    ],
+    "stdout": "second-note\nfirst-note\n"
+  },
+  {
+    "name": "--unique-by takes several paths",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "params.slug",
+      "--unique-by",
+      "params.year, frontmatter.status"
+    ],
+    "stdout": "first-note\nsecond-note\nthird-note\n"
+  },
+  {
+    "name": "--unique-by can be repeated",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "params.slug",
+      "--unique-by",
+      "params.year",
+      "--unique-by",
+      "frontmatter.status"
+    ],
+    "stdout": "first-note\nsecond-note\nthird-note\n"
+  },
+  {
+    "name": "--unique-by comes before --limit",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "params.slug",
+      "--unique-by",
+      "params.year",
+      "--limit",
+      "2"
+    ],
+    "stdout": "first-note\nthird-note\n"
+  },
+  {
+    "name": "--unique-by needs a --sort",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--unique-by",
+      "params.year"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Add a --sort"
+    ]
+  },
+  {
+    "name": "--unique-by rejects an unknown path",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "params.slug",
+      "--unique-by",
+      "params.yaer"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "Unknown unique-by path 'params.yaer'"
+    ]
+  },
+  {
+    "name": "--unique-by rejects a wildcard",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "params.slug",
+      "--unique-by",
+      "params.*"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "uniqueBy needs the path of a field"
+    ]
+  },
+  {
+    "name": "--unique-by rejects an empty path",
+    "args": [
+      "notes",
+      "--select",
+      "params.slug",
+      "--raw",
+      "--sort",
+      "params.slug",
+      "--unique-by",
+      ""
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--unique-by expects one or more paths"
     ]
   }
 ]
