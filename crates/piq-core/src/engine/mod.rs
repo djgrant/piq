@@ -1,7 +1,9 @@
 //! Query execution.
 //!
 //! Files are listed, matched against the path pattern, read and filtered,
-//! then sorted and limited. Two rules keep the number of opened files low:
+//! then sorted and limited. A directory is not listed when its name, and the
+//! names above it, give params that the scan rules out. Two rules keep the
+//! number of opened files low:
 //!
 //! - Files are not opened when the path has everything the query needs.
 //! - With a limit, and when the leading sort keys come from the path, files
@@ -30,7 +32,7 @@ use crate::unicode::{compose, is_composed};
 use crate::value::{compare, compare_present, compare_str};
 use crate::{BodyPart, Direction, Error, Rows, Value};
 use candidate::Candidate;
-use list::Dir;
+use list::{Dir, Variants};
 use parallel::parallel_map;
 use read::Contents;
 use std::borrow::Cow;
@@ -43,6 +45,8 @@ use std::time::{Duration, Instant};
 pub struct Stats {
     /// Files found in directories that the pattern can match
     pub listed: usize,
+    /// Directories whose entries were read
+    pub dirs_listed: usize,
     /// Times a file was opened
     pub opened: usize,
     pub bytes_read: usize,
@@ -78,7 +82,7 @@ struct Listing {
     dirs: Vec<Dir>,
     /// How many pattern segments the directories match
     depth: usize,
-    variants: Vec<Vec<Segment>>,
+    variants: Variants,
 }
 
 /// The fewest files to read before checking whether the limit is met.
@@ -111,11 +115,13 @@ impl Plan {
 
         let mut candidates: Vec<Candidate> = vec![];
         let mut found = Found::default();
-        let mut listing = self.start_listing()?;
+        let mut listing = self.start_listing(&mut stats)?;
         let mut batch = 1;
         while !listing.dirs.is_empty() {
-            let paths = self.list(&mut listing, batch)?;
+            let listed = self.list(&mut listing, batch)?;
+            let paths = listed.files;
             stats.listed += paths.len();
+            stats.dirs_listed += listed.dirs;
             stats.list_time += lap();
 
             let start = candidates.len();
@@ -180,7 +186,7 @@ impl Plan {
     /// Finds the directories to start listing from. There is usually just the
     /// base. When the first sort key is a directory's name, there is an entry
     /// for each of those directories, in sort order.
-    fn start_listing(&self) -> Result<Listing, Error> {
+    fn start_listing(&self, stats: &mut Stats) -> Result<Listing, Error> {
         // An absent base is most likely a typo, so it is an error. Absent
         // subdirectories only mean that no file matches
         std::fs::read_dir(&self.dir).map_err(|e| list::list_error(&self.dir, e))?;
@@ -199,13 +205,17 @@ impl Plan {
             }
         }
         let variants = self.pattern.variants(&exact, &required);
+        let variants = Variants::new(variants, &self.scan, self.pattern.params.len());
 
-        if let Some((parent, depth, direction)) = self.sorted_level(&variants, &exact) {
+        if let Some((parent, depth, direction)) = self.sorted_level(&variants.segments, &exact) {
             let names = list::list_dir_names(&self.dir.join(&parent));
+            stats.dirs_listed += 1;
             // Two directories can have the same name in different forms, and
             // then their documents sort together
             let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));
             if let Some(mut names) = names {
+                let above = list::composed_names(&parent);
+                names.retain(|name| !variants.allowed(vec![0], &above, name, depth).is_empty());
                 // The next directory to list is taken from the end
                 names.sort_unstable_by(|a, b| {
                     compare_present(Some(b), Some(a), direction, |a, b| compare_str(a, b))
@@ -257,7 +267,7 @@ impl Plan {
     }
 
     /// Lists files below the next `batch` directories.
-    fn list(&self, listing: &mut Listing, batch: usize) -> Result<Vec<String>, Error> {
+    fn list(&self, listing: &mut Listing, batch: usize) -> Result<list::Listed, Error> {
         let next = listing
             .dirs
             .split_off(listing.dirs.len().saturating_sub(batch));

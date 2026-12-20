@@ -32,9 +32,24 @@ pub struct Segment(Vec<Token>);
 enum Token {
     /// Text from the pattern
     Literal(String),
-    /// The only value that a scan accepts for a param
-    Exact(String),
-    Any,
+    /// A param, and the only value that a scan accepts for it, if there is one
+    Param {
+        index: usize,
+        exact: Option<String>,
+        /// Whether the param has its own regex
+        constrained: bool,
+    },
+}
+
+/// What a directory's name says about the params in its segment.
+#[derive(Debug, PartialEq)]
+pub enum Values<'a> {
+    /// The value of each param in the segment, by index
+    Known(Vec<(usize, &'a str)>),
+    /// The pattern's own regex decides where the params end
+    Unknown,
+    /// The segment cannot match the name
+    NoMatch,
 }
 
 #[derive(Clone)]
@@ -188,9 +203,11 @@ impl PathPattern {
                 .iter()
                 .map(|p| match p {
                     Part::Literal(s) => Token::Literal(s.clone()),
-                    Part::Param { index, .. } => {
-                        exact[*index].clone().map_or(Token::Any, Token::Exact)
-                    }
+                    Part::Param { index, constraint } => Token::Param {
+                        index: *index,
+                        exact: exact[*index].clone(),
+                        constrained: constraint.is_some(),
+                    },
                 })
                 .collect();
             let omittable = chunk.optional
@@ -298,7 +315,7 @@ fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
     };
     for token in tokens {
         match token {
-            token @ (Token::Any | Token::Exact(_)) => push(&mut segments, token),
+            token @ Token::Param { .. } => push(&mut segments, token),
             Token::Literal(s) => {
                 for (i, piece) in s.split('/').enumerate() {
                     if i > 0 {
@@ -317,7 +334,7 @@ fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
 impl Segment {
     /// Reports whether one param makes up the whole segment.
     pub fn is_any(&self) -> bool {
-        self.0 == [Token::Any]
+        matches!(self.0.as_slice(), [Token::Param { exact: None, .. }])
     }
 
     /// Returns the name when the pattern has no params here. Leaves out names
@@ -332,9 +349,17 @@ impl Segment {
     /// Returns the name when only one name can match.
     pub fn known(&self) -> Option<&str> {
         match self.0.as_slice() {
-            [Token::Literal(s) | Token::Exact(s)] => Some(s),
+            [Token::Literal(s)] | [Token::Param { exact: Some(s), .. }] => Some(s),
             _ => None,
         }
+    }
+
+    /// Returns the indexes of the params in the segment.
+    pub fn params(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().filter_map(|token| match token {
+            Token::Param { index, .. } => Some(*index),
+            Token::Literal(_) => None,
+        })
     }
 
     /// Tests a directory entry's composed name. This can accept names the full pattern
@@ -349,14 +374,120 @@ impl Segment {
         if let Some(known) = self.known() {
             return name == known;
         }
-        if let Some(Token::Literal(s) | Token::Exact(s)) = first {
-            if !name.starts_with(s.as_str()) {
+        fn text(token: Option<&Token>) -> Option<&str> {
+            match token? {
+                Token::Literal(s) => Some(s),
+                Token::Param { exact, .. } => exact.as_deref(),
+            }
+        }
+        if let Some(s) = text(first) {
+            if !name.starts_with(s) {
                 return false;
             }
         }
-        match self.0.last() {
-            Some(Token::Literal(s) | Token::Exact(s)) => name.ends_with(s.as_str()),
-            _ => true,
+        text(self.0.last()).is_none_or(|s| name.ends_with(s))
+    }
+
+    /// Finds the values that [`PathPattern::captures`] gives the params of this
+    /// segment, when it matches a path through a directory with this composed
+    /// name.
+    ///
+    /// Params cannot contain `/`, so the rest of the path cannot change where
+    /// they end. Like the pattern, each param takes the shortest text that lets
+    /// the rest of the segment match. A param with its own regex can take
+    /// another length, so its values are only known when it is the only param
+    /// in the segment.
+    pub fn values<'a>(&self, name: &'a str) -> Values<'a> {
+        let params = self.0.iter().filter_map(|token| match token {
+            Token::Param { constrained, .. } => Some(*constrained),
+            Token::Literal(_) => None,
+        });
+        let (count, constrained) = params.fold((0, false), |(n, any), c| (n + 1, any || c));
+        if count > 1 && constrained {
+            return Values::Unknown;
         }
+        let mut found = vec![];
+        match match_tokens(&self.0, name, 0, &mut found) {
+            true => Values::Known(found),
+            false => Values::NoMatch,
+        }
+    }
+}
+
+/// Matches tokens against the whole of `name` from `at`, and adds the value of
+/// each param to `found`.
+fn match_tokens<'a>(
+    tokens: &[Token],
+    name: &'a str,
+    at: usize,
+    found: &mut Vec<(usize, &'a str)>,
+) -> bool {
+    let Some((token, rest)) = tokens.split_first() else {
+        return at == name.len();
+    };
+    match token {
+        Token::Literal(s) => {
+            name[at..].starts_with(s.as_str()) && match_tokens(rest, name, at + s.len(), found)
+        }
+        Token::Param { index, .. } => {
+            let ends = name[at..]
+                .char_indices()
+                .map(|(i, c)| at + i + c.len_utf8());
+            for end in ends {
+                found.push((*index, &name[at..end]));
+                if match_tokens(rest, name, end, found) {
+                    return true;
+                }
+                found.pop();
+            }
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PathPattern, Values};
+
+    /// Returns what a directory's name says about the params of the first segment.
+    fn values<'a>(pattern: &str, name: &'a str) -> Values<'a> {
+        let pattern = PathPattern::parse(pattern).unwrap();
+        let params = pattern.params.len();
+        let variants = pattern.variants(&vec![None; params], &vec![false; params]);
+        variants[0][0].values(name)
+    }
+
+    #[test]
+    fn directory_names_give_the_values_that_paths_do() {
+        for (pattern, name) in [
+            ("box-{box}/{slug}.md", "box-INBOX"),
+            ("{a}-{b}/{slug}.md", "x-y-z"),
+            ("{a}-{b}-{c}/{slug}.md", "x--y-z"),
+            ("{date}< {time}>/{slug}.md", "a b c"),
+            ("{year:[0-9]+}/{slug}.md", "2024"),
+        ] {
+            let path = format!("{name}/slug.md");
+            let pattern_value = PathPattern::parse(pattern).unwrap();
+            let captures = pattern_value.captures(&path).unwrap();
+            let Values::Known(values) = values(pattern, name) else {
+                panic!("{pattern} {name}");
+            };
+            for (index, value) in values {
+                let (start, end) = captures[index].unwrap();
+                assert_eq!(
+                    value,
+                    &path[start as usize..end as usize],
+                    "{pattern} {name}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn some_directory_names_do_not_decide_the_values() {
+        assert_eq!(values("box-{box}/{slug}.md", "box-"), Values::NoMatch);
+        assert_eq!(values("{a}-{b}/{slug}.md", "x-"), Values::NoMatch);
+        // The regex of a param decides where it ends
+        assert_eq!(values("{a:x+}{b}/{slug}.md", "xxy"), Values::Unknown);
     }
 }

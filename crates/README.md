@@ -20,7 +20,7 @@ piq.config.swift ─ Swift ───────┘    (cache)                �
 Inside `piq-core`, a query passes through these modules:
 
 1. `plan` turns names such as `params.slug` into indexes.
-2. `engine/list` lists files, and skips directories that the path pattern cannot match.
+2. `engine/list` lists files. It skips directories that the path pattern cannot match, and those whose names give params that the scan rules out.
 3. `path_pattern` extracts params from each path.
 4. `engine/read` opens files and uses `document` to parse only the fields the plan needs. `search` looks for words in the documents that pass the filter.
 5. `engine` sorts, leaves out rows that are not unique, applies the offset and the limit, and decides when it can stop listing and reading. `engine/unique` avoids opening files that cannot be the first row for their value.

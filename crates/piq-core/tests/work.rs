@@ -130,9 +130,10 @@ fn scans_in_groups_rule_out_files_before_they_are_opened() {
             ALL,
             3 * YEARS,
         ),
+        // Each item only accepts one folder
         (
             json!({ "any": [{ "year": 2020, "id": "001" }, { "year": 2021, "id": { "lt": 2 } }] }),
-            ALL,
+            2 * FILES_PER_YEAR,
             3,
         ),
         // Exact scans that always have to match limit what is listed
@@ -152,6 +153,47 @@ fn scans_in_groups_rule_out_files_before_they_are_opened() {
         let (rows, stats) = run(&dir, query);
         let actual = (rows, stats.listed, stats.opened);
         assert_eq!(actual, (expected, listed, expected), "{scan}");
+    }
+}
+
+#[test]
+fn scans_rule_out_folders_before_they_are_listed() {
+    let dir = archive();
+    // The base, and the folders that the scan accepts
+    for (scan, folders) in [
+        (json!({}), YEARS),
+        (json!({ "year": { "gte": 2023 } }), 2),
+        (json!({ "year": { "gt": "2021", "lt": "2023" } }), 1),
+        (
+            json!({ "year": { "contains": "02", "ignoreCase": true } }),
+            YEARS,
+        ),
+        (json!({ "year": { "contains": "22" } }), 1),
+        (json!({ "year": { "in": [2020, "2024", "1999"] } }), 2),
+        (json!({ "year": { "not": { "in": [2020, 2021] } } }), 3),
+        (json!({ "year": { "exists": false } }), 0),
+        (
+            json!({ "any": [{ "year": 2020 }, { "year": { "lt": 2022 } }] }),
+            2,
+        ),
+        (json!({ "any": [{ "year": 2020 }, { "id": "001" }] }), YEARS),
+        (
+            json!({ "all": [{ "year": { "gte": 2021 } }, { "year": { "lte": 2022 } }] }),
+            2,
+        ),
+    ] {
+        let query = json!({ "select": ["params.id"], "scan": scan });
+        let (rows, stats) = run(&dir, query);
+        // A scan on the year alone keeps every file in the folders it lists
+        let listed = folders * FILES_PER_YEAR;
+        assert_eq!(
+            (stats.dirs_listed, stats.listed),
+            (1 + folders, listed),
+            "{scan}"
+        );
+        if !scan.to_string().contains("id") {
+            assert_eq!(rows, listed, "{scan}");
+        }
     }
 }
 

@@ -47,6 +47,26 @@ impl Condition {
             Self::All(items) => items.iter().all(|item| item.matches(test)),
         }
     }
+
+    /// Returns whether the condition matches when only some values are known.
+    /// `test` returns `None` for a value that is not known, and the result is
+    /// `None` when the known values do not decide it.
+    pub fn decide(&self, test: &impl Fn(usize, &Constraint) -> Option<bool>) -> Option<bool> {
+        let (items, decisive) = match self {
+            Self::Test(index, constraint) => return test(*index, constraint),
+            Self::Any(items) => (items, true),
+            Self::All(items) => (items, false),
+        };
+        let mut decided = true;
+        for item in items {
+            match item.decide(test) {
+                Some(result) if result == decisive => return Some(decisive),
+                Some(_) => {}
+                None => decided = false,
+            }
+        }
+        decided.then_some(!decisive)
+    }
 }
 
 /// A query that is ready to run against a collection.
