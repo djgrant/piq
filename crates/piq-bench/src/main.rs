@@ -82,8 +82,9 @@ fn main() {
             let (rows, stats) = last;
             let ms = |time: std::time::Duration| time.as_secs_f64() * 1e3;
             println!(
-                "{{\"samples\":{samples},\"rows\":{rows},\"listed\":{},\"opened\":{},\
+                "{{\"samples\":{samples},\"rows\":{rows},\"dirsListed\":{},\"listed\":{},\"opened\":{},\
                  \"listMs\":{:.3},\"matchMs\":{:.3},\"readMs\":{:.3},\"finishMs\":{:.3}}}",
+                stats.dirs_listed,
                 stats.listed,
                 stats.opened,
                 ms(stats.list_time),
