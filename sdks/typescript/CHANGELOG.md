@@ -1,5 +1,56 @@
 # piqit
 
+## 1.1.0
+
+### Minor Changes
+
+- 5478aea: `search()` finds documents that contain every word of a text, in any order. Double quotes find a phrase, also when it is wrapped over several lines:
+
+  ```ts
+  const rows = await piq
+    .from(messages)
+    .filter({ from: { contains: "acme" } })
+    .search('"door code" office')
+    .select("file.path")
+    .exec();
+  ```
+
+  It looks in the params, in the frontmatter fields that are text or a list of text, and in the body as it is written. Each word can be in a different place. It finds whole words and ignores case. Files without frontmatter are searched too.
+
+  A search with a sort on params and a limit stops reading files when it has enough rows.
+
+  The `piq` command has it too, as `--search '"door code" office'`.
+
+  With `staticContent`, every item that is searched needs its text in `body.raw`. Export the items with `body: { raw: true }` in `fileMarkdown`. A search of an item without it is an error.
+
+  For authors of custom resolvers:
+
+  - **To let piq search the records:** add `body.raw` to `fields`, and return the text of each record in it. Return empty text for a record without a body. You do not have to change a resolver that people do not search. A search of records without `body.raw` is an error.
+  - **To use your own search:** set `searches: true` on the resolver, and apply the text in `query.search`. piq then does not search the records. The default is `false`.
+  - **Fields and the limit:** when piq searches, `query.fields` also has every field that it searches, and `query.limit` is undefined. A resolver that stops at `query.limit` therefore still returns the right rows.
+
+  [Search in a custom resolver](https://github.com/djgrant/piq/blob/main/docs/manual/resolvers.md#search-in-a-custom-resolver) has examples.
+
+- 717700f: The Swift library has text search. `search()` finds documents that contain every word of a text, and double quotes find a phrase:
+
+  ```swift
+  let messages = try await mail.query()
+      .search("\"door code\" berlin")
+      .select("file.path")
+      .rows(as: Message.self)
+  ```
+
+  For authors of custom resolvers in Swift:
+
+  - By default, piq searches the records. This needs `body.raw` in `fields` and text in each record, and is an error otherwise.
+  - To use a search of your own, add `let searches = true` to the resolver and apply `query.search`. Piq then does not search the records.
+
+  [Text search](https://github.com/djgrant/piq/blob/main/docs/packages/swift.md#text-search) and [Search the text of records](https://github.com/djgrant/piq/blob/main/docs/packages/swift.md#search-the-text-of-records) have the details.
+
+### Patch Changes
+
+- c025d75: On Windows, the `piq` command no longer keeps using an old config when an older file of the same size replaces one of the config's inputs while the config loads.
+
 ## 1.0.0
 
 ### Major Changes
