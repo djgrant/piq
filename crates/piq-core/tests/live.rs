@@ -93,8 +93,16 @@ fn files_can_come_and_go_during_a_query() {
             let limit = [None, Some(1), Some(5), Some(40)][round % 4];
             let direction = ["asc", "desc"][round / 4 % 2];
             let sort = ["params.folder", "params.slug", "frontmatter.name"][round % 3];
+            // A scan that accepts every folder still tests each one as it is
+            // listed, including those that are about to be deleted
+            let scan = [
+                json!({}),
+                json!({ "folder": { "not": { "contains": "x" } } }),
+            ][round / 8 % 2]
+                .clone();
             let query = json!({
                 "select": ["params.*", "frontmatter.name", "body.raw"],
+                "scan": scan,
                 "sort": [{ "path": sort, "direction": direction }],
                 "limit": limit,
             });

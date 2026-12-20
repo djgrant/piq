@@ -141,7 +141,7 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
   })
 }
 
-for (const file of ["filters.json", "groups.json", "offset.json", "search.json", "unique.json"]) {
+for (const file of ["directories.json", "filters.json", "groups.json", "offset.json", "search.json", "unique.json"]) {
   const cases = (await Bun.file(path.join(casesDir, file)).json()) as EngineCase[]
 
   describe(`spec/engine/${file} with staticContent`, () => {

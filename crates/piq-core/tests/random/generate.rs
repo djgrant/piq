@@ -3,6 +3,7 @@
 //! Each value is generated together with the text that a file has for it, so
 //! that tests know what a document contains without parsing it.
 
+use crate::reference::composed;
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
@@ -84,11 +85,28 @@ const TEMPLATES: &[Template] = &[
         params: &["a", "b", "slug"],
         paths: &["0-1/2.md", "0-1-2/0.md"],
     },
+    Template {
+        pattern: "{year}/<{month}/>{slug}.md",
+        regex: r"^(?<year>[^/]+?)/(?:(?<month>[^/]+?)/)?(?<slug>[^/]+?)\.md$",
+        params: &["year", "month", "slug"],
+        paths: &["0/1/2.md", "0/1.md"],
+    },
+    Template {
+        pattern: "in-{box}/{date}< {time}>/{slug}.md",
+        regex: r"^in-(?<box>[^/]+?)/(?<date>[^/]+?)(?: (?<time>[^/]+?))?/(?<slug>[^/]+?)\.md$",
+        params: &["box", "date", "time", "slug"],
+        paths: &[
+            "in-0/1/2.md",
+            "in-0/1 2/0.md",
+            "in-0 1/2 1/0.md",
+            "0/1/2.md",
+        ],
+    },
 ];
 
 const NAMES: &[&str] = &[
     "2023", "2024", "9", "10", "a", "b", "B", "a-b", "x y", "é", "É", "🎉", "ﬀ", "[x]", "a.b",
-    ".hidden", "readme", "n\u{303}", "0x10", "1e1", "Art a", "party", "a日b",
+    ".hidden", "readme", "n\u{303}", "0x10", "1e1", "Art a", "party", "a日b", "e\u{301}", "in-a",
 ];
 
 pub const FIELDS: &[&str] = &["title", "n", "tags", "v"];
@@ -246,24 +264,26 @@ fn remove_frontmatter(query: &mut Value) {
 }
 
 /// Drops documents that some file systems cannot store beside the others,
-/// because their paths differ only in case or a file has a directory's name.
+/// because their paths differ only in case or in the form of their accents, or a
+/// file has a directory's name.
 fn without_conflicts(documents: Vec<Document>) -> Vec<Document> {
+    let key = |name: &str| composed(name).to_lowercase();
     let mut names: HashMap<String, String> = HashMap::new();
     let mut files: HashSet<String> = HashSet::new();
     let mut kept = vec![];
     for document in documents {
         let path = &document.path;
         let parents: Vec<&str> = path.match_indices('/').map(|(at, _)| &path[..at]).collect();
-        let fits = !names.contains_key(&path.to_lowercase())
+        let fits = !names.contains_key(&key(path))
             && parents.iter().all(|parent| {
-                let key = parent.to_lowercase();
+                let key = key(parent);
                 !files.contains(&key) && names.get(&key).is_none_or(|name| name == parent)
             });
         if fits {
             for name in parents.into_iter().chain([path.as_str()]) {
-                names.insert(name.to_lowercase(), name.to_owned());
+                names.insert(key(name), name.to_owned());
             }
-            files.insert(path.to_lowercase());
+            files.insert(key(path));
             kept.push(document);
         }
     }
