@@ -9,15 +9,6 @@ use crate::value::compare_str;
 use crate::Error;
 use std::collections::HashMap;
 
-/// The files that have the same values in the unique fields.
-#[derive(Default)]
-struct Group {
-    /// Whether the first row is known, so that the other files are not needed
-    done: bool,
-    /// How many files are in the current batch
-    picked: usize,
-}
-
 impl Plan {
     /// Returns whether the paths are enough to group the files by their unique
     /// values, and to put each group in order.
@@ -46,10 +37,9 @@ impl Plan {
         }
     }
 
-    /// Like [`Plan::read_documents`], for queries that are unique by path. Each
-    /// document that it adds is the first with its unique values.
+    /// Like [`Plan::read_documents`], for queries that are unique by path.
     ///
-    /// Every batch takes the next files of each group that has no row yet. At first
+    /// Every batch takes the next files of each value that has no row yet. At first
     /// this is a single file, and more when the filter or the search rejects it.
     pub(super) fn read_firsts(
         &self,
@@ -58,64 +48,56 @@ impl Plan {
         found: &mut Found,
         stats: &mut Stats,
     ) -> Result<(), Error> {
-        let missing = match self.needed() {
-            Some(0) => return Ok(()),
-            needed => needed.map(|needed| needed - found.documents.len()),
-        };
+        let needed = self.needed().unwrap_or(usize::MAX);
+        if needed == 0 {
+            return Ok(());
+        }
         candidates[start..].sort_unstable_by(|a, b| {
             self.compare_path_keys(a, b, self.sort.len())
                 .then_with(|| compare_str(&a.path, &b.path))
         });
-        let mut indexes: HashMap<String, usize> = HashMap::new();
-        // Pairs of a candidate and its group, in the order of the sort
-        let mut unread: Vec<(usize, usize)> = vec![];
-        for (i, candidate) in candidates.iter().enumerate().skip(start) {
-            let key = self.key_of(candidate, &Contents::default());
-            if !found.seen.contains(&key) {
-                let next = indexes.len();
-                unread.push((i, *indexes.entry(key).or_insert(next)));
-            }
-        }
-        let mut groups: Vec<Group> = vec![];
-        groups.resize_with(indexes.len(), Group::default);
+        // Candidates with their unique values, in the order of the sort
+        let mut unread: Vec<(usize, String)> = (start..candidates.len())
+            .map(|i| (i, self.key_of(&candidates[i], &Contents::default())))
+            .collect();
 
-        let can_reject = self.can_reject_documents();
-        let mut batch_size = match missing {
-            None => usize::MAX,
-            Some(missing) if can_reject => missing.max(FIRST_BATCH),
-            Some(missing) => missing,
-        };
-        let mut group_size = 1;
+        let mut batch_size = needed - self.count(found);
         // The rows that the offset leaves out do not need their files, when the
-        // first file of each group is certain to be its row
-        let mut skipped = match can_reject {
-            true => 0,
-            false => self.offset.saturating_sub(found.documents.len()),
-        };
-        // The candidates that are the first of their group
-        let mut firsts: Vec<usize> = vec![];
+        // first file of each value is certain to be its row
+        let mut skipped = self.offset.saturating_sub(self.count(found));
+        if self.can_reject_documents() {
+            batch_size = batch_size.max(FIRST_BATCH);
+            skipped = 0;
+        }
+        let mut files_per_value = 1;
         loop {
             // Once there are enough rows, only files that sort before the last of
             // them can still change the result
+            let mut firsts: Vec<usize> = found
+                .firsts
+                .iter()
+                .map(|i| found.documents[*i].candidate)
+                .collect();
             firsts.sort_unstable();
-            let last = missing.and_then(|missing| firsts.get(missing - 1));
-            let last = last.copied().unwrap_or(usize::MAX);
-            groups.iter_mut().for_each(|group| group.picked = 0);
+            let last = firsts.get(needed - 1).copied().unwrap_or(usize::MAX);
+            unread.retain(|(i, key)| *i < last && !found.seen.contains(key));
+
+            let mut picked: HashMap<String, usize> = HashMap::new();
             let mut batch = vec![];
-            unread.retain(|&(candidate, index)| {
-                let group = &mut groups[index];
-                if group.done || candidate > last {
-                    return false;
+            unread.retain(|(i, key)| {
+                if batch.len() == batch_size {
+                    return true;
                 }
-                let is_picked = batch.len() < batch_size && group.picked < group_size;
+                let count = picked.entry(key.clone()).or_default();
+                *count += 1;
+                let is_picked = *count <= files_per_value;
                 if is_picked {
-                    group.picked += 1;
-                    batch.push((candidate, index));
+                    batch.push(*i);
                 }
                 !is_picked
             });
             if batch.is_empty() {
-                break;
+                return Ok(());
             }
 
             let read_from = match self.reads_files() {
@@ -123,33 +105,16 @@ impl Plan {
                 false => batch.len(),
             };
             skipped = 0;
-            let to_read: Vec<usize> = batch[read_from..].iter().map(|(i, _)| *i).collect();
-            let mut read: Vec<Document> = batch[..read_from]
-                .iter()
-                .map(|(candidate, _)| Document {
-                    candidate: *candidate,
-                    contents: Contents::default(),
-                })
-                .collect();
-            self.read_batch(&to_read, candidates, &mut read, stats)?;
-
-            // The documents have the order of the batch, without those that were
-            // rejected
-            let mut batch = batch.into_iter();
-            for document in read {
-                let is_same = |(candidate, _): &(usize, usize)| *candidate == document.candidate;
-                let (_, index) = batch.find(is_same).expect("it was in the batch");
-                if !std::mem::replace(&mut groups[index].done, true) {
-                    firsts.push(document.candidate);
-                    found.firsts.push(found.documents.len());
-                    found.documents.push(document);
-                }
-            }
+            let new = found.documents.len();
+            let unopened = batch[..read_from].iter().map(|candidate| Document {
+                candidate: *candidate,
+                contents: Contents::default(),
+            });
+            found.documents.extend(unopened);
+            self.read_batch(&batch[read_from..], candidates, &mut found.documents, stats)?;
+            self.find_firsts(new, candidates, found);
             batch_size = batch_size.saturating_mul(4);
-            group_size = group_size.saturating_mul(4);
+            files_per_value *= 4;
         }
-        let done = indexes.into_iter().filter(|(_, index)| groups[*index].done);
-        found.seen.extend(done.map(|(key, _)| key));
-        Ok(())
     }
 }
