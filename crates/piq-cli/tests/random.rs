@@ -121,10 +121,8 @@ fn output(command: &mut Command) -> String {
 
 fn cases() -> u32 {
     let cases = std::env::var("PIQ_RANDOM_CASES").map_or(300, |n| n.parse().unwrap());
-    // Each case starts many processes. They start slowly on Windows, where
-    // thousands of cases would take longer than CI allows
-    let most = if cfg!(windows) { 200 } else { u32::MAX };
-    (cases / 10).clamp(1, most)
+    // Each case starts many processes
+    (cases / 10).max(1)
 }
 
 proptest! {
