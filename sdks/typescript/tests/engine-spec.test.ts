@@ -1,7 +1,7 @@
 /**
  * Runs the shared cases in `spec/engine` through the TypeScript API, which runs the
- * Rust engine. The cases about filters, groups, offsets and searches also run through
- * `staticContent`, which matches in TypeScript. The cases in `records` run
+ * Rust engine. The cases about filters, groups, offsets, searches and unique fields
+ * also run through `staticContent`, which matches in TypeScript. The cases in `records` run
  * through a custom resolver, and also match in TypeScript.
  * See spec/README.md for the case format.
  */
@@ -26,6 +26,7 @@ interface EngineCase {
     search?: string
     select: string[]
     sort?: Array<{ path: string; direction?: "asc" | "desc" }>
+    uniqueBy?: string[]
     offset?: number
     limit?: number
   }
@@ -83,6 +84,7 @@ async function runQuery(
   if (query.filter) builder = builder.filter(query.filter)
   if (query.search !== undefined) builder = builder.search(query.search)
   for (const { path, direction } of query.sort ?? []) builder = builder.sort(path, direction)
+  if (query.uniqueBy) builder = builder.uniqueBy(...query.uniqueBy)
   if (query.offset !== undefined) builder = builder.offset(query.offset)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   // Aliasing each path to itself gives rows keyed by the full path
@@ -139,13 +141,13 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
   })
 }
 
-for (const file of ["filters.json", "groups.json", "offset.json", "search.json"]) {
+for (const file of ["filters.json", "groups.json", "offset.json", "search.json", "unique.json"]) {
   const cases = (await Bun.file(path.join(casesDir, file)).json()) as EngineCase[]
 
   describe(`spec/engine/${file} with staticContent`, () => {
     cases.forEach((testCase, index) => {
       // staticContent does not know which params exist
-      if (testCase.error && testCase.name.includes("unknown param")) return
+      if (testCase.error && /unknown param|a param that the pattern does not have/.test(testCase.name)) return
 
       test(testCase.name, async () => {
         if (testCase.error) {

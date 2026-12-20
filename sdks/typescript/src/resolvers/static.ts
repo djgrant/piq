@@ -30,6 +30,7 @@
 import { compileSelect } from "../record.js"
 import { compileQuery, runsWholeQuery } from "../run.js"
 import type { BuiltInResolver, StandardSchema } from "../types.js"
+import { checkDocumentFields } from "../unique.js"
 
 // =============================================================================
 // Schema Factories
@@ -101,9 +102,11 @@ export function staticContent<T extends object>(
       result: resultSchema,
     },
 
-    resolve: runsWholeQuery(
-      async (spec) => compileQuery(spec)(data).map(compileSelect(spec.select)) as Partial<T>[]
-    ),
+    resolve: runsWholeQuery(async (spec) => {
+      const run = compileQuery(spec)
+      checkDocumentFields(spec.uniqueBy)
+      return run(data).map(compileSelect(spec.select)) as Partial<T>[]
+    }),
   }
 }
 

@@ -25,6 +25,7 @@ export interface Query {
   search?: string
   select: string[]
   sort?: Array<{ path: string; direction: "asc" | "desc" }>
+  uniqueBy?: string[]
   offset?: number
   limit?: number
 }

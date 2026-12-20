@@ -42,7 +42,14 @@ const scalar = fc.oneof(
 )
 const fieldValue = fc.oneof(
   { weight: 4, arbitrary: scalar },
-  { weight: 1, arbitrary: fc.array(scalar, { maxLength: 3 }) }
+  { weight: 1, arbitrary: fc.array(scalar, { maxLength: 3 }) },
+  {
+    weight: 1,
+    arbitrary: fc.dictionary(fc.constantFrom("a", "b"), fc.constantFrom(null, 0, "0"), {
+      maxKeys: 2,
+      noNullPrototype: true,
+    }),
+  }
 )
 const documents = fc.uniqueArray(
   fc.record({
@@ -148,6 +155,11 @@ const query = fc.record({
   sort: fc.array(fc.tuple(fc.constantFrom(...paths), fc.constantFrom("asc", "desc")), {
     maxLength: 3,
   }),
+  // With unique fields and no sort, every resolver has to give an error
+  uniqueBy: fc.oneof(
+    fc.constant([]),
+    fc.array(fc.constantFrom(...paths, "frontmatter.missing"), { minLength: 1, maxLength: 2 })
+  ),
   offset: fc.option(fc.nat(6), { nil: undefined }),
   limit: fc.option(fc.nat(6), { nil: undefined }),
 })
@@ -205,7 +217,7 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
           body: { raw: true },
         })
 
-        for (const { scans, filters, searches, select, sort, offset, limit } of queries) {
+        for (const { scans, filters, searches, select, sort, uniqueBy, offset, limit } of queries) {
           // The queries are plain data, so the builder's static types do not apply
           const run = async (resolver: any) => {
             let builder = from(resolver) as any
@@ -213,6 +225,7 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
             for (const filter of filters) builder = builder.filter(filter)
             for (const search of searches) builder = builder.search(search)
             for (const [path, direction] of sort) builder = builder.sort(path, direction)
+            if (uniqueBy.length > 0) builder = builder.uniqueBy(...uniqueBy)
             if (offset !== undefined) builder = builder.offset(offset)
             if (limit !== undefined) builder = builder.limit(limit)
             const aliases = Object.fromEntries(select.map((path) => [path, path]))

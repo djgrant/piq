@@ -226,6 +226,7 @@ export function fileMarkdown<
         search: spec.search,
         select: spec.select,
         sort: spec.sort,
+        uniqueBy: spec.uniqueBy,
         offset: spec.offset,
         limit: spec.limit,
       })

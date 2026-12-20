@@ -577,6 +577,19 @@ describe("repeated and grouped constraints", () => {
     ])
   })
 
+  test("repeated calls of uniqueBy() add fields, and do not change the query they start from", async () => {
+    const records = [["a", 1], ["a", 1], ["a", 2], ["b", 2]].map(([a, b], id) => ({ params: { id, a, b } }))
+    const all = from(staticContent(records)).sort("params.id").select("params.id")
+    const byA = all.uniqueBy("params.a")
+    const ids = async (query: { exec(): Promise<any[]> }) => (await query.exec()).map(({ id }) => id)
+    expect(await ids(byA.uniqueBy("params.b"))).toEqual([0, 2, 3])
+    expect(await ids(all.uniqueBy("params.a", "params.b"))).toEqual([0, 2, 3])
+    expect(await ids(byA)).toEqual([0, 3])
+    expect(await ids(byA.offset(1).limit(1))).toEqual([3])
+    expect(await byA.offset(1).single().exec()).toEqual({ id: 3 })
+    expect(await ids(all.uniqueBy())).toEqual([0, 1, 2, 3])
+  })
+
   test("a query without constraints has an empty scan and filter", async () => {
     expect(await received((query) => query)).toEqual({ scan: {}, filter: {} })
   })
