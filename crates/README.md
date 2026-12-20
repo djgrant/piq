@@ -23,7 +23,7 @@ Inside `piq-core`, a query passes through these modules:
 2. `engine/list` lists files, and skips directories that the path pattern cannot match.
 3. `path_pattern` extracts params from each path.
 4. `engine/read` opens files and uses `document` to parse only the fields the plan needs. `search` looks for words in the documents that pass the filter.
-5. `engine` sorts, applies the offset and the limit, and decides when it can stop listing and reading.
+5. `engine` sorts, leaves out rows that are not unique, applies the offset and the limit, and decides when it can stop listing and reading. `engine/unique` avoids opening files that cannot be the first row for their value.
 6. `rows` names the values and writes JSON.
 
 For the records of a custom resolver, `records` replaces steps 2 to 5. It uses the same code to test and compare values.
