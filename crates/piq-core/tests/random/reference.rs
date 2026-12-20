@@ -1,9 +1,9 @@
 //! A second engine, written from `spec/README.md`.
 //!
 //! It looks at every document, then filters, searches and sorts, then leaves out
-//! rows that are not unique, and then applies the offset and the limit. It does the same for the records of a custom resolver.
-//! It must stay simple enough to check by reading, and must not use the real
-//! engine.
+//! rows that are not unique, and then applies the offset and the limit. It does the
+//! same for the records of a custom resolver. It must stay simple enough to check
+//! by reading, and must not use the real engine.
 
 use crate::generate::Collection;
 use crate::Row;
