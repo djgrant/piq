@@ -40,7 +40,9 @@ async function testStaticApp(r: Runner) {
   const output = mkdtempSync(path.join(tmpdir(), "piq-static-"))
   try {
     const build = [
-      `swift sdk install ${staticSdk.url} --checksum ${staticSdk.checksum}`,
+      // This sometimes crashes when it exits, after it has installed the SDK. The
+      // build fails if the SDK is missing
+      `(swift sdk install ${staticSdk.url} --checksum ${staticSdk.checksum} || true)`,
       `swift build --package-path sdks/swift/Tests/StaticApp --swift-sdk ${triple} --scratch-path /tmp/build`,
       "cp /tmp/build/debug/StaticApp /output",
     ].join(" && ")
