@@ -439,8 +439,11 @@ impl Plan {
     fn defers_bodies(&self) -> bool {
         let sort = self.sort.iter().map(|(field, _)| field);
         let needs_body = |field: &Field| matches!(field, Field::Body(_));
-        let drops_documents =
-            self.limit.is_some() || (!self.unique.is_empty() && !self.is_unique_by_path());
+        let drops_documents = match self.is_unique_by_path() {
+            // Without a filter or a search, the files that it opens are the rows
+            true => self.limit.is_some() && self.can_reject_documents(),
+            false => self.limit.is_some() || !self.unique.is_empty(),
+        };
         self.may_defer_bodies
             && drops_documents
             && self.selects_body()
