@@ -51,6 +51,9 @@ public struct DocumentQuery: Sendable {
         var filter = Conditions()
         private(set) var search: String?
         var sort: [SortKey] = []
+        /// Nil and an empty list both keep every row. Nil leaves the key out of the
+        /// request, as engines from before unique fields reject it.
+        var uniqueBy: [String]?
         var offset: Int?
         var limit: Int?
         var select: [String] = []
@@ -138,6 +141,42 @@ public struct DocumentQuery: Sendable {
     /// that are equal so far. Missing values come last in both directions.
     public func sort(_ path: String, _ direction: Direction = .ascending) -> Self {
         with { $0.sort.append(SortKey(path: path, direction: direction)) }
+    }
+
+    /// Keeps only the first row for each value of a field, in the order of the sort.
+    /// This finds the latest release of each package:
+    ///
+    /// ```swift
+    /// releases.query()
+    ///     .sort("frontmatter.date", .descending)
+    ///     .unique(by: "params.package")
+    ///     .select("params.package", "params.version")
+    /// ```
+    ///
+    /// With several paths, this keeps the first row for each combination of their
+    /// values. Later calls add to the paths of earlier ones. You do not have to select
+    /// the fields.
+    ///
+    /// This applies after every scan, filter and search, and before the offset and the
+    /// limit, wherever you call it. Documents where the field is missing or null all
+    /// have the same value, so only the first of them is kept. To leave them out,
+    /// filter with ``Constraint/exists(_:)``.
+    ///
+    /// The query throws an error when it has no sort, as it would not be clear which
+    /// row is the first. It also throws one for a wildcard, such as `params.*`, and for
+    /// a param that the collection's path does not have.
+    ///
+    /// - Parameters:
+    ///   - path: The full path of a field, such as `params.package`.
+    ///   - others: The paths of more fields.
+    public func unique(by path: String, _ others: String...) -> Self {
+        unique(by: [path] + others)
+    }
+
+    /// Keeps only the first row for each combination of values. An empty list has no
+    /// effect. See ``unique(by:_:)``.
+    public func unique(by paths: [String]) -> Self {
+        with { $0.uniqueBy = ($0.uniqueBy ?? []) + paths }
     }
 
     /// Leaves out this many rows from the start, after sorting and before the

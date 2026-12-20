@@ -1,8 +1,8 @@
 /// Fetches the records for a query from a database, an API or any other place.
 ///
 /// The resolver fetches the records, and piq does the rest. Piq applies every
-/// scan, filter and search, sorts, applies the offset and the limit, and selects.
-/// This resolver is therefore complete:
+/// scan, filter and search, sorts, keeps the unique rows, applies the offset and the
+/// limit, and selects. This resolver is therefore complete:
 ///
 /// ```swift
 /// struct MailResolver: Resolver {
@@ -63,8 +63,9 @@ extension Resolver {
 /// The exception is the search, which piq leaves out when ``Resolver/searches`` is
 /// true.
 public struct ResolverQuery: Equatable, Sendable {
-    /// The fields that each record needs, because the query selects, filters or
-    /// sorts by them, or because piq searches them, such as `body.raw`.
+    /// The fields that each record needs, because the query selects them, filters or
+    /// sorts by them or is unique by them, or because piq searches them, such as
+    /// `body.raw`.
     public let fields: [String]
     /// Conditions on `params`, which all have to match.
     ///
@@ -83,7 +84,8 @@ public struct ResolverQuery: Equatable, Sendable {
     /// The sort keys. Later ones sort the records that are equal so far.
     public let sort: [DocumentQuery.SortKey]
     /// How many records the query needs, including those that its offset leaves
-    /// out. Nil when it needs all of them, or when piq searches the records.
+    /// out. Nil when it needs all of them, when piq searches the records, or when the
+    /// query uses ``DocumentQuery/unique(by:_:)``.
     ///
     /// Only stop at this limit when you have applied every condition and the sort
     /// exactly as piq does, and your own search if you have one. Otherwise the query
