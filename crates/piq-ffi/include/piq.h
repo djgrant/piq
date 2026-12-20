@@ -64,7 +64,8 @@ char *piq_query(const uint8_t *request, size_t length);
  *
  * "fields" lists the fields that each record needs, without wildcards. This includes
  * every field that piq searches. "limit" is the limit to give to the resolver. It is
- * null when there is no limit to give, such as when piq searches the records.
+ * null when there is no limit to give, such as when piq searches the records or the
+ * query has "uniqueBy".
  */
 char *piq_prepare_records(const uint8_t *request, size_t length);
 
