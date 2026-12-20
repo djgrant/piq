@@ -391,6 +391,7 @@ This query returns the latest release of each package:
 - You do not have to select the fields.
 - Wildcards such as `params.*` are an error, and so is a param that the path pattern does not have. `staticContent` has no path pattern, so it treats the param as missing from every item.
 - Values have to be equal, including their type and case. Lists are equal when they have the same items in the same order, so `uniqueBy()` does not look at each item of a list.
+- In `staticContent` and custom resolvers, an object such as a `URL` is compared by its text. A `Map`, a `Set` or an instance of a class without its own `toString()` is an error.
 
 ### Order of the steps
 
@@ -450,6 +451,8 @@ The number of files that `fileMarkdown` opens depends on where the fields come f
 | All of them are `params` or `file.path` | The first file of each value. When a filter or a search rejects the file, it opens more files of that value, in groups that get larger, until a file matches. With a `limit()`, it stops when it has enough rows |
 | The first sort key is a param, and another field is in the document | Every file that is left after the scan. With a `limit()`, it [stops early](#stopping-early) |
 | The first sort key is in the document | Every file that is left after the scan |
+
+In the last case, a query without a `limit()` that selects a body opens the files of the remaining rows a second time, to read their bodies.
 
 Put the field and the date in the path if you often need the latest document of each group, such as `{package}/{date} {version}.md`.
 

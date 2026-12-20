@@ -69,6 +69,10 @@ export function checkDocumentFields(uniqueBy: readonly string[] = []): void {
  * Returns the same text for two values only when they are equal. Undefined is the
  * same as null, except in an object, where it is the same as a missing field. The
  * order of an object's fields makes no difference.
+ *
+ * Other objects, such as a URL, are compared by their text, as in a sort.
+ *
+ * @throws Error for an object whose text does not show what it contains
  */
 function identify(value: unknown): string {
   if (value === null || value === undefined) return "null"
@@ -85,6 +89,10 @@ function identify(value: unknown): string {
       .map(([name, item]) => `${JSON.stringify(name)}:${identify(item)}`)
     return `{${fields.sort().join()}}`
   }
-  // Other objects, such as a URL, are compared by their text, as in a sort
-  return `Object(${JSON.stringify(String(value))})`
+  const text = String(value)
+  // This text, such as "[object Map]", is the same for different values
+  if (text === Object.prototype.toString.call(value)) {
+    throw new Error(`uniqueBy cannot compare values of the type '${text.slice(8, -1)}'`)
+  }
+  return `Object(${JSON.stringify(text)})`
 }
