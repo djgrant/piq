@@ -319,5 +319,41 @@
         "params.slug": "b"
       }
     ]
+  },
+  {
+    "name": "a param whose regex matches / can take several directories",
+    "files": {
+      "x/y/z.md": "",
+      "y/z.md": ""
+    },
+    "collection": {
+      "path": "{a:.+}</{b}>/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "a": {
+          "contains": "y"
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.a",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "x/y",
+        "params.slug": "z"
+      },
+      {
+        "params.a": "y",
+        "params.slug": "z"
+      }
+    ]
   }
 ]

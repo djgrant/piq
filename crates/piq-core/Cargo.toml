@@ -10,6 +10,7 @@ publish = false
 indexmap = { version = "2", features = ["serde"] }
 memchr = "2"
 regex = "1"
+regex-syntax = "0.8"
 serde = { version = "1", features = ["derive"] }
 # Without float_roundtrip, some numbers change when they are read
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

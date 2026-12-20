@@ -1,9 +1,10 @@
 //! Directory listing, limited to entries the pattern can match.
 
 use super::parallel::parallel_map;
-use crate::path_pattern::{Segment, Values};
+use crate::path_pattern::{PathPattern, Segment, Values};
 use crate::plan::Condition;
 use crate::unicode::compose;
+use crate::Constraint;
 use crate::Error;
 use std::borrow::Cow;
 use std::fs::DirEntry;
@@ -19,7 +20,7 @@ pub struct Dir {
 
 impl Dir {
     /// Returns a directory whose path can match any of the variants.
-    pub fn new(path: String, variants: &Variants) -> Self {
+    pub fn new(path: String, variants: &Variants<'_>) -> Self {
         Self {
             path,
             variants: (0..variants.segments.len()).collect(),
@@ -29,29 +30,51 @@ impl Dir {
 
 /// The path segments of each way that the pattern can match, and the scan that
 /// rules out directories.
-pub struct Variants {
+pub struct Variants<'a> {
     pub segments: Vec<Vec<Segment>>,
-    scan: Vec<Condition>,
-    /// Whether the scan tests each param
-    tested: Vec<bool>,
+    /// Empty when directory names cannot rule anything out
+    scan: &'a [Condition],
+    params: usize,
 }
 
-impl Variants {
+/// What a variant's directories say about a param.
+#[derive(Clone, Copy)]
+pub enum Param<'a> {
+    /// The variant does not have the param
+    Absent,
+    /// The variant has the param, but the names so far do not give its value
+    Unknown,
+    Known(&'a str),
+}
+
+impl<'a> Variants<'a> {
     /// Leaves out the variants that the scan rules out, such as those without
     /// a param that it needs.
-    pub fn new(segments: Vec<Vec<Segment>>, scan: &[Condition], params: usize) -> Self {
+    pub fn new(pattern: &PathPattern, exact: &[Option<String>], scan: &'a [Condition]) -> Self {
+        // A param that can take several directories' names moves the others
+        // to other directories than their segments
+        let scan = if pattern.crosses_directories {
+            &[]
+        } else {
+            scan
+        };
+        let params = pattern.params.len();
         let mut tested = vec![false; params];
         for condition in scan {
             mark_tested(condition, &mut tested);
         }
         let mut variants = Self {
             segments: vec![],
-            scan: scan.to_vec(),
-            tested,
+            scan,
+            params,
         };
-        variants.segments = segments
+        variants.segments = pattern
+            .variants(exact, &tested)
             .into_iter()
-            .filter(|segments| variants.allows(segments, []))
+            .filter(|segments| {
+                let params = variants.params(segments, []);
+                params.is_some_and(|params| variants.accepts(|index| params[index]))
+            })
             .collect();
         variants
     }
@@ -61,35 +84,54 @@ impl Variants {
     /// each one is tested anyway.
     pub fn checks(&self, variant: usize, depth: usize) -> bool {
         let segments = &self.segments[variant];
-        depth + 1 < segments.len() && segments[depth].params().any(|index| self.tested[index])
+        depth + 1 < segments.len() && segments[depth].params().next().is_some()
     }
 
-    /// Reports whether the scan can accept a file below the directories with
-    /// these composed names, through a variant whose segments they match.
-    pub fn allows<'a>(
+    /// Returns what the composed names of directories say about each param,
+    /// for a variant, or `None` when the variant cannot match them.
+    pub fn params<'n>(
         &self,
         segments: &[Segment],
-        names: impl IntoIterator<Item = &'a str>,
-    ) -> bool {
-        // `Some(None)` is a param that the variant does not have, and `None`
-        // one whose value is not known yet
-        let mut known: Vec<Option<Option<&str>>> = vec![Some(None); self.tested.len()];
+        names: impl IntoIterator<Item = &'n str>,
+    ) -> Option<Vec<Param<'n>>> {
+        let mut params = vec![Param::Absent; self.params];
         for index in segments.iter().flat_map(Segment::params) {
-            known[index] = None;
+            params[index] = Param::Unknown;
         }
         for (segment, name) in segments.iter().zip(names) {
             match segment.values(name) {
                 Values::Known(values) => {
                     for (index, value) in values {
-                        known[index] = Some(Some(value));
+                        params[index] = Param::Known(value);
                     }
                 }
                 Values::Unknown => {}
-                Values::NoMatch => return false,
+                Values::NoMatch => return None,
             }
         }
-        let test = |index: usize, constraint: &crate::Constraint| {
-            known[index].map(|value| constraint.matches_param(value))
+        Some(params)
+    }
+
+    /// Reports whether the scan can accept a file below a directory with this
+    /// composed name, at this depth of a variant, given the [`Self::params`]
+    /// of the directories above it.
+    pub fn allows(&self, variant: usize, depth: usize, above: &[Param], name: &str) -> bool {
+        let values = match self.segments[variant][depth].values(name) {
+            Values::Known(values) => values,
+            Values::Unknown => vec![],
+            Values::NoMatch => return false,
+        };
+        self.accepts(|index| match values.iter().find(|(i, _)| *i == index) {
+            Some(&(_, value)) => Param::Known(value),
+            None => above[index],
+        })
+    }
+
+    fn accepts<'p>(&self, param: impl Fn(usize) -> Param<'p>) -> bool {
+        let test = |index: usize, constraint: &Constraint| match param(index) {
+            Param::Absent => Some(constraint.matches_param(None)),
+            Param::Unknown => None,
+            Param::Known(value) => Some(constraint.matches_param(Some(value))),
         };
         self.scan
             .iter()
@@ -107,7 +149,7 @@ fn mark_tested(condition: &Condition, tested: &mut [bool]) {
 }
 
 /// Returns the composed names of the directories in a path that ends in `/`.
-pub fn composed_names(path: &str) -> Vec<Cow<'_, str>> {
+fn composed_names(path: &str) -> Vec<Cow<'_, str>> {
     path.split_terminator('/').map(compose).collect()
 }
 
@@ -125,7 +167,7 @@ pub fn list_files(
     base: &Path,
     mut level: Vec<Dir>,
     mut depth: usize,
-    variants: &Variants,
+    variants: &Variants<'_>,
     threads: usize,
 ) -> Result<Listed, Error> {
     let mut found = Listed {
@@ -213,7 +255,7 @@ pub fn list_dir_names(dir: &Path) -> io::Result<Vec<String>> {
 fn list_dir(
     base: &Path,
     dir: &Dir,
-    all: &Variants,
+    all: &Variants<'_>,
     depth: usize,
 ) -> io::Result<(Vec<String>, Vec<Dir>, bool)> {
     let variants = &all.segments;
@@ -224,7 +266,7 @@ fn list_dir(
     // Directories that the pattern names are entered without listing their
     // parent. Names from a scan are looked up, as macOS and Windows would also
     // open a directory whose name differs in case
-    let mut listed = vec![];
+    let mut listed: Vec<usize> = vec![];
     for &v in &dir.variants {
         match variants[v][depth].literal() {
             Some(name) if !is_last(v) => {
@@ -240,6 +282,23 @@ fn list_dir(
             _ => listed.push(v),
         }
     }
+
+    // What the directories so far say about the params of each variant whose
+    // next segment the scan tests
+    let names = if listed.iter().any(|&v| all.checks(v, depth)) {
+        composed_names(&dir.path)
+    } else {
+        vec![]
+    };
+    let mut above = vec![None; variants.len()];
+    listed.retain(|&v| {
+        if !all.checks(v, depth) {
+            return true;
+        }
+        above[v] = all.params(&variants[v], names.iter().map(|name| &**name));
+        above[v].is_some()
+    });
+    let above = &above;
     if listed.is_empty() {
         return Ok((files, dirs, false));
     }
@@ -248,10 +307,6 @@ fn list_dir(
         Ok(entries) => entries,
         Err(e) if is_gone(&e) => return Ok((files, dirs, false)),
         Err(e) => return Err(e),
-    };
-    let parent = match listed.iter().any(|&v| all.checks(v, depth)) {
-        true => composed_names(&dir.path),
-        false => vec![],
     };
     for entry in entries {
         let entry = match entry {
@@ -265,17 +320,16 @@ fn list_dir(
         let Some(name) = name.to_str() else { continue };
         let composed = &*compose(name);
         let matching = |last: bool| {
-            listed
-                .iter()
-                .copied()
-                .filter(move |&v| is_last(v) == last && variants[v][depth].may_match(composed))
+            listed.iter().copied().filter(move |&v| {
+                is_last(v) == last
+                    && variants[v][depth].may_match(composed)
+                    && above[v]
+                        .as_ref()
+                        .is_none_or(|above| all.allows(v, depth, above, composed))
+            })
         };
         let may_be_file = matching(true).next().is_some();
-        let mut matched: Vec<usize> = matching(false).collect();
-        matched.retain(|&v| {
-            let names = parent.iter().map(|name| &**name).chain([composed]);
-            !all.checks(v, depth) || all.allows(&variants[v], names)
-        });
+        let matched: Vec<usize> = matching(false).collect();
         if !may_be_file && matched.is_empty() {
             continue;
         }
