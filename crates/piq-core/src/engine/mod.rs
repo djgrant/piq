@@ -207,7 +207,7 @@ impl Plan {
 
         if let Some((parent, depth, direction)) = self.sorted_level(&variants.segments, &exact) {
             let names = list::list_dir_names(&self.dir.join(&parent));
-            stats.dirs_listed += 1;
+            stats.dirs_listed += usize::from(names.is_ok());
             // Two directories can have the same name in different forms, and
             // then their documents sort together
             let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));

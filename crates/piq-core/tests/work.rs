@@ -198,6 +198,17 @@ fn scans_rule_out_folders_before_they_are_listed() {
 }
 
 #[test]
+fn folders_that_do_not_exist_are_not_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    // The pattern names `posts`, so it is opened without listing the base
+    let collection = Collection::new(dir.path().to_str().unwrap(), "posts/{slug}.md");
+    let query: Query = serde_json::from_value(json!({ "select": ["params.slug"] })).unwrap();
+    let plan = Plan::new(Path::new("/"), &collection, &query).unwrap();
+    let (rows, stats) = plan.run_with_stats().unwrap();
+    assert_eq!((rows.len(), stats.dirs_listed), (0, 0));
+}
+
+#[test]
 fn offsets_do_no_more_work_than_they_need() {
     let dir = archive();
     let newest = json!([
