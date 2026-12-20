@@ -164,8 +164,8 @@ describe("staticContent unique fields", () => {
     const date = "2026-12-20T00:00:00.000Z"
     expect(await ids([new Date(date), date, new Date(date), new Date(0)])).toEqual([0, 1, 3])
     expect(await ids([{ a: undefined }, {}, { a: null }, [undefined], [null], []])).toEqual([0, 2, 3, 5])
-    const map = new Map([["a", 1]])
-    expect(await ids([map, new Map(), map, {}])).toEqual([0, 1, 3])
+    const urls = ["http://a.b", "http://a.b", "http://c.d"].map((url) => new URL(url))
+    expect(await ids([...urls, "http://a.b/", {}])).toEqual([0, 2, 3, 4])
   })
 
   test("a param that no item has is missing, and other paths have to exist", async () => {

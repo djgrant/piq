@@ -23,7 +23,6 @@ export function compileUnique(
   checkUnique(uniqueBy, sort)
   if (uniqueBy.length === 0) return (records) => records
   return (records) => {
-    const identify = createIdentifier()
     const seen = new Set<string>()
     return records.filter((record) => {
       const key = identify(uniqueBy.map((path) => readField(record, path)))
@@ -67,32 +66,25 @@ export function checkDocumentFields(uniqueBy: readonly string[] = []): void {
 }
 
 /**
- * Creates a function that returns the same text for two values only when they are
- * equal. Undefined is the same as null, except in an object, where it is the same
- * as a missing field. The order of an object's fields makes no difference.
+ * Returns the same text for two values only when they are equal. Undefined is the
+ * same as null, except in an object, where it is the same as a missing field. The
+ * order of an object's fields makes no difference.
  */
-function createIdentifier(): (value: unknown) => string {
-  const references = new Map<unknown, number>()
-
-  const identify = (value: unknown): string => {
-    if (value === null || value === undefined) return "null"
-    if (typeof value === "string") return JSON.stringify(value)
-    // The text of negative zero is also "0"
-    if (typeof value === "number" || typeof value === "boolean") return String(value)
-    if (typeof value === "bigint") return `${value}n`
-    // Unlike map(), this includes the empty items of a sparse list
-    if (Array.isArray(value)) return `[${Array.from(value, identify).join()}]`
-    if (value instanceof Date) return `Date(${value.getTime()})`
-    if (isPlainObject(value)) {
-      const fields = Object.entries(value)
-        .filter(([, item]) => item !== undefined)
-        .map(([name, item]) => `${JSON.stringify(name)}:${identify(item)}`)
-      return `{${fields.sort().join()}}`
-    }
-    // Other objects, such as a Map, can differ in ways that their fields do not
-    // show, so each of them only equals itself
-    if (!references.has(value)) references.set(value, references.size)
-    return `Reference(${references.get(value)})`
+function identify(value: unknown): string {
+  if (value === null || value === undefined) return "null"
+  if (typeof value === "string") return JSON.stringify(value)
+  // The text of negative zero is also "0"
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  if (typeof value === "bigint") return `${value}n`
+  // Unlike map(), this includes the empty items of a sparse list
+  if (Array.isArray(value)) return `[${Array.from(value, identify).join()}]`
+  if (value instanceof Date) return `Date(${value.getTime()})`
+  if (isPlainObject(value)) {
+    const fields = Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .map(([name, item]) => `${JSON.stringify(name)}:${identify(item)}`)
+    return `{${fields.sort().join()}}`
   }
-  return identify
+  // Other objects, such as a URL, are compared by their text, as in a sort
+  return `Object(${JSON.stringify(String(value))})`
 }
