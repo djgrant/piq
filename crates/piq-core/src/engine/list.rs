@@ -1,9 +1,11 @@
 //! Directory listing, limited to entries the pattern can match.
 
 use super::parallel::parallel_map;
-use crate::path_pattern::Segment;
+use crate::path_pattern::{Segment, Values};
+use crate::plan::Condition;
 use crate::unicode::compose;
 use crate::Error;
+use std::borrow::Cow;
 use std::fs::DirEntry;
 use std::io;
 use std::path::Path;
@@ -17,25 +19,162 @@ pub struct Dir {
 
 impl Dir {
     /// Returns a directory whose path can match any of the variants.
-    pub fn new(path: String, variants: &[Vec<Segment>]) -> Self {
+    pub fn new(path: String, variants: &Variants) -> Self {
         Self {
             path,
-            variants: (0..variants.len()).collect(),
+            variants: (0..variants.segments.len()).collect(),
         }
     }
 }
 
+/// The path segments of each way that the pattern can match, and the scan that
+/// rules out directories.
+pub struct Variants {
+    pub segments: Vec<Vec<Segment>>,
+    scan: Vec<Condition>,
+    /// Whether each variant has each param
+    present: Vec<Vec<bool>>,
+    /// For each variant, whether the name of a directory at each depth tells
+    /// the value of a param that the scan tests
+    checks: Vec<Vec<bool>>,
+}
+
+impl Variants {
+    /// Leaves out the variants that the scan rules out, such as those without
+    /// a param that it needs.
+    pub fn new(segments: Vec<Vec<Segment>>, scan: &[Condition], params: usize) -> Self {
+        let mut tested = vec![false; params];
+        for condition in scan {
+            mark_tested(condition, &mut tested);
+        }
+        let present = |segments: &[Segment]| {
+            let mut present = vec![false; params];
+            for index in segments.iter().flat_map(Segment::params) {
+                present[index] = true;
+            }
+            present
+        };
+        let mut variants = Self {
+            present: segments.iter().map(|s| present(s)).collect(),
+            segments,
+            scan: scan.to_vec(),
+            checks: vec![],
+        };
+        let allowed: Vec<bool> = (0..variants.segments.len())
+            .map(|v| variants.allows(v, &[]))
+            .collect();
+        variants.segments = keep(variants.segments, &allowed);
+        variants.present = keep(variants.present, &allowed);
+        variants.checks = variants
+            .segments
+            .iter()
+            .map(|segments| {
+                // Only directories are checked, as each file is tested anyway
+                let directories = &segments[..segments.len() - 1];
+                directories
+                    .iter()
+                    .map(|segment| segment.params().any(|index| tested[index]))
+                    .collect()
+            })
+            .collect();
+        variants
+    }
+
+    /// Reports whether a directory at this depth can tell the scan something
+    /// new about a file below it, for some variant.
+    pub fn checks(&self, depth: usize) -> bool {
+        self.checks
+            .iter()
+            .any(|checks| checks.get(depth) == Some(&true))
+    }
+
+    /// Reports whether the scan can accept a file below the directories with
+    /// these composed names, through a variant whose segments they match.
+    fn allows(&self, variant: usize, names: &[&str]) -> bool {
+        // `Some(None)` is a param that the variant does not have, and `None`
+        // one whose value is not known yet
+        let mut known: Vec<Option<Option<&str>>> = self.present[variant]
+            .iter()
+            .map(|&present| (!present).then_some(None))
+            .collect();
+        for (segment, name) in self.segments[variant].iter().zip(names) {
+            match segment.values(name) {
+                Values::Known(values) => {
+                    for (index, value) in values {
+                        known[index] = Some(Some(value));
+                    }
+                }
+                Values::Unknown => {}
+                Values::NoMatch => return false,
+            }
+        }
+        let test = |index: usize, constraint: &crate::Constraint| {
+            known[index].map(|value| constraint.matches_param(value))
+        };
+        self.scan
+            .iter()
+            .all(|condition| condition.decide(&test) != Some(false))
+    }
+
+    /// Returns the variants through which the scan can accept a file below the
+    /// directory `name` in `parent`, which is `depth` segments down.
+    pub fn allowed(
+        &self,
+        mut variants: Vec<usize>,
+        parent: &[Cow<str>],
+        name: &str,
+        depth: usize,
+    ) -> Vec<usize> {
+        if self.checks(depth) {
+            let mut names: Vec<&str> = parent.iter().map(|name| &**name).collect();
+            names.push(name);
+            variants.retain(|&v| !self.checks[v][depth] || self.allows(v, &names));
+        }
+        variants
+    }
+}
+
+/// Returns the items whose flag is set.
+fn keep<T>(items: Vec<T>, flags: &[bool]) -> Vec<T> {
+    let kept = items.into_iter().zip(flags).filter(|(_, keep)| **keep);
+    kept.map(|(item, _)| item).collect()
+}
+
+fn mark_tested(condition: &Condition, tested: &mut [bool]) {
+    match condition {
+        Condition::Test(index, _) => tested[*index] = true,
+        Condition::Any(items) | Condition::All(items) => {
+            items.iter().for_each(|item| mark_tested(item, tested))
+        }
+    }
+}
+
+/// Returns the composed names of the directories in a path that ends in `/`.
+pub fn composed_names(path: &str) -> Vec<Cow<'_, str>> {
+    path.split_terminator('/').map(compose).collect()
+}
+
+/// Files found by [`list_files`].
+pub struct Listed {
+    /// Paths relative to the base, in no particular order
+    pub files: Vec<String>,
+    /// How many directories were listed
+    pub dirs: usize,
+}
+
 /// Lists files that may match any of the variants, below directories that are
-/// each `depth` segments down from `base`. Paths are relative to the base, in
-/// no particular order.
+/// each `depth` segments down from `base`.
 pub fn list_files(
     base: &Path,
     mut level: Vec<Dir>,
     mut depth: usize,
-    variants: &[Vec<Segment>],
+    variants: &Variants,
     threads: usize,
-) -> Result<Vec<String>, Error> {
-    let mut files = vec![];
+) -> Result<Listed, Error> {
+    let mut found = Listed {
+        files: vec![],
+        dirs: 0,
+    };
     while !level.is_empty() {
         let listed = parallel_map(
             &level,
@@ -49,13 +188,14 @@ pub fn list_files(
         );
         level = vec![];
         for result in listed {
-            let (found, dirs) = result?;
-            files.extend(found);
+            let (files, dirs, was_listed) = result?;
+            found.files.extend(files);
+            found.dirs += usize::from(was_listed);
             level.extend(dirs);
         }
         depth += 1;
     }
-    Ok(files)
+    Ok(found)
 }
 
 pub fn list_error(dir: &Path, error: io::Error) -> Error {
@@ -111,12 +251,15 @@ pub fn list_dir_names(dir: &Path) -> io::Result<Vec<String>> {
     Ok(names)
 }
 
+/// Returns the files and the directories that may match, and whether `dir`
+/// itself was listed.
 fn list_dir(
     base: &Path,
     dir: &Dir,
-    variants: &[Vec<Segment>],
+    all: &Variants,
     depth: usize,
-) -> io::Result<(Vec<String>, Vec<Dir>)> {
+) -> io::Result<(Vec<String>, Vec<Dir>, bool)> {
+    let variants = &all.segments;
     let mut files = vec![];
     let mut dirs: Vec<Dir> = vec![];
     let is_last = |v: usize| variants[v].len() == depth + 1;
@@ -141,13 +284,17 @@ fn list_dir(
         }
     }
     if listed.is_empty() {
-        return Ok((files, dirs));
+        return Ok((files, dirs, false));
     }
 
     let entries = match std::fs::read_dir(base.join(&dir.path)) {
         Ok(entries) => entries,
-        Err(e) if is_gone(&e) => return Ok((files, dirs)),
+        Err(e) if is_gone(&e) => return Ok((files, dirs, true)),
         Err(e) => return Err(e),
+    };
+    let parent = match all.checks(depth) {
+        true => composed_names(&dir.path),
+        false => vec![],
     };
     for entry in entries {
         let entry = match entry {
@@ -167,7 +314,10 @@ fn list_dir(
                 .filter(move |&v| is_last(v) == last && variants[v][depth].may_match(composed))
         };
         let may_be_file = matching(true).next().is_some();
-        let matched: Vec<usize> = matching(false).collect();
+        let mut matched: Vec<usize> = matching(false).collect();
+        if !matched.is_empty() {
+            matched = all.allowed(matched, &parent, composed, depth);
+        }
         if !may_be_file && matched.is_empty() {
             continue;
         }
@@ -185,5 +335,5 @@ fn list_dir(
             }
         }
     }
-    Ok((files, dirs))
+    Ok((files, dirs, true))
 }
