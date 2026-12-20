@@ -168,6 +168,13 @@ describe("staticContent unique fields", () => {
     expect(await ids([...urls, "http://a.b/", {}])).toEqual([0, 2, 3, 4])
   })
 
+  test("an object whose text does not show what it contains is an error", async () => {
+    class Address {}
+    for (const value of [new Map(), new Set(), new Address()]) {
+      await expect(ids([value])).rejects.toThrow("uniqueBy cannot compare values of the type")
+    }
+  })
+
   test("a param that no item has is missing, and other paths have to exist", async () => {
     expect(await ids([1, 2], ["params.nope"])).toEqual([0])
     for (const path of ["body.nope", "file.nope", "param.id"]) {
