@@ -192,19 +192,17 @@ impl Plan {
         std::fs::read_dir(&self.dir).map_err(|e| list::list_error(&self.dir, e))?;
 
         let mut exact = vec![None; self.pattern.params.len()];
-        let mut required = vec![false; self.pattern.params.len()];
         for condition in &self.scan {
             // A test in a group does not always have to match, so it cannot
-            // limit which directories are listed
+            // name the directories to list
             let Condition::Test(index, constraint) = condition else {
                 continue;
             };
-            required[*index] |= !constraint.matches_param(None);
             if let Some(value) = constraint.exact_str() {
                 exact[*index] = Some(value.to_owned());
             }
         }
-        let variants = self.pattern.variants(&exact, &required);
+        let variants = self.pattern.variants(&exact);
         let variants = Variants::new(variants, &self.scan, self.pattern.params.len());
 
         if let Some((parent, depth, direction)) = self.sorted_level(&variants.segments, &exact) {
@@ -215,7 +213,10 @@ impl Plan {
             let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));
             if let Some(mut names) = names {
                 let above = list::composed_names(&parent);
-                names.retain(|name| !variants.allowed(vec![0], &above, name, depth).is_empty());
+                names.retain(|name| {
+                    let names = above.iter().map(|name| &**name).chain([name.as_str()]);
+                    variants.allows(&variants.segments[0], names)
+                });
                 // The next directory to list is taken from the end
                 names.sort_unstable_by(|a, b| {
                     compare_present(Some(b), Some(a), direction, |a, b| compare_str(a, b))

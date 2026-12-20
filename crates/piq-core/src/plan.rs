@@ -41,11 +41,7 @@ impl Condition {
     /// Returns whether the condition matches. `test` receives an index and the
     /// constraint to test its value with.
     pub fn matches(&self, test: &impl Fn(usize, &Constraint) -> bool) -> bool {
-        match self {
-            Self::Test(index, constraint) => test(*index, constraint),
-            Self::Any(items) => items.iter().any(|item| item.matches(test)),
-            Self::All(items) => items.iter().all(|item| item.matches(test)),
-        }
+        self.decide(&|index, constraint| Some(test(index, constraint))) == Some(true)
     }
 
     /// Returns whether the condition matches when only some values are known.
