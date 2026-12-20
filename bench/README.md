@@ -25,3 +25,14 @@ swift run -c release --package-path bench/swift ResolverBench [records] [runs] [
 ```
 
 The query suite generates its mail archive once, in the system's temporary directory. Files are read from the operating system's cache, so the results do not show disk speed. It needs `rg` on the path.
+
+## Speed check
+
+`pok bench compare` compares this code with `main` on the same machine. It times queries on files and the start of the `piq` command, and warns about each case that takes at least 1.5 times as long. It builds everything it needs.
+
+```bash
+pok bench compare
+pok bench compare --base v1.0.0
+```
+
+CI runs it for each pull request. A slowdown is shown as a warning, and does not fail CI. The check does not cover queries from JavaScript or Swift, or the time to load a config that is not saved.
