@@ -32,11 +32,8 @@ impl Dir {
 pub struct Variants {
     pub segments: Vec<Vec<Segment>>,
     scan: Vec<Condition>,
-    /// Whether each variant has each param
-    present: Vec<Vec<bool>>,
-    /// For each variant, whether the name of a directory at each depth tells
-    /// the value of a param that the scan tests
-    checks: Vec<Vec<bool>>,
+    /// Whether the scan tests each param
+    tested: Vec<bool>,
 }
 
 impl Variants {
@@ -47,57 +44,40 @@ impl Variants {
         for condition in scan {
             mark_tested(condition, &mut tested);
         }
-        let present = |segments: &[Segment]| {
-            let mut present = vec![false; params];
-            for index in segments.iter().flat_map(Segment::params) {
-                present[index] = true;
-            }
-            present
-        };
         let mut variants = Self {
-            present: segments.iter().map(|s| present(s)).collect(),
-            segments,
+            segments: vec![],
             scan: scan.to_vec(),
-            checks: vec![],
+            tested,
         };
-        let allowed: Vec<bool> = (0..variants.segments.len())
-            .map(|v| variants.allows(v, &[]))
-            .collect();
-        variants.segments = keep(variants.segments, &allowed);
-        variants.present = keep(variants.present, &allowed);
-        variants.checks = variants
-            .segments
-            .iter()
-            .map(|segments| {
-                // Only directories are checked, as each file is tested anyway
-                let directories = &segments[..segments.len() - 1];
-                directories
-                    .iter()
-                    .map(|segment| segment.params().any(|index| tested[index]))
-                    .collect()
-            })
+        variants.segments = segments
+            .into_iter()
+            .filter(|segments| variants.allows(segments, []))
             .collect();
         variants
     }
 
-    /// Reports whether a directory at this depth can tell the scan something
-    /// new about a file below it, for some variant.
-    pub fn checks(&self, depth: usize) -> bool {
-        self.checks
-            .iter()
-            .any(|checks| checks.get(depth) == Some(&true))
+    /// Reports whether the name of a directory at this depth tells the scan
+    /// the value of a param, for this variant. Files are not checked here, as
+    /// each one is tested anyway.
+    pub fn checks(&self, variant: usize, depth: usize) -> bool {
+        let segments = &self.segments[variant];
+        depth + 1 < segments.len() && segments[depth].params().any(|index| self.tested[index])
     }
 
     /// Reports whether the scan can accept a file below the directories with
     /// these composed names, through a variant whose segments they match.
-    fn allows(&self, variant: usize, names: &[&str]) -> bool {
+    pub fn allows<'a>(
+        &self,
+        segments: &[Segment],
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> bool {
         // `Some(None)` is a param that the variant does not have, and `None`
         // one whose value is not known yet
-        let mut known: Vec<Option<Option<&str>>> = self.present[variant]
-            .iter()
-            .map(|&present| (!present).then_some(None))
-            .collect();
-        for (segment, name) in self.segments[variant].iter().zip(names) {
+        let mut known: Vec<Option<Option<&str>>> = vec![Some(None); self.tested.len()];
+        for index in segments.iter().flat_map(Segment::params) {
+            known[index] = None;
+        }
+        for (segment, name) in segments.iter().zip(names) {
             match segment.values(name) {
                 Values::Known(values) => {
                     for (index, value) in values {
@@ -115,29 +95,6 @@ impl Variants {
             .iter()
             .all(|condition| condition.decide(&test) != Some(false))
     }
-
-    /// Returns the variants through which the scan can accept a file below the
-    /// directory `name` in `parent`, which is `depth` segments down.
-    pub fn allowed(
-        &self,
-        mut variants: Vec<usize>,
-        parent: &[Cow<str>],
-        name: &str,
-        depth: usize,
-    ) -> Vec<usize> {
-        if self.checks(depth) {
-            let mut names: Vec<&str> = parent.iter().map(|name| &**name).collect();
-            names.push(name);
-            variants.retain(|&v| !self.checks[v][depth] || self.allows(v, &names));
-        }
-        variants
-    }
-}
-
-/// Returns the items whose flag is set.
-fn keep<T>(items: Vec<T>, flags: &[bool]) -> Vec<T> {
-    let kept = items.into_iter().zip(flags).filter(|(_, keep)| **keep);
-    kept.map(|(item, _)| item).collect()
 }
 
 fn mark_tested(condition: &Condition, tested: &mut [bool]) {
@@ -292,7 +249,7 @@ fn list_dir(
         Err(e) if is_gone(&e) => return Ok((files, dirs, true)),
         Err(e) => return Err(e),
     };
-    let parent = match all.checks(depth) {
+    let parent = match listed.iter().any(|&v| all.checks(v, depth)) {
         true => composed_names(&dir.path),
         false => vec![],
     };
@@ -315,9 +272,10 @@ fn list_dir(
         };
         let may_be_file = matching(true).next().is_some();
         let mut matched: Vec<usize> = matching(false).collect();
-        if !matched.is_empty() {
-            matched = all.allowed(matched, &parent, composed, depth);
-        }
+        matched.retain(|&v| {
+            let names = parent.iter().map(|name| &**name).chain([composed]);
+            !all.checks(v, depth) || all.allows(&variants[v], names)
+        });
         if !may_be_file && matched.is_empty() {
             continue;
         }

@@ -193,9 +193,8 @@ impl PathPattern {
     }
 
     /// Returns the path segments of every way to include or omit the optional
-    /// segments. `exact` gives params whose value is already known, and
-    /// `required` marks params the path must have.
-    pub fn variants(&self, exact: &[Option<String>], required: &[bool]) -> Vec<Vec<Segment>> {
+    /// segments. `exact` gives params whose value is already known.
+    pub fn variants(&self, exact: &[Option<String>]) -> Vec<Vec<Segment>> {
         let mut variants: Vec<Vec<Token>> = vec![vec![]];
         for chunk in &self.chunks {
             let tokens: Vec<Token> = chunk
@@ -210,12 +209,11 @@ impl PathPattern {
                     },
                 })
                 .collect();
-            let omittable = chunk.optional
-                && !chunk
-                    .parts
-                    .iter()
-                    .any(|p| matches!(p, Part::Param { index, .. } if required[*index]));
-            let omitted = if omittable { variants.clone() } else { vec![] };
+            let omitted = if chunk.optional {
+                variants.clone()
+            } else {
+                vec![]
+            };
             for variant in &mut variants {
                 variant.extend(tokens.iter().cloned());
             }
@@ -457,7 +455,7 @@ mod tests {
     fn values<'a>(pattern: &str, name: &'a str) -> Values<'a> {
         let pattern = PathPattern::parse(pattern).unwrap();
         let params = pattern.params.len();
-        let variants = pattern.variants(&vec![None; params], &vec![false; params]);
+        let variants = pattern.variants(&vec![None; params]);
         variants[0][0].values(name)
     }
 
