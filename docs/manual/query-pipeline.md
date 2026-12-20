@@ -452,7 +452,7 @@ The number of files that `fileMarkdown` opens depends on where the fields come f
 | The first sort key is a param, and another field is in the document | Every file that is left after the scan. With a `limit()`, it [stops early](#stopping-early) |
 | The first sort key is in the document | Every file that is left after the scan |
 
-In the last case, a query without a `limit()` that selects a body opens the files of the remaining rows a second time, to read their bodies.
+In the last two cases, a query without a `limit()` that selects a body opens the files of the remaining rows a second time, to read their bodies.
 
 Put the field and the date in the path if you often need the latest document of each group, such as `{package}/{date} {version}.md`.
 

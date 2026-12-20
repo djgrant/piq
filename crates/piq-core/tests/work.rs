@@ -229,6 +229,12 @@ fn unique_rows_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (YEARS, YEARS));
 
+    let query = json!({
+        "select": ["frontmatter.n", "body.raw"], "sort": newest, "uniqueBy": year, "limit": 3,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (3, 3));
+
     // No file is opened when the path has every value
     let query = json!({ "select": ["params.id"], "sort": newest, "uniqueBy": year });
     let (rows, stats) = run(&dir, query);
