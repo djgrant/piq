@@ -103,7 +103,7 @@ Params are always text, or missing when the path lacks an optional segment. A sc
 - Accents in every text of the filter are put in NFC first, as params are. A `filter` does not do this.
 - A scan on a param that the pattern does not have is an error, whatever its filter is. `staticContent` has no pattern, so it treats the param as missing from every item.
 
-Scans are tested before files are opened. A file that a scan rules out is never opened.
+Scans are tested before files are opened. A file that a scan rules out is never opened. An engine may also skip a directory when its name gives params that the scan rules out, but the rows must be the same as when it lists every directory.
 
 #### Whole words
 
