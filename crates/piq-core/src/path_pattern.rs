@@ -429,11 +429,15 @@ fn match_tokens<'a>(
         Token::Literal(s) => {
             name[at..].starts_with(s.as_str()) && match_tokens(rest, name, at + s.len(), found)
         }
-        Token::Param { index, .. } => {
+        Token::Param {
+            index, constrained, ..
+        } => {
+            // Only a param's own regex can match empty text
+            let empty = constrained.then_some(at);
             let ends = name[at..]
                 .char_indices()
                 .map(|(i, c)| at + i + c.len_utf8());
-            for end in ends {
+            for end in empty.into_iter().chain(ends) {
                 found.push((*index, &name[at..end]));
                 if match_tokens(rest, name, end, found) {
                     return true;
@@ -465,6 +469,7 @@ mod tests {
             ("{a}-{b}-{c}/{slug}.md", "x--y-z"),
             ("{date}< {time}>/{slug}.md", "a b c"),
             ("{year:[0-9]+}/{slug}.md", "2024"),
+            ("v{n:[0-9]*}/{slug}.md", "v"),
         ] {
             let path = format!("{name}/slug.md");
             let pattern_value = PathPattern::parse(pattern).unwrap();

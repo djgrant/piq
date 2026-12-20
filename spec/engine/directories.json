@@ -282,5 +282,42 @@
         "params.slug": "c"
       }
     ]
+  },
+  {
+    "name": "a directory whose param's regex matches empty text gives an empty value",
+    "files": {
+      "v/a.md": "",
+      "v5/b.md": "",
+      "v7/c.md": ""
+    },
+    "collection": {
+      "path": "v{n:[0-9]*}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "not": "7"
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.n",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.n": "",
+        "params.slug": "a"
+      },
+      {
+        "params.n": "5",
+        "params.slug": "b"
+      }
+    ]
   }
 ]
