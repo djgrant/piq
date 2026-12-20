@@ -158,6 +158,61 @@ final class QueryTests: XCTestCase {
         }
     }
 
+    func testUnique() async throws {
+        try write("2026/last.md", "title: Last\npriority: 3\ndraft: true")
+        // By priority, the posts are last, new, draft and old
+        let query = posts.query()
+            .sort("frontmatter.priority", .descending).sort("params.slug")
+            .select("params.slug")
+        func check(
+            _ expected: String..., line: UInt = #line,
+            _ change: (DocumentQuery) -> DocumentQuery
+        ) async throws {
+            let rows = try await change(query).rows(as: [String: String].self)
+            XCTAssertEqual(rows.map { $0["slug"] }, expected, line: line)
+        }
+        try await check("last", "old") { $0.unique(by: "params.year") }
+        try await check("last", "new", "old") {
+            $0.unique(by: "params.year", "frontmatter.draft")
+        }
+        try await check("last", "new", "old") {
+            $0.unique(by: ["params.year", "frontmatter.draft"])
+        }
+        // Later calls add fields, and do not replace the earlier ones
+        try await check("last", "new", "old") {
+            $0.unique(by: "params.year").unique(by: "frontmatter.draft")
+        }
+        try await check("last", "new", "draft", "old") { $0.unique(by: []) }
+
+        // The order of the calls makes no difference
+        try await check("old") { $0.limit(1).offset(1).unique(by: "params.year") }
+        try await check("new", "old") {
+            $0.unique(by: "params.year").filter("draft", .exists(false))
+        }
+
+        let second = try await query.unique(by: "params.year").offset(1)
+            .first(as: [String: String].self)
+        XCTAssertEqual(second, ["slug": "old"])
+    }
+
+    func testUniqueReportsErrors() async throws {
+        let sorted = posts.query().sort("params.slug")
+        for (query, message) in [
+            (posts.query().unique(by: "params.year"), "needs a sort"),
+            (sorted.unique(by: "params.*"), "needs the path of a field"),
+            (sorted.unique(by: "params.yaer"), "params.yaer"),
+            // A later call does not hide the error
+            (sorted.unique(by: "").unique(by: "params.year"), "needs the path of a field"),
+        ] {
+            do {
+                _ = try await query.select("params.slug").rows(as: [String: String].self)
+                XCTFail("expected an error with \(message)")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains(message), error.message)
+            }
+        }
+    }
+
     func testNamesRowsByPathWhenNamesRepeat() async throws {
         try write("2026/both.md", "slug: other")
         let both = posts.query().scan("slug", .equals("both"))

@@ -154,6 +154,50 @@ final class ResolverTests: XCTestCase {
         }
     }
 
+    func testRecordsAreUnique() async throws {
+        // The resolver stops at its limit, so a limit would make the query miss rows
+        let stopping = MailResolver(searches: true) { query in
+            XCTAssertEqual(Set(query.fields), ["params.id", "frontmatter.from", "frontmatter.n"])
+            XCTAssertNil(query.limit)
+            let records = [("a", "sam", 4), ("b", "sam", 3), ("c", "alex", 2), ("d", nil, 1)].map {
+                ResolverRecord(
+                    params: ["id": .string($0.0)],
+                    frontmatter: [
+                        "from": $0.1.map(DocumentValue.string) ?? .null, "n": .number($0.2),
+                    ])
+            }
+            return Resolved(records: Array(records.prefix(query.limit ?? .max)))
+        }
+        let query = stopping.query()
+            .sort("frontmatter.n", .descending)
+            .unique(by: "frontmatter.from")
+            .select("params.id")
+        let rows = try await query.limit(2).rows(as: Row.self)
+        XCTAssertEqual(rows.map(\.id), ["a", "c"])
+        // The resolver does the search, and piq still keeps the unique rows
+        let searched = try await query.search("door").offset(1).rows(as: Row.self)
+        XCTAssertEqual(searched.map(\.id), ["c", "d"])
+        let second = try await query.offset(1).first(as: Row.self)
+        XCTAssertEqual(second?.id, "c")
+
+        // Piq finds these before it calls the resolver
+        let uncalled = MailResolver { _ in
+            XCTFail("the resolver was called")
+            return Resolved(records: [])
+        }
+        for (query, message) in [
+            (uncalled.query().unique(by: "params.id"), "needs a sort"),
+            (uncalled.query().sort("params.id").unique(by: "frontmatter.form"), "frontmatter.form"),
+        ] {
+            do {
+                _ = try await query.select("params.id").rows(as: Row.self)
+                XCTFail("expected an error with \(message)")
+            } catch let error as PiqError {
+                XCTAssertTrue(error.message.contains(message), error.message)
+            }
+        }
+    }
+
     func testResolverRunsWithoutAQuery() async throws {
         let resolver = MailResolver { query in
             XCTAssertEqual(query.scan, [])

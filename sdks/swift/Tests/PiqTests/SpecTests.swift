@@ -182,6 +182,7 @@ private struct Query: Decodable {
     let filter: DocumentValue?
     let search: Search?
     let sort: [SortKey]?
+    let uniqueBy: [String]?
     let offset: DocumentValue?
     let limit: Double?
     let select: [String]
@@ -208,6 +209,7 @@ private struct Query: Decodable {
         for key in sort ?? [] {
             query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
         }
+        if let uniqueBy { query = query.unique(by: uniqueBy) }
         if let offset {
             guard case .number(let number) = offset, let count = Int(exactly: number) else {
                 return nil
