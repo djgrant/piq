@@ -6,6 +6,7 @@ export interface Query {
   search?: string
   select: string[]
   sort?: Array<{ path: string; direction?: "asc" | "desc" }>
+  uniqueBy?: string[]
   limit?: number
 }
 
@@ -19,6 +20,8 @@ const latest = (kind: string): Query => ({
   limit: 1,
   select: ["file.path", "frontmatter.subject"],
 })
+const newestByFrontmatter = [{ path: "frontmatter.sent_at", direction: "desc" as const }]
+
 export const queries: Record<string, Query> = {
   "latest invoice (1 in 20)": latest("invoice"),
   // Years are directories, so older ones are never listed
@@ -49,5 +52,49 @@ export const queries: Record<string, Query> = {
     sort: newest,
     limit: 10,
     select: ["file.path"],
+  },
+  // The archive has 6 senders, and 5 or 6 messages for most days
+  "latest per sender, all from the path": {
+    sort: newest,
+    uniqueBy: ["params.from"],
+    select: ["file.path"],
+  },
+  // Returns the same rows as the query above
+  "latest per sender, frontmatter sort": {
+    sort: newestByFrontmatter,
+    uniqueBy: ["params.from"],
+    select: ["file.path"],
+  },
+  "latest per sender, with subject": {
+    sort: newest,
+    uniqueBy: ["params.from"],
+    select: ["file.path", "frontmatter.subject"],
+  },
+  "latest invoice per sender": {
+    filter: { kind: "invoice" },
+    sort: newest,
+    uniqueBy: ["params.from"],
+    select: ["file.path"],
+  },
+  "latest per day, with subject": {
+    sort: newest,
+    uniqueBy: ["params.date"],
+    select: ["file.path", "frontmatter.subject"],
+  },
+  "latest per day, first 10": {
+    sort: newest,
+    uniqueBy: ["params.date"],
+    limit: 10,
+    select: ["file.path", "frontmatter.subject"],
+  },
+  "latest per day, frontmatter sort": {
+    sort: newestByFrontmatter,
+    uniqueBy: ["params.date"],
+    select: ["file.path", "frontmatter.subject"],
+  },
+  // Compare these with the queries above, to see the cost of the unique fields
+  "every message, frontmatter sort": {
+    sort: newestByFrontmatter,
+    select: ["file.path", "frontmatter.subject"],
   },
 }
