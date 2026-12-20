@@ -1,0 +1,286 @@
+[
+  {
+    "name": "a range on a directory reads its name as a number",
+    "files": {
+      "9/a.md": "",
+      "09/b.md": "",
+      "10/c.md": "",
+      "2024/d.md": "",
+      "abc/e.md": "",
+      ".9/f.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "year": {
+          "gte": 9,
+          "lt": 2024
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      },
+      {
+        "params.slug": "b"
+      },
+      {
+        "params.slug": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan ignores case in a directory name with text around the param",
+    "files": {
+      "box-INBOX/a.md": "",
+      "box-Inbox old/b.md": "",
+      "box-sent/c.md": "",
+      "inbox/d.md": ""
+    },
+    "collection": {
+      "path": "box-{box}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "box": {
+          "contains": "inbox",
+          "ignoreCase": true
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.box",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.box": "INBOX",
+        "params.slug": "a"
+      },
+      {
+        "params.box": "Inbox old",
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "the first param of a directory name takes the shortest text",
+    "files": {
+      "x-y-z/one.md": "",
+      "x-y/two.md": "",
+      "x/three.md": ""
+    },
+    "collection": {
+      "path": "{a}-{b}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "a": "x-y"
+          },
+          {
+            "b": {
+              "in": [
+                "y-z"
+              ]
+            }
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.a",
+        "params.b",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "x",
+        "params.b": "y-z",
+        "params.slug": "one"
+      }
+    ]
+  },
+  {
+    "name": "a scan on an optional directory accepts paths without it",
+    "files": {
+      "2024/01/a.md": "",
+      "2024/b.md": "",
+      "2025/02/c.md": "",
+      "2025/01/d.md": ""
+    },
+    "collection": {
+      "path": "{year}/<{month}/>{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "month": {
+              "exists": false
+            }
+          },
+          {
+            "month": {
+              "not": {
+                "lte": "01"
+              }
+            }
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "b"
+      },
+      {
+        "params.slug": "c"
+      }
+    ]
+  },
+  {
+    "name": "a scan matches a directory name with accents in either form",
+    "files": {
+      "été/a.md": "",
+      "été 2/b.md": "",
+      "hiver/c.md": ""
+    },
+    "collection": {
+      "path": "{season}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "season": {
+          "contains": "ÉTÉ",
+          "ignoreCase": true
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.season",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.season": "été",
+        "params.slug": "a"
+      },
+      {
+        "params.season": "été 2",
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "a scan that excludes a value does not add hidden directories",
+    "files": {
+      ".2024/a.md": "",
+      "2024/b.md": "",
+      "2025/c.md": ""
+    },
+    "collection": {
+      "path": "{year}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "year": {
+          "not": "2025"
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "a group can combine the params of several directories",
+    "files": {
+      "2024/01/a.md": "",
+      "2024/05/b.md": "",
+      "2025/01/c.md": "",
+      "2023/12/d.md": ""
+    },
+    "collection": {
+      "path": "{year}/{month}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "year": 2024,
+            "month": {
+              "lt": 3
+            }
+          },
+          {
+            "year": {
+              "gt": 2024
+            }
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      },
+      {
+        "params.slug": "c"
+      }
+    ]
+  }
+]

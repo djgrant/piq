@@ -169,7 +169,7 @@ pub fn normalise(value: &mut Value) {
 
 /// Puts accents in the form that params have. The random names, filters and
 /// searches have no other accents that need this.
-fn composed(text: &str) -> String {
+pub fn composed(text: &str) -> String {
     text.replace("n\u{303}", "ñ")
         .replace("N\u{303}", "Ñ")
         .replace("e\u{301}", "é")
