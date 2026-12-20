@@ -59,13 +59,14 @@ const rows = await piq
 - `search(text)` finds documents that contain every word of a text. Double quotes find a phrase, as in `search('"door code" acme')`. See [Text Search](../manual/query-pipeline.md#text-search).
 - Repeated `scan()`, `filter()` and `search()` calls all have to match, even those on the same field.
 - `sort(path, direction?)` orders rows. Then `offset(n)` leaves out the first rows, and `limit(n)` caps the rest.
+- `uniqueBy(...paths)` keeps the first row for each combination of values, after the sort and before the offset and the limit. The query needs a `sort()`. See [Unique Rows](../manual/query-pipeline.md#unique-rows).
 - `single()` wraps a query for access to the first row after the offset (`exec`, `execOrThrow`).
 - `result()` returns `{ rows, warnings }`. `exec()` returns only the rows.
 - `stream()` currently emits from an already-resolved result array.
 
 ## Custom resolvers
 
-`Resolver<TRecord>` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, searches, sorts and selects them. `TRecord` is the type of a record, such as `{ params: { id: string }; frontmatter: { title: string } }`.
+`Resolver<TRecord>` is the type of a [custom resolver](../manual/resolvers.md#custom-resolvers), which fetches records from a place such as a database. piq then filters, searches and sorts them, keeps the unique rows, and selects. `TRecord` is the type of a record, such as `{ params: { id: string }; frontmatter: { title: string } }`.
 
 | Property | Value |
 | --- | --- |
@@ -74,6 +75,8 @@ const rows = await piq
 | `resolve(query)` | Returns a promise of `{ records, warnings? }`. `query` is a `ResolverQuery<TRecord>` with `fields`, `scan`, `filter`, `search`, `sort` and `limit` |
 
 Without `searches: true`, piq searches the records. `fields` then needs `body.raw`, and each record needs text in it. See [Search in a custom resolver](../manual/resolvers.md#search-in-a-custom-resolver).
+
+`limit` is `undefined` when a query uses `uniqueBy()`, or when piq searches the records. See [Offset and limit in a custom resolver](../manual/resolvers.md#offset-and-limit-in-a-custom-resolver).
 
 `fileMarkdown` and `staticContent` return a `BuiltInResolver`. You can call its `resolve()` yourself, with a `QuerySpec` such as `{ select: ['params.*'] }`, to get rows that keep their namespaces.
 
