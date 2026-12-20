@@ -59,8 +59,8 @@ async function archive(days: number): Promise<string> {
   return dir
 }
 
-/** Thirty days of 2023, which every archive has. */
-const march = { gte: "2023-03-01", lte: "2023-03-30" }
+/** March 2023, which every archive has. */
+const march = { gte: "2023-03-01", lt: "2023-04-01" }
 const inbox = { contains: "inbox", ignoreCase: true }
 const select = ["file.path", "frontmatter.subject"]
 const queries: Record<string, object> = {
