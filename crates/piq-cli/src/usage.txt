@@ -11,7 +11,10 @@ Query options:
   --search text       Find words in the body, params and fields (repeatable)
   --select a,b,c      Dot-paths to return (required for queries)
   --sort path[:desc]  Sort by dot-path (repeatable, asc default)
-  --offset n          Leave out the first n results (applied after sort)
+  --unique-by a,b     Keep the first result for each value of a dot-path, or for each
+                      combination of several (repeatable, applied after sort,
+                      which it needs)
+  --offset n          Leave out the first n results (applied after sort and unique-by)
   --limit n           Cap result count (applied after the offset)
 
 Operators (op defaults to eq):

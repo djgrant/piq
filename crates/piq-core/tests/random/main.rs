@@ -118,6 +118,8 @@ proptest! {
             let run = |query: &Value| run(dir.path(), collection.template.pattern, query, threads);
             query.as_object_mut().unwrap().remove("offset");
             query.as_object_mut().unwrap().remove("limit");
+            // Another row can be the first when a filter leaves one out
+            query.as_object_mut().unwrap().remove("uniqueBy");
             query["select"].as_array_mut().unwrap().push(json!("file.path"));
             let some = run(&query);
             for stage in ["scan", "filter", "search"] {

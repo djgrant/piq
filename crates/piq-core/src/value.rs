@@ -147,6 +147,27 @@ impl Value {
         out
     }
 
+    /// Writes text that is the same for two values only when they are equal. The
+    /// order of an object's fields makes no difference.
+    pub fn write_identity(&self, out: &mut String) {
+        match self {
+            // Negative zero equals zero, but has another JSON form
+            Value::Number(n) if *n == 0.0 => out.push('0'),
+            Value::Array(items) => write_json_list(out, None, ['[', ']'], items, |item, out, _| {
+                item.write_identity(out)
+            }),
+            Value::Object(fields) => {
+                let mut fields: Vec<_> = fields.iter().collect();
+                fields.sort_by_key(|(name, _)| name);
+                write_json_list(out, None, ['{', '}'], fields, |(name, value), out, _| {
+                    write_json_key(name, out);
+                    value.write_identity(out);
+                });
+            }
+            scalar => scalar.write_json(out, None),
+        }
+    }
+
     /// Writes JSON. With `indent`, writes one item per line, starting from
     /// that many levels of indentation, like `JSON.stringify(value, null, 2)`.
     pub fn write_json(&self, out: &mut String, indent: Option<usize>) {

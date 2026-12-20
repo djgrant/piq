@@ -34,6 +34,7 @@ mod records;
 mod rows;
 mod search;
 mod unicode;
+mod unique;
 mod value;
 
 pub use collection::{BodyPart, Collection};

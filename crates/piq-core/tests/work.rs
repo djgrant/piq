@@ -210,6 +210,85 @@ fn offsets_do_no_more_work_than_they_need() {
 }
 
 #[test]
+fn unique_rows_do_no_more_work_than_they_need() {
+    let dir = archive();
+    let newest = json!([
+        { "path": "params.year", "direction": "desc" },
+        { "path": "params.id", "direction": "desc" },
+    ]);
+    let year = json!(["params.year"]);
+
+    // Only the first file of each year is opened
+    let query = json!({ "select": ["frontmatter.n"], "sort": newest, "uniqueBy": year });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, YEARS));
+
+    // It is opened once, also when the query needs its body
+    let query =
+        json!({ "select": ["frontmatter.n", "body.raw"], "sort": newest, "uniqueBy": year });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, YEARS));
+
+    // No file is opened when the path has every value
+    let query = json!({ "select": ["params.id"], "sort": newest, "uniqueBy": year });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, 0));
+
+    // A limit stops once it has enough rows, and an offset opens no files
+    let query = json!({
+        "select": ["frontmatter.n"], "sort": newest, "uniqueBy": year, "offset": 1, "limit": 2,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (2, 2));
+    let query = json!({
+        "select": ["frontmatter.n"], "sort": newest, "uniqueBy": year, "limit": 1,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened, stats.listed), (1, 1, FILES_PER_YEAR));
+
+    // With a filter, a year takes 1 file, then 4, then 16 until a file passes. The
+    // newest invoice is the tenth file of each year
+    let query = json!({
+        "select": ["params.id"], "filter": { "kind": "invoice" }, "sort": newest,
+        "uniqueBy": year,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, YEARS * (1 + 4 + 16)));
+
+    // Years whose first file passes do not open another one
+    let oldest = json!([{ "path": "params.id" }]);
+    let query = json!({
+        "select": ["params.id"], "filter": { "kind": "invoice" }, "sort": oldest,
+        "uniqueBy": year,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, YEARS));
+
+    // A unique field in the frontmatter still stops at the limit
+    let query = json!({
+        "select": ["params.id"], "sort": newest, "uniqueBy": ["frontmatter.kind"], "limit": 2,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (2, FIRST_BATCH));
+
+    // Otherwise, every file that is left after the scan is opened. Only the
+    // final rows read their bodies
+    let query = json!({
+        "select": ["body.raw"], "scan": { "id": { "lt": 100 } }, "uniqueBy": year,
+        "sort": [{ "path": "frontmatter.n", "direction": "desc" }],
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (YEARS, ALL / 2 + YEARS));
+    assert!(stats.bytes_read < ALL / 2 * FIRST_READ + YEARS * (BODY + 100));
+
+    let query = json!({
+        "select": ["frontmatter.n"], "sort": newest, "uniqueBy": year, "limit": 0,
+    });
+    let (rows, stats) = run(&dir, query);
+    assert_eq!((rows, stats.opened), (0, 0));
+}
+
+#[test]
 fn searches_do_no_more_work_than_they_need() {
     let dir = archive();
     let latest = json!([{ "path": "params.year", "direction": "desc" }]);

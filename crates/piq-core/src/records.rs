@@ -1,15 +1,18 @@
 //! Applies queries to the records that a custom resolver fetched.
 
-use crate::plan::{check_constraints, flatten, parse_search, wildcard_sort, Condition};
+use crate::plan::{
+    check_constraints, check_unique, flatten, parse_search, wildcard_sort, Condition,
+};
 use crate::rows::Column;
 use crate::search::Search;
 use crate::unicode::compose;
+use crate::unique::unique_key;
 use crate::value::compare;
 use crate::{Direction, Error, Query, Rows, Value};
 use serde::{de::IgnoredAny, Deserialize};
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const NAMESPACES: [&str; 4] = ["params", "frontmatter", "body", "file"];
 
@@ -57,6 +60,7 @@ pub struct RecordPlan {
     /// The source of each column
     select: Vec<Source>,
     sort: Vec<(usize, Direction)>,
+    unique: Vec<usize>,
     offset: usize,
     limit: Option<usize>,
 }
@@ -84,6 +88,7 @@ impl RecordPlan {
             check_field(field)?;
         }
         check_constraints(query)?;
+        check_unique(query)?;
         let mut search = parse_search(query)?;
         if resolver_searches {
             search = Search::default();
@@ -131,6 +136,8 @@ impl RecordPlan {
             Ok((index(&key.path)?, key.direction))
         });
         let sort = sort.collect::<Result<_, Error>>()?;
+        let unique = query.unique_by.iter().map(|path| index(path));
+        let unique = unique.collect::<Result<_, _>>()?;
         if !search.is_empty() {
             if !fields.iter().any(|field| field == BODY) {
                 return Err(Error::new(format!(
@@ -153,6 +160,7 @@ impl RecordPlan {
             columns: query.select.iter().map(|path| Column::new(path)).collect(),
             select,
             sort,
+            unique,
             offset: query.offset.unwrap_or(0),
             limit: query.limit,
         })
@@ -165,12 +173,13 @@ impl RecordPlan {
     }
 
     /// Returns the limit to give to the resolver, which is the sum of the
-    /// offset and the limit. It is `None` when the query has no limit, when piq
-    /// has to search the records, or when some languages could not represent the
-    /// sum.
+    /// offset and the limit. It is `None` when the query has no limit or has
+    /// unique fields, when piq has to search the records, or when some languages
+    /// could not represent the sum.
     pub fn resolver_limit(&self) -> Option<usize> {
-        // A resolver cannot know how many of its records contain the search
-        if !self.search.is_empty() {
+        // A resolver cannot know how many of its records contain the search, or
+        // repeat the values of another one
+        if !self.search.is_empty() || !self.unique.is_empty() {
             return None;
         }
         match self.limit? {
@@ -181,8 +190,9 @@ impl RecordPlan {
         }
     }
 
-    /// Filters, searches and sorts the records, applies the offset and the limit,
-    /// and selects. Records that tie keep their order.
+    /// Filters, searches and sorts the records, keeps the first for each value of
+    /// the unique fields, applies the offset and the limit, and selects. Records
+    /// that tie keep their order.
     ///
     /// `records` is a JSON array. Each record groups its values by namespace,
     /// such as `{"params": {"slug": "a"}}`. Values that the query does not use
@@ -206,6 +216,12 @@ impl RecordPlan {
                 .find(|order| order.is_ne())
                 .unwrap_or(Ordering::Equal)
         });
+        if !self.unique.is_empty() {
+            let mut seen = HashSet::new();
+            found.retain(|values| {
+                seen.insert(unique_key(self.unique.iter().map(|i| values[*i].as_ref())))
+            });
+        }
         let rows = found
             .iter()
             .skip(self.offset)

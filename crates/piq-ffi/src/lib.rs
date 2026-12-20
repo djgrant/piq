@@ -282,6 +282,9 @@ mod tests {
             (r#"{"search":" "}"#, "needs at least one word"),
             (r#"{"search":"a"}"#, "no 'body.raw' field"),
             (r#"{"search":null}"#, "expected a string"),
+            (r#"{"uniqueBy":["params.id"]}"#, "needs a sort"),
+            (r#"{"uniqueBy":"params.id"}"#, "expected a sequence"),
+            (r#"{"uniqueBy":null}"#, "expected a sequence"),
             (r#"{"serch":"a"}"#, "unknown field `serch`"),
         ] {
             let response = prepare(query);
