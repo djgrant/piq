@@ -222,10 +222,19 @@ const withFiles = toSam.filter({ attachments: { exists: true } })  // also finds
 
 ### Constraints in `scan()`
 
-`fileMarkdown` checks scans against path params without opening any files. Exact values do the most to narrow the search:
+`fileMarkdown` checks scans against path params without opening any files. When a param is in a directory's name, piq tests the name before it lists the directory. A directory that the scan rules out is not listed, whatever the constraint is:
 
-- An exact, case-sensitive value (`'2024'` or `{ equals: '2024' }`) limits which directories are listed.
-- With any other constraint, the resolver lists every path for that segment, then checks the extracted params.
+```typescript
+// Path: '{mailbox}/{date}/{slug}.md'
+.scan({
+  mailbox: { contains: 'inbox', ignoreCase: true },
+  date: { gte: '2024-03-01', lt: '2024-04-01' },
+})
+```
+
+This query lists the base, and each mailbox whose name contains `inbox`. In those mailboxes, it lists only the date directories in March 2024.
+
+Params in a file's name are tested on each file after its directory is listed.
 
 Path params are always text. When a bound is a number, piq reads the param as a number:
 

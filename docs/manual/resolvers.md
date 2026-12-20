@@ -239,7 +239,7 @@ const posts = fileMarkdown({
 ```
 
 - Runs in Node.js and Bun. Reading happens on other threads, so it does not block the event loop.
-- Scan values come from path placeholders. Exact, case-sensitive scan values limit which directories are listed; other [operators](./query-pipeline.md#constraint-operators) are checked against each matched path without opening the file.
+- Scan values come from path placeholders. piq does not list a directory when its name gives a param that the scan rules out, with any of the [operators](./query-pipeline.md#constraint-operators). Params in file names are checked against each matched path without opening the file.
 - Filter checks frontmatter fields with the same operators.
 - [`search()`](./query-pipeline.md#text-search) looks in the params, the frontmatter and the whole body, also when the `body` option does not expose it.
 - `file.path` selects each record's source path (the configured `base` joined to the matched file), for citing or opening the file. Materialised only when selected.

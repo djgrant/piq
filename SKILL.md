@@ -206,7 +206,7 @@ const rows = await piq
 
 Design and write queries in cost order:
 
-- `scan()` uses path-derived parameters and is cheapest. Encode common access dimensions in paths.
+- `scan()` uses path-derived parameters and is cheapest. Encode common access dimensions in paths. piq does not list a directory whose name the scan rules out, with any test, so a directory for each date or mailbox makes ranges and substrings on them fast.
 - `filter()` resolves candidate data such as frontmatter.
 - `search()` finds words and phrases in the whole document, so it also reads bodies.
 - `scan()` and `filter()` take exact values or operator objects, described below.
