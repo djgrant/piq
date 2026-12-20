@@ -113,6 +113,10 @@ enum Language {
 struct Answer {
     /// Documents with their values grouped by namespace, in result order
     rows: Vec<Value>,
+    /// The unique fields that the generator applied. Programs from before this
+    /// existed leave it out
+    #[serde(default, rename = "uniqueBy")]
+    unique_by: Vec<String>,
 }
 
 impl Generator {
@@ -156,6 +160,14 @@ impl Generator {
         let text = self.output(None, Some(&request.to_string()))?;
         let answer: Answer = serde_json::from_slice(&text)
             .map_err(|e| Error::file(&self.config, format!("invalid query result: {e}")))?;
+        // Not every program reports a key that it does not know
+        if answer.unique_by != query.unique_by {
+            return Err(Error::file(
+                &self.config,
+                "its generator does not support --unique-by, so the rows may not be unique. \
+                 Update piqit, or the program that answers the query",
+            ));
+        }
         let rows = answer.rows.get(offset..).unwrap_or_default();
         Ok(Rows::from_documents(&query.select, rows))
     }

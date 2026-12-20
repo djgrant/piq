@@ -13,11 +13,16 @@
 //!
 //! When the first sort key is a directory name, such as `{year}`, directories
 //! are also listed in that order, and only until the result is complete.
+//!
+//! With unique fields, only the first row for each of their values counts. When
+//! these fields and the sort keys all come from the path, a value's other files
+//! are not opened once its first row is known. See `unique`.
 
 mod candidate;
 mod list;
 mod parallel;
 mod read;
+mod unique;
 
 use crate::path_pattern::Segment;
 use crate::plan::{Condition, Field, Plan};
@@ -30,6 +35,7 @@ use parallel::parallel_map;
 use read::Contents;
 use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 /// Work done and time taken by a query.
@@ -52,6 +58,18 @@ struct Document {
     /// Index into the candidates
     candidate: usize,
     contents: Contents,
+}
+
+/// The documents that a query has found so far.
+#[derive(Default)]
+struct Found {
+    documents: Vec<Document>,
+    /// The values of the unique fields that a document already has
+    seen: HashSet<String>,
+    /// Indexes of the documents that were the first with their values, in the order
+    /// they were read. Only used when the query has unique fields and can stop
+    /// early
+    firsts: Vec<usize>,
 }
 
 /// Directories that are still to be listed.
@@ -92,7 +110,7 @@ impl Plan {
         let mut lap = || std::mem::replace(&mut clock, Instant::now()).elapsed();
 
         let mut candidates: Vec<Candidate> = vec![];
-        let mut documents: Vec<Document> = vec![];
+        let mut found = Found::default();
         let mut listing = self.start_listing()?;
         let mut batch = 1;
         while !listing.dirs.is_empty() {
@@ -104,11 +122,14 @@ impl Plan {
             candidates.extend(paths.into_iter().filter_map(|path| self.match_path(path)));
             stats.match_time += lap();
 
-            self.read_documents(&mut candidates, start, &mut documents, &mut stats)?;
+            match self.is_unique_by_path() {
+                true => self.read_firsts(&mut candidates, start, &mut found, &mut stats)?,
+                false => self.read_documents(&mut candidates, start, &mut found, &mut stats)?,
+            }
             stats.read_time += lap();
             if self
                 .needed()
-                .is_some_and(|needed| documents.len() >= needed)
+                .is_some_and(|needed| self.count(&found) >= needed)
             {
                 // Documents in later directories sort after all of these
                 break;
@@ -116,7 +137,12 @@ impl Plan {
             batch *= 4;
         }
         // Without sort keys, this puts documents in path order
+        let mut documents = found.documents;
         documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));
+        if !self.unique.is_empty() {
+            let mut seen = HashSet::new();
+            documents.retain(|document| seen.insert(self.unique_key(document, &candidates)));
+        }
         documents.truncate(self.needed().unwrap_or(usize::MAX));
         documents.drain(..self.offset.min(documents.len()));
         if self.defers_bodies() {
@@ -262,13 +288,13 @@ impl Plan {
     }
 
     /// Reads the candidates from `start` onwards, and adds those that pass the
-    /// filter and the search to `documents`. This reorders the candidates that it
+    /// filter and the search to `found`. This reorders the candidates that it
     /// reads.
     fn read_documents(
         &self,
         candidates: &mut [Candidate],
         mut start: usize,
-        documents: &mut Vec<Document>,
+        found: &mut Found,
         stats: &mut Stats,
     ) -> Result<(), Error> {
         let path_keys = self.leading_path_keys();
@@ -277,21 +303,24 @@ impl Plan {
         let mut size = match needed {
             Some(0) => return Ok(()),
             Some(needed) if can_stop_early => {
-                needed.saturating_sub(documents.len()).max(FIRST_BATCH)
+                needed.saturating_sub(self.count(found)).max(FIRST_BATCH)
             }
             _ => candidates.len(),
         };
         // When there is no filter or search, and every sort key comes from the
         // path, the rows that the offset leaves out are known without opening
-        // their files
-        let unread = match path_keys == self.sort.len() && !self.can_reject_documents() {
+        // their files. That is not so here when the unique fields need the files
+        let paths_decide = path_keys == self.sort.len() && self.unique.is_empty();
+        let unread = match paths_decide && !self.can_reject_documents() {
             true => self.offset,
             false => 0,
         };
 
         while start < candidates.len() {
             let end = start.saturating_add(size).min(candidates.len());
-            let skipped = unread.saturating_sub(documents.len()).min(end - start);
+            let skipped = unread
+                .saturating_sub(found.documents.len())
+                .min(end - start);
             if (needed.is_some() && can_stop_early) || skipped > 0 {
                 // Only the next batch has to be in order, so the rest is not
                 // sorted
@@ -310,32 +339,27 @@ impl Plan {
                 true => start + skipped,
                 false => end,
             };
-            documents.extend((start..read_from).map(|candidate| Document {
-                candidate,
-                contents: Contents::default(),
-            }));
-            let batch = &candidates[read_from..end];
-            if !batch.is_empty() {
-                stats.opened += batch.len();
-                let read = parallel_map(batch, self.threads, 16, Vec::new, |buffer, candidate| {
-                    let contents = self.read(candidate, buffer);
-                    (contents, buffer.len())
-                });
-                for (i, (contents, bytes)) in read.into_iter().enumerate() {
-                    stats.bytes_read += bytes;
-                    if let Some(contents) = contents? {
-                        documents.push(Document {
-                            candidate: read_from + i,
-                            contents,
-                        });
-                    }
-                }
+            let new = found.documents.len();
+            found
+                .documents
+                .extend((start..read_from).map(|candidate| Document {
+                    candidate,
+                    contents: Contents::default(),
+                }));
+            let batch: Vec<usize> = (read_from..end).collect();
+            self.read_batch(&batch, candidates, &mut found.documents, stats)?;
+            if needed.is_some() && can_stop_early && !self.unique.is_empty() {
+                self.find_firsts(new, candidates, found);
             }
 
-            if let Some(needed) = needed.filter(|n| can_stop_early && documents.len() >= *n) {
+            if let Some(needed) = needed.filter(|n| can_stop_early && self.count(found) >= *n) {
                 // Later sort keys can still reorder files that tie on the path
                 // keys, so the whole tied group must be read
-                let last_kept = &candidates[documents[needed - 1].candidate];
+                let last_needed = match self.unique.is_empty() {
+                    true => needed - 1,
+                    false => found.firsts[needed - 1],
+                };
+                let last_kept = &candidates[found.documents[last_needed].candidate];
                 let group_done = path_keys == self.sort.len()
                     || self
                         .compare_path_keys(last_kept, &candidates[end - 1], path_keys)
@@ -348,6 +372,40 @@ impl Plan {
             size = size.saturating_mul(4);
         }
         Ok(())
+    }
+
+    /// Reads the candidates with these indexes, and adds those that pass the
+    /// filter and the search to `documents`, in the same order.
+    fn read_batch(
+        &self,
+        batch: &[usize],
+        candidates: &[Candidate],
+        documents: &mut Vec<Document>,
+        stats: &mut Stats,
+    ) -> Result<(), Error> {
+        stats.opened += batch.len();
+        let read = parallel_map(batch, self.threads, 16, Vec::new, |buffer, candidate| {
+            let contents = self.read(&candidates[*candidate], buffer);
+            (contents, buffer.len())
+        });
+        for (&candidate, (contents, bytes)) in batch.iter().zip(read) {
+            stats.bytes_read += bytes;
+            if let Some(contents) = contents? {
+                documents.push(Document {
+                    candidate,
+                    contents,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns how many rows the documents give, before the offset and the limit.
+    fn count(&self, found: &Found) -> usize {
+        match self.unique.is_empty() {
+            true => found.documents.len(),
+            false => found.firsts.len(),
+        }
     }
 
     /// Returns how many rows to find before the result is complete. This includes
@@ -371,18 +429,26 @@ impl Plan {
         self.select
             .iter()
             .chain(sort)
+            .chain(&self.unique)
             .any(|f| matches!(f, Field::Body(_) | Field::AllBody))
     }
 
-    /// With a limit, most documents that are read may be dropped, so bodies
-    /// wait until the final rows are known. Otherwise reading each file once
-    /// is cheaper.
+    /// With a limit or unique fields, most documents that are read may be dropped,
+    /// so bodies wait until the final rows are known. Otherwise reading each file
+    /// once is cheaper, and so it is when few files are read for a unique row.
     fn defers_bodies(&self) -> bool {
-        let sorts_by_body = self.sort.iter().any(|(f, _)| matches!(f, Field::Body(_)));
-        self.may_defer_bodies && self.limit.is_some() && self.selects_body() && !sorts_by_body
+        let sort = self.sort.iter().map(|(field, _)| field);
+        let needs_body = |field: &Field| matches!(field, Field::Body(_));
+        let drops_documents =
+            self.limit.is_some() || (!self.unique.is_empty() && !self.is_unique_by_path());
+        self.may_defer_bodies
+            && drops_documents
+            && self.selects_body()
+            && !sort.chain(&self.unique).any(needs_body)
     }
 
-    /// Returns whether the filter, the sort or the selection uses frontmatter.
+    /// Returns whether the filter, the sort, the unique fields or the selection
+    /// use frontmatter.
     fn needs_frontmatter(&self) -> bool {
         !self.keys.is_empty() || self.select.contains(&Field::AllFrontmatter)
     }
@@ -399,7 +465,7 @@ impl Plan {
     fn leading_path_keys(&self) -> usize {
         self.sort
             .iter()
-            .take_while(|(f, _)| matches!(f, Field::Param(_) | Field::FilePath | Field::Unknown))
+            .take_while(|(field, _)| is_path_key(field))
             .count()
     }
 
@@ -476,6 +542,11 @@ impl Plan {
             Field::Unknown => None,
         }
     }
+}
+
+/// Returns whether a field is known without opening files.
+fn is_path_key(field: &Field) -> bool {
+    matches!(field, Field::Param(_) | Field::FilePath | Field::Unknown)
 }
 
 impl Candidate {

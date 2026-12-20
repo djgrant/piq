@@ -236,6 +236,13 @@ fn remove_frontmatter(query: &mut Value) {
     query["select"].as_array_mut().unwrap().retain(is_kept);
     let sort = query["sort"].as_array_mut().unwrap();
     sort.retain(|key| is_kept(&key["path"]));
+    let has_sort = !sort.is_empty();
+    if let Some(unique) = query.get_mut("uniqueBy") {
+        unique.as_array_mut().unwrap().retain(is_kept);
+        if !has_sort {
+            query.as_object_mut().unwrap().remove("uniqueBy");
+        }
+    }
 }
 
 /// Drops documents that some file systems cannot store beside the others,
@@ -505,6 +512,13 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
         3 => Just(first_param),
         7 => select(paths.clone()),
     ];
+    // A param that the pattern does not have is an error here. Params often have the
+    // same value in several documents
+    let is_known = |path: &&String| *path != "params.missing";
+    let unique_path = prop_oneof![
+        select(paths[..params.len()].to_vec()),
+        select(paths.iter().filter(is_known).cloned().collect::<Vec<_>>()),
+    ];
     let selectable: Vec<String> = paths
         .into_iter()
         .chain(["params.*", "frontmatter.*", "file.*", "body.*"].map(String::from))
@@ -528,27 +542,35 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
             1 => Just(Some(usize::MAX)),
         ],
         option::weighted(0.25, search()),
+        option::weighted(0.4, vec(unique_path, 1..3)),
     )
-        .prop_map(|(scan, filter, select, sort, limit, offset, search)| {
-            let sort: Vec<Value> = sort
-                .into_iter()
-                .map(|(path, direction)| json!({ "path": path, "direction": direction }))
-                .collect();
-            let mut query = json!({
-                "scan": scan,
-                "filter": filter,
-                "select": select,
-                "sort": sort,
-            });
-            if let Some(search) = search {
-                query["search"] = json!(search);
-            }
-            if let Some(limit) = limit {
-                query["limit"] = json!(limit);
-            }
-            if let Some(offset) = offset {
-                query["offset"] = json!(offset);
-            }
-            query
-        })
+        .prop_map(
+            |(scan, filter, select, sort, limit, offset, search, unique)| {
+                let sort: Vec<Value> = sort
+                    .into_iter()
+                    .map(|(path, direction)| json!({ "path": path, "direction": direction }))
+                    .collect();
+                let mut query = json!({
+                    "scan": scan,
+                    "filter": filter,
+                    "select": select,
+                    "sort": sort,
+                });
+                if let Some(unique) =
+                    unique.filter(|_| !query["sort"].as_array().unwrap().is_empty())
+                {
+                    query["uniqueBy"] = json!(unique);
+                }
+                if let Some(search) = search {
+                    query["search"] = json!(search);
+                }
+                if let Some(limit) = limit {
+                    query["limit"] = json!(limit);
+                }
+                if let Some(offset) = offset {
+                    query["offset"] = json!(offset);
+                }
+                query
+            },
+        )
 }

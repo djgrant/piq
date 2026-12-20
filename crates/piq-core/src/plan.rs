@@ -68,6 +68,8 @@ pub struct Plan {
     /// The source of each column
     pub(crate) select: Vec<Field>,
     pub(crate) sort: Vec<(Field, Direction)>,
+    /// The fields whose values must be unique. Empty when all rows are kept
+    pub(crate) unique: Vec<Field>,
     pub(crate) offset: usize,
     pub(crate) limit: Option<usize>,
     /// The body parts the collection exposes
@@ -83,6 +85,7 @@ impl Plan {
         let pattern = PathPattern::parse(&collection.path)?;
         check_constraints(query)?;
         let search = parse_search(query)?;
+        check_unique(query)?;
 
         let mut scan = flatten(&query.scan, &mut |name, constraint| {
             // With `not`, a typo in the name would match every file
@@ -126,6 +129,14 @@ impl Plan {
                 Ok((resolve(&key.path, &pattern, &mut keys), key.direction))
             })
             .collect::<Result<_, Error>>()?;
+        let unique = query.unique_by.iter().map(|path| {
+            match resolve(path, &pattern, &mut keys) {
+                // With a typo in the name, every row would have the same value
+                Field::Unknown => Err(Error::new(format!("Unknown uniqueBy field '{path}'"))),
+                field => Ok(field),
+            }
+        });
+        let unique = unique.collect::<Result<_, _>>()?;
 
         Ok(Self {
             dir: root.join(&collection.base),
@@ -138,6 +149,7 @@ impl Plan {
             columns,
             select,
             sort,
+            unique,
             offset: query.offset.unwrap_or(0),
             limit: query.limit,
             body: collection.body.clone(),
@@ -173,6 +185,25 @@ pub(crate) fn wildcard_sort(path: &str) -> Result<(), Error> {
         true => Err(Error::new(format!("Cannot sort by a wildcard: {path}"))),
         false => Ok(()),
     }
+}
+
+/// Checks the unique fields of a query, apart from whether the names exist.
+pub(crate) fn check_unique(query: &Query) -> Result<(), Error> {
+    if !query.unique_by.is_empty() && query.sort.is_empty() {
+        return Err(Error::new(
+            "uniqueBy keeps the first row for each value, so the query needs a sort to say which \
+             row is the first",
+        ));
+    }
+    for path in &query.unique_by {
+        let name = path.split_once('.').map_or("", |(_, name)| name);
+        if name.is_empty() || path.ends_with(".*") {
+            return Err(Error::new(format!(
+                "uniqueBy needs the path of a field, such as 'params.slug', got: '{path}'"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Turns a name and a constraint into a test. Returns `None` when there is

@@ -46,7 +46,12 @@ impl Paths {
         };
         let select = query.select.iter().map(|path| ("select", path));
         let sort = query.sort.iter().map(|key| ("sort", &key.path));
-        match sort.chain(select).find(|(_, path)| !is_valid(path)) {
+        let unique = query.unique_by.iter().map(|path| ("unique-by", path));
+        match sort
+            .chain(unique)
+            .chain(select)
+            .find(|(_, path)| !is_valid(path))
+        {
             Some((flag, path)) => {
                 let valid = valid.join(", ");
                 Err(format!("Unknown {flag} path '{path}'. Valid paths: {valid}").into())

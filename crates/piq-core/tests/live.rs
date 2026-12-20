@@ -101,6 +101,20 @@ fn files_can_come_and_go_during_a_query() {
             let rows = run(&base, "{folder}/{slug}.md", &query)
                 .unwrap_or_else(|e| panic!("{} {:?} {query}", e.message, e.file));
 
+            // Each folder has files that stay, so it has a row even when the file
+            // that would be its first is deleted
+            let mut unique = query.clone();
+            unique["sort"] = json!([
+                { "path": "params.folder" },
+                { "path": "params.slug", "direction": direction },
+            ]);
+            unique["uniqueBy"] = json!(["params.folder"]);
+            unique["limit"] = json!(FOLDERS);
+            unique["scan"] = json!({ "folder": { "lt": FOLDERS } });
+            let unique = run(&base, "{folder}/{slug}.md", &unique).unwrap();
+            let folders: Vec<_> = unique.iter().map(|row| &row["params.folder"]).collect();
+            assert_eq!(folders, ["0", "1", "2", "3"]);
+
             for row in &rows {
                 assert_eq!(row["params.slug"], row["frontmatter.name"], "{query}");
                 assert_eq!(row["params.slug"], row["body.raw"], "{query}");

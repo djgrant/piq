@@ -1,7 +1,7 @@
 //! A second engine, written from `spec/README.md`.
 //!
-//! It looks at every document, then filters, searches and sorts, and then applies
-//! the offset and the limit. It does the same for the records of a custom resolver.
+//! It looks at every document, then filters, searches and sorts, then leaves out
+//! rows that are not unique, and then applies the offset and the limit. It does the same for the records of a custom resolver.
 //! It must stay simple enough to check by reading, and must not use the real
 //! engine.
 
@@ -110,8 +110,32 @@ fn spaced(value: &Value) -> Value {
     }
 }
 
-/// Applies the offset and the limit, and selects.
-pub fn select(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
+/// Keeps the first document for each combination of values in the unique fields.
+fn unique(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
+    let Some(paths) = query["uniqueBy"].as_array().filter(|p| !p.is_empty()) else {
+        return documents;
+    };
+    let mut seen: Vec<Vec<Value>> = vec![];
+    documents.retain(|document| {
+        let values = paths.iter().map(|path| {
+            // Null is the same as a missing field
+            let value = document.get(path.as_str().unwrap());
+            let mut value = value.cloned().unwrap_or(Value::Null);
+            normalise(&mut value);
+            value
+        });
+        let values = values.collect();
+        let is_new = !seen.contains(&values);
+        seen.push(values);
+        is_new
+    });
+    documents
+}
+
+/// Leaves out rows that are not unique, applies the offset and the limit, and
+/// selects.
+pub fn select(documents: Vec<Row>, query: &Value) -> Vec<Row> {
+    let mut documents = unique(documents, query);
     let offset = query["offset"].as_u64().unwrap_or(0);
     documents = documents.split_off(documents.len().min(usize::try_from(offset).unwrap()));
     let limit = query["limit"].as_u64().unwrap_or(u64::MAX);

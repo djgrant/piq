@@ -22,6 +22,11 @@ pub struct Query {
     pub select: Vec<String>,
     /// Sort keys. Earlier keys take precedence.
     pub sort: Vec<SortKey>,
+    /// Paths of the fields to have unique rows for. Only the first row with each
+    /// combination of their values is returned, in the order of the sort, which the
+    /// query then has to have. A missing value is the same as null
+    #[serde(rename = "uniqueBy", skip_serializing_if = "Vec::is_empty")]
+    pub unique_by: Vec<String>,
     /// The number of rows to leave out from the start, after sorting
     pub offset: Option<usize>,
     /// The number of rows to return, after sorting and the offset
@@ -105,6 +110,14 @@ impl Query {
             path: path.into(),
             direction,
         });
+        self
+    }
+
+    /// Keeps only the first row for each value of a field, such as
+    /// `params.package`. With several fields, it keeps the first row for each
+    /// combination of their values.
+    pub fn unique_by(mut self, path: impl Into<String>) -> Self {
+        self.unique_by.push(path.into());
         self
     }
 

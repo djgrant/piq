@@ -57,6 +57,10 @@ impl Args {
                 Long("search") => query.add_search(parser.value()?.string()?),
                 Long("select") => select = Some(parser.value()?.string()?),
                 Long("sort") => query.sort.push(parse_sort(&parser.value()?.string()?)?),
+                Long("unique-by") => {
+                    let text = parser.value()?.string()?;
+                    query.unique_by.extend(parse_unique_by(&text)?);
+                }
                 Long("offset") => {
                     query.offset = Some(parse_count(&parser.value()?.string()?, "offset")?)
                 }
@@ -126,6 +130,13 @@ impl Args {
             .filter(|path| !path.is_empty())
             .map(str::to_owned)
             .collect();
+        if !query.unique_by.is_empty() && query.sort.is_empty() {
+            return Err(
+                "--unique-by keeps the first row for each value. Add a --sort to say \
+                        which row is the first."
+                    .into(),
+            );
+        }
         let format = formats
             .pop()
             .map_or(Format::JsonLines, |(_, format)| format);
@@ -289,6 +300,16 @@ fn parse_decimal(text: &str) -> Option<Value> {
 fn parse_count(text: &str, flag: &str) -> Result<usize> {
     text.parse()
         .map_err(|_| format!("--{flag} must be a non-negative integer, got: {text}").into())
+}
+
+/// Parses paths separated by commas. An empty path usually comes from an unset
+/// shell variable. Ignoring it would return rows that are not unique.
+fn parse_unique_by(input: &str) -> Result<Vec<String>> {
+    let paths: Vec<String> = input.split(',').map(|path| path.trim().into()).collect();
+    match paths.iter().any(String::is_empty) {
+        true => Err(format!("--unique-by expects one or more paths, got: '{input}'").into()),
+        false => Ok(paths),
+    }
 }
 
 fn parse_sort(input: &str) -> Result<SortKey> {
