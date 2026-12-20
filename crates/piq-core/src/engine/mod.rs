@@ -77,12 +77,12 @@ struct Found {
 }
 
 /// Directories that are still to be listed.
-struct Listing {
+struct Listing<'a> {
     /// In reverse order
     dirs: Vec<Dir>,
     /// How many pattern segments the directories match
     depth: usize,
-    variants: Variants,
+    variants: Variants<'a>,
 }
 
 /// The fewest files to read before checking whether the limit is met.
@@ -186,7 +186,7 @@ impl Plan {
     /// Finds the directories to start listing from. There is usually just the
     /// base. When the first sort key is a directory's name, there is an entry
     /// for each of those directories, in sort order.
-    fn start_listing(&self, stats: &mut Stats) -> Result<Listing, Error> {
+    fn start_listing(&self, stats: &mut Stats) -> Result<Listing<'_>, Error> {
         // An absent base is most likely a typo, so it is an error. Absent
         // subdirectories only mean that no file matches
         std::fs::read_dir(&self.dir).map_err(|e| list::list_error(&self.dir, e))?;
@@ -202,8 +202,7 @@ impl Plan {
                 exact[*index] = Some(value.to_owned());
             }
         }
-        let variants = self.pattern.variants(&exact);
-        let variants = Variants::new(variants, &self.scan, self.pattern.params.len());
+        let variants = Variants::new(&self.pattern, &exact, &self.scan);
 
         if let Some((parent, depth, direction)) = self.sorted_level(&variants.segments, &exact) {
             let names = list::list_dir_names(&self.dir.join(&parent));
@@ -212,11 +211,10 @@ impl Plan {
             // then their documents sort together
             let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));
             if let Some(mut names) = names {
-                let above = list::composed_names(&parent);
-                names.retain(|name| {
-                    let names = above.iter().map(|name| &**name).chain([name.as_str()]);
-                    variants.allows(&variants.segments[0], names)
-                });
+                // The directories above have no params
+                let above = variants.params(&variants.segments[0], []);
+                let above = above.expect("there are no names to match");
+                names.retain(|name| variants.allows(0, depth, &above, name));
                 // The next directory to list is taken from the end
                 names.sort_unstable_by(|a, b| {
                     compare_present(Some(b), Some(a), direction, |a, b| compare_str(a, b))
@@ -268,7 +266,7 @@ impl Plan {
     }
 
     /// Lists files below the next `batch` directories.
-    fn list(&self, listing: &mut Listing, batch: usize) -> Result<list::Listed, Error> {
+    fn list(&self, listing: &mut Listing<'_>, batch: usize) -> Result<list::Listed, Error> {
         let next = listing
             .dirs
             .split_off(listing.dirs.len().saturating_sub(batch));

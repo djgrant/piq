@@ -4,6 +4,7 @@ use crate::unicode::compose;
 use crate::Error;
 use memchr::memmem;
 use regex::Regex;
+use regex_syntax::hir::{Class, Hir, HirKind};
 
 #[derive(Debug, Clone)]
 enum Part {
@@ -34,9 +35,12 @@ enum Token {
     Literal(String),
     /// A param, and the only value that a scan accepts for it, if there is one
     Param {
-        index: usize,
+        /// Set only for params that a scan tests, so that variants that differ
+        /// only in where the others are can be merged
+        index: Option<usize>,
         exact: Option<String>,
-        /// Whether the param has its own regex
+        /// Whether the param has its own regex. Only segments with a tested
+        /// param need this, and it is left unset in the others
         constrained: bool,
     },
 }
@@ -44,7 +48,7 @@ enum Token {
 /// What a directory's name says about the params in its segment.
 #[derive(Debug, PartialEq)]
 pub enum Values<'a> {
-    /// The value of each param in the segment, by index
+    /// The value of each tested param in the segment, by index
     Known(Vec<(usize, &'a str)>),
     /// The pattern's own regex decides where the params end
     Unknown,
@@ -58,6 +62,9 @@ pub struct PathPattern {
     pub params: Vec<String>,
     /// Set when a param has its own regex, which the direct matcher cannot run
     regex: Option<Regex>,
+    /// Whether a param's own regex may match `/`, so that a param can take
+    /// more than one directory's name
+    pub crosses_directories: bool,
 }
 
 impl PathPattern {
@@ -101,6 +108,10 @@ impl PathPattern {
                 }
             )
         });
+        let crosses_directories = chunks
+            .iter()
+            .flat_map(|c| &c.parts)
+            .any(|p| matches!(p, Part::Param { constraint: Some(c), .. } if may_match_slash(c)));
         let regex = constrained
             .then(|| Regex::new(&to_regex(&chunks)).map_err(|e| Error::new(e.to_string())))
             .transpose()?;
@@ -108,6 +119,7 @@ impl PathPattern {
             chunks,
             params,
             regex,
+            crosses_directories,
         })
     }
 
@@ -193,8 +205,9 @@ impl PathPattern {
     }
 
     /// Returns the path segments of every way to include or omit the optional
-    /// segments. `exact` gives params whose value is already known.
-    pub fn variants(&self, exact: &[Option<String>]) -> Vec<Vec<Segment>> {
+    /// segments. `exact` gives params whose value is already known, and
+    /// `tested` marks the params whose values a scan tests.
+    pub fn variants(&self, exact: &[Option<String>], tested: &[bool]) -> Vec<Vec<Segment>> {
         let mut variants: Vec<Vec<Token>> = vec![vec![]];
         for chunk in &self.chunks {
             let tokens: Vec<Token> = chunk
@@ -203,7 +216,7 @@ impl PathPattern {
                 .map(|p| match p {
                     Part::Literal(s) => Token::Literal(s.clone()),
                     Part::Param { index, constraint } => Token::Param {
-                        index: *index,
+                        index: tested[*index].then_some(*index),
                         exact: exact[*index].clone(),
                         constrained: constraint.is_some(),
                     },
@@ -221,7 +234,12 @@ impl PathPattern {
         }
         let mut result: Vec<Vec<Segment>> = vec![];
         for variant in variants {
-            let segments = split_segments(variant);
+            let mut segments = split_segments(variant);
+            for segment in &mut segments {
+                if segment.params().next().is_none() {
+                    segment.forget_regexes();
+                }
+            }
             if !result.contains(&segments) {
                 result.push(segments);
             }
@@ -270,6 +288,29 @@ fn parse_placeholder(text: &str) -> Option<(&str, Option<&str>, usize)> {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     let valid = valid_name && constraint.is_none_or(|c| !c.is_empty() && !c.contains('{'));
     valid.then_some((name, constraint, close + 1))
+}
+
+/// Reports whether a param's own regex may match `/`. Its literals and classes
+/// are checked without working out whether the regex can reach them.
+fn may_match_slash(constraint: &str) -> bool {
+    fn has_slash(hir: &Hir) -> bool {
+        match hir.kind() {
+            HirKind::Empty | HirKind::Look(_) => false,
+            HirKind::Literal(literal) => literal.0.contains(&b'/'),
+            HirKind::Class(Class::Unicode(class)) => class
+                .ranges()
+                .iter()
+                .any(|r| r.start() <= '/' && '/' <= r.end()),
+            HirKind::Class(Class::Bytes(class)) => class
+                .ranges()
+                .iter()
+                .any(|r| r.start() <= b'/' && b'/' <= r.end()),
+            HirKind::Repetition(repetition) => has_slash(&repetition.sub),
+            HirKind::Capture(capture) => has_slash(&capture.sub),
+            HirKind::Concat(hirs) | HirKind::Alternation(hirs) => hirs.iter().any(has_slash),
+        }
+    }
+    regex_syntax::parse(constraint).map_or(true, |hir| has_slash(&hir))
 }
 
 /// Names a param's group. Groups inside a param's own regex would shift
@@ -352,12 +393,20 @@ impl Segment {
         }
     }
 
-    /// Returns the indexes of the params in the segment.
+    /// Returns the indexes of the tested params in the segment.
     pub fn params(&self) -> impl Iterator<Item = usize> + '_ {
         self.0.iter().filter_map(|token| match token {
-            Token::Param { index, .. } => Some(*index),
+            Token::Param { index, .. } => *index,
             Token::Literal(_) => None,
         })
+    }
+
+    fn forget_regexes(&mut self) {
+        for token in &mut self.0 {
+            if let Token::Param { constrained, .. } = token {
+                *constrained = false;
+            }
+        }
     }
 
     /// Tests a directory entry's composed name. This can accept names the full pattern
@@ -390,24 +439,29 @@ impl Segment {
     /// segment, when it matches a path through a directory with this composed
     /// name.
     ///
-    /// Params cannot contain `/`, so the rest of the path cannot change where
-    /// they end. Like the pattern, each param takes the shortest text that lets
-    /// the rest of the segment match. A param with its own regex can take
-    /// another length, so its values are only known when it is the only param
-    /// in the segment.
+    /// This assumes that params cannot contain `/`, so that the rest of the
+    /// path cannot change where they end, which is not so when
+    /// [`PathPattern::crosses_directories`]. Like the pattern, each param takes
+    /// the shortest text that lets the rest of the segment match. A param with
+    /// its own regex can take another length, so its values are only known
+    /// when it is the only param in the segment.
     pub fn values<'a>(&self, name: &'a str) -> Values<'a> {
-        let params = self.0.iter().filter_map(|token| match token {
-            Token::Param { constrained, .. } => Some(*constrained),
-            Token::Literal(_) => None,
-        });
-        let (count, constrained) = params.fold((0, false), |(n, any), c| (n + 1, any || c));
-        if count > 1 && constrained {
+        let mut params = 0;
+        let mut regex = false;
+        for token in &self.0 {
+            if let Token::Param { constrained, .. } = token {
+                params += 1;
+                regex |= constrained;
+            }
+        }
+        if params > 1 && regex {
             return Values::Unknown;
         }
         let mut found = vec![];
-        match match_tokens(&self.0, name, 0, &mut found) {
-            true => Values::Known(found),
-            false => Values::NoMatch,
+        if match_tokens(&self.0, name, 0, &mut found) {
+            Values::Known(found)
+        } else {
+            Values::NoMatch
         }
     }
 }
@@ -436,11 +490,12 @@ fn match_tokens<'a>(
                 .char_indices()
                 .map(|(i, c)| at + i + c.len_utf8());
             for end in empty.into_iter().chain(ends) {
-                found.push((*index, &name[at..end]));
+                let len = found.len();
+                found.extend(index.map(|index| (index, &name[at..end])));
                 if match_tokens(rest, name, end, found) {
                     return true;
                 }
-                found.pop();
+                found.truncate(len);
             }
             false
         }
@@ -455,7 +510,7 @@ mod tests {
     fn values<'a>(pattern: &str, name: &'a str) -> Values<'a> {
         let pattern = PathPattern::parse(pattern).unwrap();
         let params = pattern.params.len();
-        let variants = pattern.variants(&vec![None; params]);
+        let variants = pattern.variants(&vec![None; params], &vec![true; params]);
         variants[0][0].values(name)
     }
 
@@ -492,5 +547,28 @@ mod tests {
         assert_eq!(values("{a}-{b}/{slug}.md", "x-"), Values::NoMatch);
         // The regex of a param decides where it ends
         assert_eq!(values("{a:x+}{b}/{slug}.md", "xxy"), Values::Unknown);
+    }
+
+    #[test]
+    fn variants_merge_unless_a_scan_tells_their_params_apart() {
+        let pattern = PathPattern::parse("<{a}/><{b:[0-9]+}/>{slug}.md").unwrap();
+        let variants = |tested: &[bool]| pattern.variants(&[None, None, None], tested).len();
+        assert_eq!(variants(&[false, false, false]), 3);
+        assert_eq!(variants(&[true, false, false]), 4);
+    }
+
+    #[test]
+    fn some_regexes_let_a_param_take_several_directories() {
+        for (pattern, crosses) in [
+            ("{year}/{slug}.md", false),
+            ("{year:[0-9]+}/{slug}.md", false),
+            ("{kind:(a|b)(-b)?}/{slug}.md", false),
+            ("{a:.+}/{slug}.md", true),
+            ("{a:[^-]+}/{slug}.md", true),
+            ("{a:x|y/z}/{slug}.md", true),
+        ] {
+            let crosses_directories = PathPattern::parse(pattern).unwrap().crosses_directories;
+            assert_eq!(crosses_directories, crosses, "{pattern}");
+        }
     }
 }

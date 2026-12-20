@@ -236,6 +236,8 @@ This query lists the base, and each mailbox whose name contains `inbox`. In thos
 
 Params in a file's name are tested on each file after its directory is listed.
 
+When a param's own regex can match `/`, as in `{folder:.+}`, a param can take the names of several directories. piq then cannot tell which directory gives which param, so the scan does not rule out any directories for that pattern.
+
 Path params are always text. When a bound is a number, piq reads the param as a number:
 
 ```typescript
