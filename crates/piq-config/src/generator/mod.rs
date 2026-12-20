@@ -113,8 +113,8 @@ enum Language {
 struct Answer {
     /// Documents with their values grouped by namespace, in result order
     rows: Vec<Value>,
-    /// The unique fields that the generator applied. Programs from before this
-    /// existed leave it out
+    /// The unique fields that the generator applied. Programs that do not support
+    /// unique fields leave this out
     #[serde(default, rename = "uniqueBy")]
     unique_by: Vec<String>,
 }
@@ -160,7 +160,7 @@ impl Generator {
         let text = self.output(None, Some(&request.to_string()))?;
         let answer: Answer = serde_json::from_slice(&text)
             .map_err(|e| Error::file(&self.config, format!("invalid query result: {e}")))?;
-        // Not every program reports a key that it does not know
+        // Some programs ignore a key that they do not know, and do not report it
         if answer.unique_by != query.unique_by {
             return Err(Error::file(
                 &self.config,

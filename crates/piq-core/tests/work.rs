@@ -223,7 +223,7 @@ fn unique_rows_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (YEARS, YEARS));
 
-    // It is opened once, also when the query needs its body
+    // Each of these files is opened once, even when the query needs its body
     let query =
         json!({ "select": ["frontmatter.n", "body.raw"], "sort": newest, "uniqueBy": year });
     let (rows, stats) = run(&dir, query);
@@ -240,7 +240,7 @@ fn unique_rows_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (YEARS, 0));
 
-    // A limit stops once it has enough rows, and an offset opens no files
+    // Reading stops at the limit, and rows that the offset leaves out are not opened
     let query = json!({
         "select": ["frontmatter.n"], "sort": newest, "uniqueBy": year, "offset": 1, "limit": 2,
     });
@@ -252,8 +252,8 @@ fn unique_rows_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened, stats.listed), (1, 1, FILES_PER_YEAR));
 
-    // With a filter, a year takes 1 file, then 4, then 16 until a file passes. The
-    // newest invoice is the tenth file of each year
+    // With a filter, piq opens 1 file of each year, then 4 more, then 16 more, until
+    // a file passes. The newest invoice is the tenth file of each year
     let query = json!({
         "select": ["params.id"], "filter": { "kind": "invoice" }, "sort": newest,
         "uniqueBy": year,
@@ -277,8 +277,8 @@ fn unique_rows_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (2, FIRST_BATCH));
 
-    // Otherwise, every file that is left after the scan is opened. Only the
-    // final rows read their bodies
+    // When the sort needs the files, every file that is left after the scan is
+    // opened. Bodies are only read for the final rows
     let query = json!({
         "select": ["body.raw"], "scan": { "id": { "lt": 100 } }, "uniqueBy": year,
         "sort": [{ "path": "frontmatter.n", "direction": "desc" }],

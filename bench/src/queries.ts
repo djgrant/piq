@@ -92,7 +92,7 @@ export const queries: Record<string, Query> = {
     uniqueBy: ["params.date"],
     select: ["file.path", "frontmatter.subject"],
   },
-  // Compare these with the queries above, to see the cost of the unique fields
+  // The query above without its unique fields, to see what they cost
   "every message, frontmatter sort": {
     sort: newestByFrontmatter,
     select: ["file.path", "frontmatter.subject"],

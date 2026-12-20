@@ -512,8 +512,8 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
         3 => Just(first_param),
         7 => select(paths.clone()),
     ];
-    // A param that the pattern does not have is an error here. Params often have the
-    // same value in several documents
+    // Unique fields cannot have a param that is not in the pattern. Params are chosen
+    // more often, as several documents often have the same value for them
     let is_known = |path: &&String| *path != "params.missing";
     let unique_path = prop_oneof![
         select(paths[..params.len()].to_vec()),

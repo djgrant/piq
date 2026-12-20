@@ -63,9 +63,9 @@ extension Resolver {
 /// The exception is the search, which piq leaves out when ``Resolver/searches`` is
 /// true.
 public struct ResolverQuery: Equatable, Sendable {
-    /// The fields that each record needs, because the query selects them, filters or
-    /// sorts by them or is unique by them, or because piq searches them, such as
-    /// `body.raw`.
+    /// The fields that each record needs. The query selects, filters or sorts by
+    /// them, or uses them in ``DocumentQuery/unique(by:_:)``, or piq searches them,
+    /// such as `body.raw`.
     public let fields: [String]
     /// Conditions on `params`, which all have to match.
     ///

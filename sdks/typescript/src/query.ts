@@ -201,8 +201,8 @@ export class QueryBuilder<
 
   /**
    * Keep only the first result for each value of a field, in the order of the
-   * sort. The query needs a sort, as it would otherwise not be clear which result
-   * is the first. Without one, it is an error when the query runs.
+   * sort. Running the query without a sort throws an error, as it would not be
+   * clear which result is the first.
    *
    * With several fields, the first result for each combination of their values is
    * kept. Calling this several times adds fields. The fields don't need to be

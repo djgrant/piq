@@ -52,7 +52,7 @@ public struct DocumentQuery: Sendable {
         private(set) var search: String?
         var sort: [SortKey] = []
         /// Nil and an empty list both keep every row. Nil leaves the key out of the
-        /// request, as engines from before unique fields reject it.
+        /// request, as engines that do not support unique fields reject it.
         var uniqueBy: [String]?
         var offset: Int?
         var limit: Int?

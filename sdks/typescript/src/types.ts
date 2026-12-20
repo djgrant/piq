@@ -223,9 +223,9 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
   select: TSelect[]
   sort?: SortKey[]
   /**
-   * The paths of the fields to have unique rows for, such as `params.package`. Only
-   * the first row for each combination of their values is returned, in the order of
-   * the sort, which the query then has to have
+   * The paths of the unique fields, such as `params.package`. Only the first row for
+   * each combination of their values is returned, in the order of the sort. The query
+   * is invalid without a sort
    */
   uniqueBy?: string[]
   /** The number of rows to leave out from the start, after sorting */
@@ -298,9 +298,9 @@ interface ResolverSchema<
 export interface ResolverQuery<TRecord = unknown> {
   /**
    * The path of each field that the records need, such as `frontmatter.title`.
-   * These are the fields that the query selects, filters, sorts by or is unique
-   * by. When piq searches the records, they are also `body.raw` and every param and frontmatter
-   * field that the resolver lists. There are no wildcards.
+   * These are the fields that the query selects, filters or sorts by, and its
+   * unique fields. When piq searches the records, they are also `body.raw` and every
+   * param and frontmatter field that the resolver lists. There are no wildcards.
    */
   fields: string[]
 
@@ -407,7 +407,7 @@ export interface Resolver<TRecord> {
  */
 export interface BuiltInMark {
   readonly runsWholeQuery: true
-  /** Missing in resolvers from versions of piq that would ignore `uniqueBy` */
+  /** Missing in resolvers from versions of piqit that ignore `uniqueBy` */
   readonly appliesUniqueBy?: true
 }
 

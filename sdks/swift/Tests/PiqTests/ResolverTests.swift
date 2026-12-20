@@ -155,7 +155,7 @@ final class ResolverTests: XCTestCase {
     }
 
     func testRecordsAreUnique() async throws {
-        // The resolver stops at its limit, so a limit would make the query miss rows
+        // The resolver stops at its limit, so the query would miss rows if it got one
         let stopping = MailResolver(searches: true) { query in
             XCTAssertEqual(Set(query.fields), ["params.id", "frontmatter.from", "frontmatter.n"])
             XCTAssertNil(query.limit)

@@ -15,8 +15,9 @@ export interface QueryRequest {
  * Runs a query with a collection's own resolver.
  *
  * @returns Documents with their values grouped by namespace, and the resolver's
- * warnings. With unique fields, it repeats them in `uniqueBy`, as the piq command
- * refuses rows from a version that could have ignored them
+ * warnings. `uniqueBy` repeats the query's unique fields, to confirm that they were
+ * applied. Without it, the piq command refuses the rows, as older versions of piqit
+ * can ignore unique fields
  */
 export async function runQuery(
   configPath: string,

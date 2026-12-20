@@ -357,7 +357,7 @@ fn a_generator_receives_a_search() {
         let request: serde_json::Value =
             serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
         assert_eq!(request["query"].get("search"), expected.as_ref());
-        // The same applies to the unique fields
+        // The key for unique fields is also missing from a query without them
         assert_eq!(request["query"].get("uniqueBy"), None);
     }
 }
