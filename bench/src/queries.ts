@@ -32,6 +32,8 @@ export const queries: Record<string, Query> = {
   "latest, only match is oldest": latest("only-oldest"),
   "latest, no match": latest("absent"),
   "paths only, one year": { scan: { year: "2024" }, select: ["params.id"] },
+  // Years before the range are not listed
+  "paths only, a range of years": { scan: { year: { gte: 2024 } }, select: ["params.id"] },
   "all rows, 2 fields": { select: ["frontmatter.subject", "frontmatter.from"] },
   "top 10 by frontmatter": {
     sort: [{ path: "frontmatter.size", direction: "desc" }],
