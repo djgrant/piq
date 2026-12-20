@@ -30,9 +30,9 @@ impl Plan {
 
     /// Looks for documents with new unique values, from the index `start` on.
     pub(super) fn find_firsts(&self, start: usize, candidates: &[Candidate], found: &mut Found) {
-        for (i, document) in found.documents.iter().enumerate().skip(start) {
+        for document in &found.documents[start..] {
             if found.seen.insert(self.unique_key(document, candidates)) {
-                found.firsts.push(i);
+                found.firsts.push(document.candidate);
             }
         }
     }
@@ -73,11 +73,7 @@ impl Plan {
         loop {
             // Once there are enough rows, only files that sort before the last of
             // them can still change the result
-            let mut firsts: Vec<usize> = found
-                .firsts
-                .iter()
-                .map(|i| found.documents[*i].candidate)
-                .collect();
+            let mut firsts = found.firsts.clone();
             firsts.sort_unstable();
             let last = firsts.get(needed - 1).copied().unwrap_or(usize::MAX);
             unread.retain(|(i, key)| *i < last && !found.seen.contains(key));

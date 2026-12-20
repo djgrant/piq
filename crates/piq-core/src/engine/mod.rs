@@ -66,8 +66,8 @@ struct Found {
     documents: Vec<Document>,
     /// The values of the unique fields that a document already has
     seen: HashSet<String>,
-    /// Indexes of the documents that were the first with their values, in the order
-    /// they were read. Only used when the query has unique fields and can stop
+    /// The candidates of the documents that were the first with their values, in the
+    /// order they were read. Only used when the query has unique fields and can stop
     /// early
     firsts: Vec<usize>,
 }
@@ -356,10 +356,10 @@ impl Plan {
                 // Later sort keys can still reorder files that tie on the path
                 // keys, so the whole tied group must be read
                 let last_needed = match self.unique.is_empty() {
-                    true => needed - 1,
+                    true => found.documents[needed - 1].candidate,
                     false => found.firsts[needed - 1],
                 };
-                let last_kept = &candidates[found.documents[last_needed].candidate];
+                let last_kept = &candidates[last_needed];
                 let group_done = path_keys == self.sort.len()
                     || self
                         .compare_path_keys(last_kept, &candidates[end - 1], path_keys)
