@@ -453,6 +453,16 @@ The number of files that `fileMarkdown` opens depends on where the fields come f
 
 Put the field and the date in the path if you often need the latest document of each group, such as `{package}/{date} {version}.md`.
 
+These are the times to find the latest message of each group in 10,000 messages of 2,000 bytes, on an Apple M1 Pro. The group is a param, and the files were in the operating system's cache:
+
+| Query | Sort by params | Sort by frontmatter |
+| --- | --- | --- |
+| Latest message from each of 6 senders | 6 files, 11 ms | 10,000 files, 111 ms |
+| Latest message of each of 1,826 days | 1,826 files, 32 ms | 10,000 files, 112 ms |
+| Latest message of each of the latest 10 days, with `.limit(10)` | 10 files, 11 ms | 10,000 files, 119 ms |
+
+The queries in the first column also select the subject from the frontmatter. Without it, the query for the senders does not open any files. About 7 ms of each query is for listing the files and matching their paths.
+
 ## Execution Notes
 
 - `select()` is required before `exec()`. Missing select throws at runtime.
