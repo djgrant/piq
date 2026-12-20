@@ -145,9 +145,9 @@ pub fn list_files(
         );
         level = vec![];
         for result in listed {
-            let (files, dirs, was_listed) = result?;
+            let (files, dirs, was_read) = result?;
             found.files.extend(files);
-            found.dirs += usize::from(was_listed);
+            found.dirs += usize::from(was_read);
             level.extend(dirs);
         }
         depth += 1;
@@ -209,7 +209,7 @@ pub fn list_dir_names(dir: &Path) -> io::Result<Vec<String>> {
 }
 
 /// Returns the files and the directories that may match, and whether `dir`
-/// itself was listed.
+/// itself was read.
 fn list_dir(
     base: &Path,
     dir: &Dir,
@@ -246,7 +246,7 @@ fn list_dir(
 
     let entries = match std::fs::read_dir(base.join(&dir.path)) {
         Ok(entries) => entries,
-        Err(e) if is_gone(&e) => return Ok((files, dirs, true)),
+        Err(e) if is_gone(&e) => return Ok((files, dirs, false)),
         Err(e) => return Err(e),
     };
     let parent = match listed.iter().any(|&v| all.checks(v, depth)) {
