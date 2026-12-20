@@ -37,14 +37,14 @@ test("applies groups, the search, the sort and the limit", async () => {
   ).toEqual(rows("c", "a"))
 })
 
-test("applies the unique fields before the limit, and confirms them", async () => {
+test("applies the unique fields before the limit", async () => {
   await using project = await createProject(files)
   const run = (changes: object) =>
     runQuery(project.config, { collection: "links", query: { ...query, ...changes } })
   const sort = [{ path: "params.id", direction: "desc" }]
   const uniqueBy = ["body.raw"]
 
-  expect(await run({ sort, uniqueBy })).toEqual({ rows: rows("d", "c"), warnings: [], uniqueBy })
+  expect(await run({ sort, uniqueBy })).toEqual({ rows: rows("d", "c"), warnings: [] })
   expect((await run({ sort, uniqueBy, limit: 1 })).rows).toEqual(rows("d"))
   await expect(run({ uniqueBy })).rejects.toThrow("needs a sort")
   await expect(run({ sort, uniqueBy: null })).rejects.toThrow("list of paths")
@@ -74,22 +74,17 @@ test("prints the warnings of a custom resolver apart from the rows", async () =>
       }
       export default { collections: { mail } }`,
   })
-  const run = async (changes: object) => {
-    const output = `${project.dir}/output.json`
-    const result = Bun.spawnSync([process.execPath, `${source}/config/generate.ts`], {
-      env: {
-        ...process.env,
-        PIQ_CONFIG: project.config,
-        PIQ_OUTPUT: output,
-        PIQ_QUERY: JSON.stringify({ collection: "mail", query: { ...query, ...changes } }),
-      },
-      stdout: "pipe",
-      stderr: "pipe",
-    })
-    expect(result.stderr.toString()).toBe("warning: 3 emails could not be loaded\n")
-    return Bun.file(output).json()
-  }
-  expect(await run({ filter: { n: 1 } })).toEqual({ rows: rows("a") })
-  const unique = { sort: [{ path: "params.id", direction: "asc" }], uniqueBy: ["params.id"] }
-  expect(await run(unique)).toEqual({ rows: rows("a", "b"), uniqueBy: ["params.id"] })
+  const output = `${project.dir}/output.json`
+  const result = Bun.spawnSync([process.execPath, `${source}/config/generate.ts`], {
+    env: {
+      ...process.env,
+      PIQ_CONFIG: project.config,
+      PIQ_OUTPUT: output,
+      PIQ_QUERY: JSON.stringify({ collection: "mail", query: { ...query, filter: { n: 1 } } }),
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  expect(result.stderr.toString()).toBe("warning: 3 emails could not be loaded\n")
+  expect(await Bun.file(output).json()).toEqual({ rows: rows("a") })
 })

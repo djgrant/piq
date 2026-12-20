@@ -443,8 +443,6 @@ The generator must follow the same rules as the engine. An invalid filter, group
 { "rows": [{ "params": { "id": "docs" } }] }
 ```
 
-**The answer to a query with `uniqueBy` has to repeat that list**, as `"uniqueBy": ["params.package"]` beside `rows`. This confirms that the generator applied it. Without the list, or with another one, piq reports an error and shows no rows, because an older generator could ignore the key and return rows that are not unique.
-
 piq shows what the generator prints, on stderr. A generator has to print the warnings of a resolver, as the answer only has rows.
 
 The generator does not receive the query's `offset`. For `--offset 100 --limit 50`, piq sends a `limit` of 150, and then leaves out the first 100 rows of the answer itself. A limit of 0 stays 0, and `limit` is null when the sum is too large for an integer. piq works this way because the `piq` command can be newer than the generator's library, and an older library would ignore an offset.

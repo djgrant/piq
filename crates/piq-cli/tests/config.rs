@@ -362,42 +362,30 @@ fn a_generator_receives_a_search() {
     }
 }
 
-/// Some programs ignore a key that they do not know, such as release candidates of
-/// `piqit` 1.0. Their rows would not be unique, so a generator has to confirm the
-/// unique fields.
 #[test]
-fn a_generator_has_to_confirm_the_unique_fields() {
-    let answer = |confirmed: &str| {
-        let project = Project::new(&format!(
-            r#"if [ -n "$PIQ_QUERY" ]; then
-                 printf %s "$PIQ_QUERY" > query.json
-                 echo '{{"rows":[{{"params":{{"id":"a"}}}},{{"params":{{"id":"b"}}}}]{confirmed}}}'
-               else
-                 echo '{{"version":1,"collections":{{"docs":{{"host":"it is in a database"}}}}}}'
-               fi > "$PIQ_OUTPUT""#
-        ));
-        let output = project
-            .piq(&["docs", "--select", "params.id", "--raw", "--offset", "1"])
-            .args(["--limit", "2", "--sort", "params.id"])
-            .args(["--unique-by", "params.id,params.n"])
-            .output()
-            .unwrap();
-        let request: serde_json::Value =
-            serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
-        assert_eq!(
-            request["query"]["uniqueBy"],
-            json!(["params.id", "params.n"])
-        );
-        assert_eq!(request["query"]["limit"], 3);
-        (text(&output.stdout), text(&output.stderr))
-    };
-    let confirmed = answer(r#","uniqueBy":["params.id","params.n"]"#);
-    assert_eq!(confirmed, ("b\n".into(), String::new()));
-    for other in ["", r#","uniqueBy":["params.id"]"#] {
-        let (stdout, stderr) = answer(other);
-        assert_eq!(stdout, "");
-        assert!(stderr.contains("does not support --unique-by"), "{stderr}");
-    }
+fn a_generator_receives_the_unique_fields() {
+    let project = Project::new(
+        r#"if [ -n "$PIQ_QUERY" ]; then
+             printf %s "$PIQ_QUERY" > query.json
+             echo '{"rows":[{"params":{"id":"a"}},{"params":{"id":"b"}}]}'
+           else
+             echo '{"version":1,"collections":{"docs":{"host":"it is in a database"}}}'
+           fi > "$PIQ_OUTPUT""#,
+    );
+    let output = project
+        .piq(&["docs", "--select", "params.id", "--raw", "--offset", "1"])
+        .args(["--limit", "2", "--sort", "params.id"])
+        .args(["--unique-by", "params.id,params.n"])
+        .output()
+        .unwrap();
+    assert_eq!(text(&output.stdout), "b\n");
+    let request: serde_json::Value =
+        serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
+    assert_eq!(
+        request["query"]["uniqueBy"],
+        json!(["params.id", "params.n"])
+    );
+    assert_eq!(request["query"]["limit"], 3);
 }
 
 /// An older `piqit` ignores an offset, so piq applies it to the answer.
