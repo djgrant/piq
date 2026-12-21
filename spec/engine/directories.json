@@ -321,6 +321,43 @@
     ]
   },
   {
+    "name": "a scan below a directory whose param's regex matches empty text",
+    "files": {
+      "v/2024/a.md": "",
+      "v1/2024/b.md": "",
+      "v1/1999/c.md": ""
+    },
+    "collection": {
+      "path": "v{n:[0-9]*}/{date}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "date": {
+          "gte": "2000"
+        }
+      },
+      "sort": [
+        {
+          "path": "params.slug"
+        }
+      ],
+      "select": [
+        "params.n",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.n": "",
+        "params.slug": "a"
+      },
+      {
+        "params.n": "1",
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
     "name": "a param whose regex matches / can take several directories",
     "files": {
       "x/y/z.md": "",

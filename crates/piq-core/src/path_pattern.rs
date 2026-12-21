@@ -454,6 +454,10 @@ impl Segment {
     /// its own regex can take another length, so its values are only known
     /// when it is the only param in the segment.
     pub fn values<'a>(&self, name: &'a str) -> Values<'a> {
+        // Without tested params, `variants` has dropped what decides a match
+        if self.params().next().is_none() {
+            return Values::Known(vec![]);
+        }
         let mut params = 0;
         let mut regex = false;
         for token in &self.0 {
