@@ -294,10 +294,10 @@ fn remove_frontmatter(query: &mut Value) {
     let sort = query["sort"].as_array_mut().unwrap();
     sort.retain(|key| is_kept(&key["path"]));
     let has_sort = !sort.is_empty();
-    if let Some(unique) = query.get_mut("uniqueBy") {
-        unique.as_array_mut().unwrap().retain(is_kept);
-        if !has_sort {
-            query.as_object_mut().unwrap().remove("uniqueBy");
+    if let Some(unique) = query.get_mut("limitBy") {
+        unique["fields"].as_array_mut().unwrap().retain(is_kept);
+        if unique["fields"].as_array().unwrap().is_empty() || !has_sort {
+            query.as_object_mut().unwrap().remove("limitBy");
         }
     }
 }
@@ -618,7 +618,9 @@ fn query(params: &'static [&'static str]) -> impl Strategy<Value = Value> {
                 if let Some(unique) =
                     unique.filter(|_| !query["sort"].as_array().unwrap().is_empty())
                 {
-                    query["uniqueBy"] = json!(unique);
+                    if !unique.is_empty() {
+                        query["limitBy"] = json!({"fields":unique,"limit":1+select.len()%3});
+                    }
                 }
                 if let Some(search) = search {
                     query["search"] = json!(search);

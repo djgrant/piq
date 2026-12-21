@@ -37,7 +37,10 @@ pub type Entry<'a> = (String, Option<&'a Value>);
 impl Column {
     pub fn new(path: &str) -> Self {
         Self {
-            path: path.to_owned(),
+            path: path
+                .split_once('=')
+                .map_or(path, |(alias, _)| alias)
+                .to_owned(),
             spread: path.ends_with(".*"),
         }
     }
@@ -50,6 +53,7 @@ impl Rows {
     pub fn from_documents(select: &[String], documents: &[Json]) -> Self {
         let rows = documents.iter().map(|document| {
             let value = |path: &String| {
+                let path = path.split_once('=').map_or(path.as_str(), |(_, p)| p);
                 let (namespace, name) = path.split_once('.')?;
                 let fields = document.get(namespace)?;
                 Some(Value::from(
@@ -83,6 +87,7 @@ impl Rows {
             let mut entries: Vec<Entry> = vec![];
             let mut add = |namespace: &str, name: &str, value| {
                 let key = match keys {
+                    Keys::Path if namespace.is_empty() => name.to_owned(),
                     Keys::Path => format!("{namespace}.{name}"),
                     Keys::Name => name.to_owned(),
                 };
@@ -115,6 +120,9 @@ impl Rows {
     /// Returns the rows as a JSON array, with the values of each row grouped by
     /// namespace. This is the form that [`Rows::from_documents`] reads.
     pub fn to_json_documents(&self) -> String {
+        if self.columns.first().is_some_and(|c| !c.path.contains('.')) {
+            return self.to_json(Keys::Name);
+        }
         /// A column's index, its name within the namespace, and whether it
         /// is a wildcard
         type NamespaceField<'a> = (usize, &'a str, bool);

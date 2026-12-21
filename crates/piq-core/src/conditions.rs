@@ -50,7 +50,7 @@ impl Conditions {
     }
 
     /// Adds conditions that also have to match.
-    pub(crate) fn add(&mut self, other: Self) {
+    pub fn add(&mut self, other: Self) {
         match (&mut *self, other) {
             (Self::Fields(fields), Self::Fields(others))
                 if !others.keys().any(|name| fields.contains_key(name)) =>

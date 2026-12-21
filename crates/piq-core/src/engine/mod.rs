@@ -36,7 +36,7 @@ use parallel::parallel_map;
 use read::Contents;
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Work done and time taken by a query.
@@ -69,7 +69,7 @@ struct Document {
 struct Found {
     documents: Vec<Document>,
     /// The keys of the documents in `firsts`, from [`Plan::unique_key`]
-    seen: HashSet<String>,
+    seen: HashMap<String, usize>,
     /// The candidate of the first document that was found for each unique key, in the
     /// order they were found. Stays empty when the query has no unique fields, or when
     /// every file has to be read to know the first rows
@@ -116,6 +116,7 @@ impl Plan {
         let mut candidates: Vec<Candidate> = vec![];
         let mut found = Found::default();
         let mut listing = self.start_listing(&mut stats)?;
+        let mut groups = self.summary.as_ref().map(|s| s.groups());
         let mut batch = 1;
         while !listing.dirs.is_empty() {
             let listed = self.list(&mut listing, batch)?;
@@ -128,6 +129,20 @@ impl Plan {
             candidates.extend(paths.into_iter().filter_map(|path| self.match_path(path)));
             stats.match_time += lap();
 
+            if let Some(groups) = &mut groups {
+                for chunk in candidates.chunks_mut(512) {
+                    self.read_documents(chunk, 0, &mut found, &mut stats)?;
+                    for doc in found.documents.drain(..) {
+                        groups.push(|i| {
+                            self.value(self.select[i], &chunk[doc.candidate], &doc.contents)
+                        })?;
+                    }
+                }
+                candidates.clear();
+                stats.read_time += lap();
+                batch *= 4;
+                continue;
+            }
             match self.is_unique_by_path() {
                 true => self.read_firsts(&mut candidates, start, &mut found, &mut stats)?,
                 false => self.read_documents(&mut candidates, start, &mut found, &mut stats)?,
@@ -142,12 +157,23 @@ impl Plan {
             }
             batch *= 4;
         }
+        if let Some(groups) = groups {
+            let rows = groups.finish()?;
+            stats.finish_time = lap();
+            return Ok(Some((rows, stats)));
+        }
         // Without sort keys, this puts documents in path order
         let mut documents = found.documents;
         documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));
         if !self.unique.is_empty() {
-            let mut seen = HashSet::new();
-            documents.retain(|document| seen.insert(self.unique_key(document, &candidates)));
+            let mut seen = HashMap::new();
+            documents.retain(|document| {
+                crate::unique::admit(
+                    &mut seen,
+                    self.unique_key(document, &candidates),
+                    self.per_group,
+                )
+            });
         }
         documents.truncate(self.needed().unwrap_or(usize::MAX));
         documents.drain(..self.offset.min(documents.len()));

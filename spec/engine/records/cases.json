@@ -2835,9 +2835,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.from"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.from"
+        ],
+        "limit": 1
+      },
       "offset": 1,
       "limit": 2,
       "select": [
@@ -2927,9 +2930,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.from"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.from"
+        ],
+        "limit": 1
+      },
       "limit": 0,
       "select": [
         "params.id"
@@ -3016,9 +3022,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.from"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.from"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -3100,9 +3109,12 @@
           "path": "frontmatter.from"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.from"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.from"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -3158,9 +3170,12 @@
           "path": "frontmatter.n"
         }
       ],
-      "uniqueBy": [
-        "params.id"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.id"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -3188,9 +3203,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.form"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.form"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -3211,9 +3229,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.*"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.*"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -3228,13 +3249,110 @@
       "frontmatter.n"
     ],
     "query": {
-      "uniqueBy": [
-        "frontmatter.from"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.from"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
     },
     "error": {}
+  },
+  {
+    "name": "exact sums [1e+16, 1, -1e+16]",
+    "fields": [
+      "params.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "n": 1e+16
+        }
+      },
+      {
+        "params": {
+          "n": 1
+        }
+      },
+      {
+        "params": {
+          "n": -1e+16
+        }
+      }
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "sum": "params.n"
+        },
+        {
+          "avg": "params.n"
+        }
+      ],
+      "limit": 1
+    },
+    "resolver": {
+      "fields": [
+        "params.n"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "sum_n": 1,
+        "avg_n": 0.3333333333333333
+      }
+    ]
+  },
+  {
+    "name": "exact sums [1e+16, -1e+16, 1]",
+    "fields": [
+      "params.n"
+    ],
+    "records": [
+      {
+        "params": {
+          "n": 1e+16
+        }
+      },
+      {
+        "params": {
+          "n": -1e+16
+        }
+      },
+      {
+        "params": {
+          "n": 1
+        }
+      }
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "sum": "params.n"
+        },
+        {
+          "avg": "params.n"
+        }
+      ],
+      "limit": 1
+    },
+    "resolver": {
+      "fields": [
+        "params.n"
+      ],
+      "limit": null
+    },
+    "rows": [
+      {
+        "sum_n": 1,
+        "avg_n": 0.3333333333333333
+      }
+    ]
   }
 ]

@@ -2,7 +2,10 @@ use crate::output::Format;
 use crate::unique::UniqueNames;
 use crate::Result;
 use lexopt::prelude::*;
-use piq_core::{js_number, Bound, Conditions, Constraint, Direction, Query, Range, SortKey, Value};
+use piq_core::{
+    js_number, Aggregate, Bound, Conditions, Constraint, Direction, LimitBy, Query, Range, SortKey,
+    Summary, Value,
+};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -58,8 +61,50 @@ impl Args {
                 Long("select") => select = Some(parser.value()?.string()?),
                 Long("sort") => query.sort.push(parse_sort(&parser.value()?.string()?)?),
                 Long("unique-by") => {
+                    return Err("--unique-by was removed. Use --limit-by path:1".into())
+                }
+                Long("limit-by") => {
+                    if query.limit_by.is_some() {
+                        return Err("Use --limit-by once with comma-separated fields".into());
+                    }
                     let text = parser.value()?.string()?;
-                    query.unique_by.extend(parse_unique_by(&text)?);
+                    let (paths, n) = text
+                        .rsplit_once(':')
+                        .ok_or("--limit-by expects path[,path...]:n")?;
+                    let limit = parse_count(n, "limit-by")?;
+                    if limit == 0 {
+                        return Err("--limit-by requires a positive integer".into());
+                    }
+                    query.limit_by = Some(LimitBy {
+                        fields: parse_paths(paths, "limit-by")?,
+                        limit,
+                    });
+                }
+                Long("group-by") => query
+                    .group_by
+                    .extend(parse_paths(&parser.value()?.string()?, "group-by")?),
+                Long("count") => query.aggregates.push(Aggregate::Count),
+                Long("min") => query
+                    .aggregates
+                    .push(Aggregate::Min(parser.value()?.string()?)),
+                Long("max") => query
+                    .aggregates
+                    .push(Aggregate::Max(parser.value()?.string()?)),
+                Long("sum") => query
+                    .aggregates
+                    .push(Aggregate::Sum(parser.value()?.string()?)),
+                Long("avg") => query
+                    .aggregates
+                    .push(Aggregate::Avg(parser.value()?.string()?)),
+                Long("having") => {
+                    query
+                        .having
+                        .get_or_insert_with(Conditions::default)
+                        .add(parse_conditions(
+                            &parser.value()?.string()?,
+                            "having",
+                            parse_scalar,
+                        )?)
                 }
                 Long("offset") => {
                     query.offset = Some(parse_count(&parser.value()?.string()?, "offset")?)
@@ -119,33 +164,41 @@ impl Args {
             )
             .into());
         }
-        let select = select.ok_or_else(|| {
-            format!(
+        if let Some(select) = select {
+            query.select = parse_paths(&select, "select")?;
+            let mut names = std::collections::HashSet::new();
+            for p in &query.select {
+                let name = p
+                    .split_once('=')
+                    .map_or_else(|| p.rsplit('.').next().unwrap(), |(a, _)| a);
+                if name.is_empty()
+                    || name.contains('.')
+                    || (p.contains('=') && p.ends_with(".*"))
+                    || (name != "*" && !names.insert(name))
+                {
+                    return Err(format!("Duplicate or invalid output name '{name}'").into());
+                }
+            }
+        } else if !query.is_summary() {
+            return Err(format!(
                 "--select is required. Run 'piq {collection} --schema' to see selectable paths."
             )
-        })?;
-        query.select = select
-            .split(',')
-            .map(str::trim)
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if !query.unique_by.is_empty() && query.sort.is_empty() {
-            return Err(
-                "--unique-by keeps the first row for each value. Add a --sort to say \
-                        which row is the first."
-                    .into(),
-            );
+            .into());
+        }
+        let summary = Summary::new(&query, false)?;
+        let width = summary.map_or(query.select.len(), |s| s.names.len());
+        if query.limit_by.is_some() && query.sort.is_empty() {
+            return Err("--limit-by requires ordering. Add a --sort".into());
         }
         let format = formats
             .pop()
             .map_or(Format::JsonLines, |(_, format)| format);
         if let Format::Raw { flag, .. } = format {
-            if query.select.len() != 1 {
+            if width != 1 {
                 return Err(format!(
                     "{flag} expects exactly one --select path, got {}. Raw output has no field \
                      names to tell values apart.",
-                    query.select.len()
+                    width
                 )
                 .into());
             }
@@ -304,10 +357,10 @@ fn parse_count(text: &str, flag: &str) -> Result<usize> {
 
 /// Parses paths separated by commas. An empty path usually comes from an unset
 /// shell variable. Ignoring it would return rows that are not unique.
-fn parse_unique_by(input: &str) -> Result<Vec<String>> {
+fn parse_paths(input: &str, flag: &str) -> Result<Vec<String>> {
     let paths: Vec<String> = input.split(',').map(|path| path.trim().into()).collect();
     match paths.iter().any(String::is_empty) {
-        true => Err(format!("--unique-by expects one or more paths, got: '{input}'").into()),
+        true => Err(format!("--{flag} expects one or more paths, got: '{input}'").into()),
         false => Ok(paths),
     }
 }

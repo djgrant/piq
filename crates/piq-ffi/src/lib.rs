@@ -282,9 +282,12 @@ mod tests {
             (r#"{"search":" "}"#, "needs at least one word"),
             (r#"{"search":"a"}"#, "no 'body.raw' field"),
             (r#"{"search":null}"#, "expected a string"),
-            (r#"{"uniqueBy":["params.id"]}"#, "needs a sort"),
-            (r#"{"uniqueBy":"params.id"}"#, "expected a sequence"),
-            (r#"{"uniqueBy":null}"#, "expected a sequence"),
+            (
+                r#"{"limitBy":{"fields":["params.id"],"limit":1}}"#,
+                "needs a sort",
+            ),
+            (r#"{"limitBy":"params.id"}"#, "expected struct LimitBy"),
+            (r#"{"limitBy":null}"#, "expected struct LimitBy"),
             (r#"{"serch":"a"}"#, "unknown field `serch`"),
         ] {
             let response = prepare(query);

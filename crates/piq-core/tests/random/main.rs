@@ -119,7 +119,7 @@ proptest! {
             query.as_object_mut().unwrap().remove("offset");
             query.as_object_mut().unwrap().remove("limit");
             // When a filter leaves out the first row for a value, another row replaces it
-            query.as_object_mut().unwrap().remove("uniqueBy");
+            query.as_object_mut().unwrap().remove("limitBy");
             query["select"].as_array_mut().unwrap().push(json!("file.path"));
             let some = run(&query);
             for stage in ["scan", "filter", "search"] {

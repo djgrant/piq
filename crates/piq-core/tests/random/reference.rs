@@ -112,7 +112,10 @@ fn spaced(value: &Value) -> Value {
 
 /// Keeps the first document for each combination of values in the unique fields.
 fn unique(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
-    let Some(paths) = query["uniqueBy"].as_array().filter(|p| !p.is_empty()) else {
+    let Some(paths) = query["limitBy"]["fields"]
+        .as_array()
+        .filter(|p| !p.is_empty())
+    else {
         return documents;
     };
     let mut seen: Vec<Vec<Value>> = vec![];
@@ -125,7 +128,8 @@ fn unique(mut documents: Vec<Row>, query: &Value) -> Vec<Row> {
             value
         });
         let values = values.collect();
-        let is_new = !seen.contains(&values);
+        let is_new = seen.iter().filter(|v| *v == &values).count()
+            < query["limitBy"]["limit"].as_u64().unwrap() as usize;
         seen.push(values);
         is_new
     });
