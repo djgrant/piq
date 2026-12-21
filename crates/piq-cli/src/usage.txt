@@ -61,7 +61,7 @@ Search:
 Output options:
   --json              JSON array instead of JSON lines
   --table             Aligned table for humans
-  --raw               Plain values, one per line (single --select path)
+  --raw               Plain values, one per line (one scalar column)
   --raw0              Plain values, NUL-separated (for xargs -0)
 
 Other:

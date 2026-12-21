@@ -1,7 +1,7 @@
 use crate::conditions::Stage;
+use crate::group::group_key;
 use crate::plan::{flatten, Condition};
 use crate::rows::Column;
-use crate::unique::unique_key;
 use crate::value::{compare, compare_str};
 use crate::{Direction, Error, Query, Rows, Value};
 use num_bigint::BigInt;
@@ -50,6 +50,7 @@ impl Summary {
             if q.having.is_some() {
                 return Err(Error::new("having requires an aggregate"));
             }
+            q.check_selection(false)?;
             return Ok(None);
         }
         if !q.select.is_empty() || q.limit_by.is_some() {
@@ -62,9 +63,7 @@ impl Summary {
         let mut add = |op: &str, input: Option<&str>| {
             let index = paths.len();
             let name = if let Some(input) = input {
-                let (alias, path) = input
-                    .split_once('=')
-                    .map_or((None, input), |(a, p)| (Some(a), p));
+                let (alias, path) = crate::split_alias(input);
                 let Some((namespace, field)) = path.split_once('.') else {
                     return Err(Error::new(format!(
                         "Expected a summary field path, got '{path}'"
@@ -76,7 +75,13 @@ impl Summary {
                 {
                     return Err(Error::new(format!("Invalid summary path '{path}'")));
                 }
-                if files && matches!(op, "sum" | "avg") && namespace != "frontmatter" {
+                if matches!(op, "sum" | "avg")
+                    && ((files && namespace != "frontmatter")
+                        || matches!(
+                            path,
+                            "file.path" | "body.raw" | "body.html" | "body.headings"
+                        ))
+                {
                     return Err(Error::new(format!(
                         "{op} requires a numeric field, got '{path}'"
                     )));
@@ -163,6 +168,17 @@ impl Summary {
         groups
     }
     pub fn from_rows(&self, rows: &[serde_json::Value]) -> Result<Rows, Error> {
+        if self.keys == 0
+            && (rows.len() > 1
+                || (self.having.is_empty()
+                    && self.limit > 0
+                    && self.offset == 0
+                    && rows.is_empty()))
+        {
+            return Err(Error::new(
+                "Generator must return one global summary before filtering and pagination",
+            ));
+        }
         let rows = rows
             .iter()
             .map(|row| {
@@ -185,7 +201,7 @@ impl Summary {
         })
     }
     fn columns(&self) -> Vec<Column> {
-        self.names.iter().map(|n| Column::new(n)).collect()
+        self.names.iter().map(|n| Column::summary(n)).collect()
     }
 }
 
@@ -200,24 +216,35 @@ impl State {
         if value == Value::Null {
             return Ok(());
         }
+        let (function, input) = op.parts();
+        let path = crate::split_alias(input.unwrap_or_default()).1;
         self.count += 1;
         match op {
             Aggregate::Min(_) | Aggregate::Max(_) => {
                 if matches!(value, Value::Object(_) | Value::Array(_)) {
-                    return Err(Error::new(format!("{op:?} requires scalar values")));
+                    return Err(Error::new(format!(
+                        "{function} of '{path}' requires scalar values"
+                    )));
                 }
                 let direction = if matches!(op, Aggregate::Min(_)) {
                     Direction::Asc
                 } else {
                     Direction::Desc
                 };
-                if compare(Some(&value), self.extreme.as_ref(), direction).is_lt() {
+                if compare(Some(&value), self.extreme.as_ref(), direction)
+                    .then_with(|| {
+                        compare_str(&value.to_json(), &self.extreme.as_ref().unwrap().to_json())
+                    })
+                    .is_lt()
+                {
                     self.extreme = Some(value)
                 }
             }
             Aggregate::Avg(_) | Aggregate::Sum(_) => {
                 let Value::Number(n) = value else {
-                    return Err(Error::new(format!("{op:?} requires numeric values")));
+                    return Err(Error::new(format!(
+                        "{function} of '{path}' requires numeric values"
+                    )));
                 };
                 if !n.is_finite() {
                     return Err(Error::new("Expected a finite number"));
@@ -253,6 +280,25 @@ impl State {
     }
 }
 
+fn canonical(mut value: Value) -> Value {
+    match &mut value {
+        Value::Number(n) if *n == 0.0 => *n = 0.0,
+        Value::Object(fields) => {
+            fields.sort_by(|a, b| compare_str(&a.0, &b.0));
+            for (_, v) in fields {
+                *v = canonical(std::mem::replace(v, Value::Null));
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                *item = canonical(std::mem::replace(item, Value::Null));
+            }
+        }
+        _ => {}
+    }
+    value
+}
+
 type Row = Vec<Option<Value>>;
 pub(crate) struct Groups<'a> {
     plan: &'a Summary,
@@ -260,7 +306,7 @@ pub(crate) struct Groups<'a> {
 }
 impl Groups<'_> {
     fn state(&mut self, keys: Row) -> &mut Vec<State> {
-        let key = unique_key(keys.iter().map(Option::as_ref));
+        let key = group_key(keys.iter().map(Option::as_ref));
         let count = self.plan.aggregates.len();
         &mut self
             .states
@@ -271,13 +317,13 @@ impl Groups<'_> {
     pub fn push(&mut self, value: impl Fn(usize) -> Option<Value>) -> Result<(), Error> {
         let plan = self.plan;
         let keys = (0..plan.keys)
-            .map(|i| Some(value(i).unwrap_or(Value::Null)))
+            .map(|i| Some(canonical(value(i).unwrap_or(Value::Null))))
             .collect();
         for (state, (op, i)) in self.state(keys).iter_mut().zip(&plan.aggregates) {
             if matches!(op, Aggregate::Count) {
                 state.count += 1
             } else if let Some(v) = value(*i) {
-                state.update(op, v)?
+                state.update(op, canonical(v))?
             }
         }
         Ok(())

@@ -165,20 +165,16 @@ impl Args {
             .into());
         }
         if let Some(select) = select {
-            query.select = parse_paths(&select, "select")?;
-            let mut names = std::collections::HashSet::new();
-            for p in &query.select {
-                let name = p
-                    .split_once('=')
-                    .map_or_else(|| p.rsplit('.').next().unwrap(), |(a, _)| a);
-                if name.is_empty()
-                    || name.contains('.')
-                    || (p.contains('=') && p.ends_with(".*"))
-                    || (name != "*" && !names.insert(name))
-                {
-                    return Err(format!("Duplicate or invalid output name '{name}'").into());
-                }
+            query.select = select
+                .split(',')
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(str::to_owned)
+                .collect();
+            if query.select.is_empty() {
+                return Err("--select requires at least one path".into());
             }
+            query.check_selection(true)?;
         } else if !query.is_summary() {
             return Err(format!(
                 "--select is required. Run 'piq {collection} --schema' to see selectable paths."

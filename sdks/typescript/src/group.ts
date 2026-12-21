@@ -40,12 +40,12 @@ export function compileLimitBy(
  * @throws Error for any other path that a Markdown document does not have, as
  * every row would have the same value
  */
-export function checkDocumentFields(limitBy: readonly string[] = []): void {
+export function checkDocumentFields(fields: readonly string[] = [], operation = "limitBy"): void {
   const others = ["body.raw", "body.html", "body.headings", "file.path"]
-  for (const path of limitBy) {
+  for (const path of fields) {
     const [namespace] = splitPath(path)
     if (namespace !== "params" && namespace !== "frontmatter" && !others.includes(path)) {
-      throw new Error(`Unknown limitBy field '${path}'`)
+      throw new Error(`Unknown ${operation} field '${path}'`)
     }
   }
 }

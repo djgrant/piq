@@ -57,6 +57,7 @@ fn query(request: &[u8]) -> Result<String, Error> {
         keys,
     } = parse(request)?;
     check_names(&query.select, keys)?;
+    query.check_selection(keys == Keys::Name)?;
     let rows = Plan::new(&root, &collection, &query)?.run()?;
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
 }
@@ -69,6 +70,7 @@ fn prepare_records(request: &[u8]) -> Result<String, Error> {
         keys,
     } = parse(request)?;
     check_names(&query.select, keys)?;
+    query.check_selection(keys == Keys::Name)?;
     let plan = RecordPlan::new(&fields, &query, searches)?;
     let prepared = serde_json::json!({
         "fields": plan.fields(),
@@ -86,6 +88,7 @@ fn query_records(request: &[u8]) -> Result<String, Error> {
         records,
     } = parse(request)?;
     check_names(&query.select, keys)?;
+    query.check_selection(keys == Keys::Name)?;
     let rows = RecordPlan::new(&fields, &query, searches)?.run(records.get())?;
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
 }
@@ -98,7 +101,10 @@ fn check_names(select: &[String], keys: Keys) -> Result<(), Error> {
         return Ok(());
     }
     fn split(path: &str) -> (&str, &str) {
-        path.rsplit_once('.').unwrap_or(("", path))
+        match piq_core::split_alias(path) {
+            (Some(alias), _) => ("", alias),
+            _ => path.rsplit_once('.').unwrap_or(("", path)),
+        }
     }
     for (i, path) in select.iter().enumerate() {
         let (namespace, name) = split(path);

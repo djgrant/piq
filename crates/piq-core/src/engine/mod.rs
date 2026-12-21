@@ -15,15 +15,14 @@
 //! When the first sort key is a directory name, such as `{year}`, directories
 //! are also listed in that order, and only until the result is complete.
 //!
-//! With unique fields, only the first row for each combination of their values is
-//! kept. When these fields and the sort keys all come from the path, the other
-//! files with the same values are not opened once that row is known. See `unique`.
+//! When group fields and sort keys come from paths, the engine can skip
+//! remaining files for each group that reaches its limit.
 
 mod candidate;
+mod group;
 mod list;
 mod parallel;
 mod read;
-mod unique;
 
 use crate::path_pattern::Segment;
 use crate::plan::{Condition, Field, Plan};
@@ -68,10 +67,10 @@ struct Document {
 #[derive(Default)]
 struct Found {
     documents: Vec<Document>,
-    /// The keys of the documents in `firsts`, from [`Plan::unique_key`]
+    /// The keys of the documents in `firsts`, from [`Plan::group_key`]
     seen: HashMap<String, usize>,
-    /// The candidate of the first document that was found for each unique key, in the
-    /// order they were found. Stays empty when the query has no unique fields, or when
+    /// The candidates kept so far for each group, in the
+    /// order they were found. Stays empty when the query has no group fields, or when
     /// every file has to be read to know the first rows
     firsts: Vec<usize>,
 }
@@ -133,9 +132,13 @@ impl Plan {
                 for chunk in candidates.chunks_mut(512) {
                     self.read_documents(chunk, 0, &mut found, &mut stats)?;
                     for doc in found.documents.drain(..) {
-                        groups.push(|i| {
-                            self.value(self.select[i], &chunk[doc.candidate], &doc.contents)
-                        })?;
+                        groups
+                            .push(|i| {
+                                self.value(self.select[i], &chunk[doc.candidate], &doc.contents)
+                            })
+                            .map_err(|e| {
+                                Error::in_file(e.message, self.file_path(&chunk[doc.candidate]))
+                            })?;
                     }
                 }
                 candidates.clear();
@@ -143,7 +146,7 @@ impl Plan {
                 batch *= 4;
                 continue;
             }
-            match self.is_unique_by_path() {
+            match self.can_limit_by_path() {
                 true => self.read_firsts(&mut candidates, start, &mut found, &mut stats)?,
                 false => self.read_documents(&mut candidates, start, &mut found, &mut stats)?,
             }
@@ -165,12 +168,12 @@ impl Plan {
         // Without sort keys, this puts documents in path order
         let mut documents = found.documents;
         documents.sort_unstable_by(|a, b| self.compare_documents(a, b, &candidates));
-        if !self.unique.is_empty() {
+        if !self.limit_fields.is_empty() {
             let mut seen = HashMap::new();
             documents.retain(|document| {
-                crate::unique::admit(
+                crate::group::admit(
                     &mut seen,
-                    self.unique_key(document, &candidates),
+                    self.group_key(document, &candidates),
                     self.per_group,
                 )
             });
@@ -341,9 +344,9 @@ impl Plan {
         };
         // When there is no filter or search, and every sort key comes from the
         // path, the rows that the offset leaves out are known without opening
-        // their files. Queries with unique fields only get here when those fields
+        // their files. Queries with group fields only get here when those fields
         // or the sort need the files
-        let paths_decide = path_keys == self.sort.len() && self.unique.is_empty();
+        let paths_decide = path_keys == self.sort.len() && self.limit_fields.is_empty();
         let unread = match paths_decide && !self.can_reject_documents() {
             true => self.offset,
             false => 0,
@@ -381,14 +384,14 @@ impl Plan {
                 }));
             let batch: Vec<usize> = (read_from..end).collect();
             self.read_batch(&batch, candidates, &mut found.documents, stats)?;
-            if needed.is_some() && can_stop_early && !self.unique.is_empty() {
+            if needed.is_some() && can_stop_early && !self.limit_fields.is_empty() {
                 self.find_firsts(new, candidates, found);
             }
 
             if let Some(needed) = needed.filter(|n| can_stop_early && self.count(found) >= *n) {
                 // Later sort keys can still reorder files that tie on the path
                 // keys, so the whole tied group must be read
-                let last_needed = match self.unique.is_empty() {
+                let last_needed = match self.limit_fields.is_empty() {
                     true => found.documents[needed - 1].candidate,
                     false => found.firsts[needed - 1],
                 };
@@ -435,7 +438,7 @@ impl Plan {
 
     /// Returns how many rows the documents give, before the offset and the limit.
     fn count(&self, found: &Found) -> usize {
-        match self.unique.is_empty() {
+        match self.limit_fields.is_empty() {
             true => found.documents.len(),
             false => found.firsts.len(),
         }
@@ -462,28 +465,28 @@ impl Plan {
         self.select
             .iter()
             .chain(sort)
-            .chain(&self.unique)
+            .chain(&self.limit_fields)
             .any(|f| matches!(f, Field::Body(_) | Field::AllBody))
     }
 
-    /// With a limit or unique fields, most documents that are read may be dropped,
+    /// With a limit or group fields, most documents that are read may be dropped,
     /// so bodies wait until the final rows are known. Reading each file once is
     /// cheaper when most of the documents that are read become rows.
     fn defers_bodies(&self) -> bool {
         let sort = self.sort.iter().map(|(field, _)| field);
         let needs_body = |field: &Field| matches!(field, Field::Body(_));
-        let drops_documents = match self.is_unique_by_path() {
+        let drops_documents = match self.can_limit_by_path() {
             // Without a filter or a search, `read_firsts` only opens files of rows
             true => self.limit.is_some() && self.can_reject_documents(),
-            false => self.limit.is_some() || !self.unique.is_empty(),
+            false => self.limit.is_some() || !self.limit_fields.is_empty(),
         };
         self.may_defer_bodies
             && drops_documents
             && self.selects_body()
-            && !sort.chain(&self.unique).any(needs_body)
+            && !sort.chain(&self.limit_fields).any(needs_body)
     }
 
-    /// Returns whether the filter, the sort, the unique fields or the selection
+    /// Returns whether the filter, the sort, the group fields or the selection
     /// use frontmatter.
     fn needs_frontmatter(&self) -> bool {
         !self.keys.is_empty() || self.select.contains(&Field::AllFrontmatter)

@@ -23,6 +23,10 @@ test("applies groups, the search, the sort and the limit", async () => {
     return (await runQuery(project.config, request)).rows
   }
 
+  expect(await run({
+    select: [], groupBy: ["text=body.raw"], aggregates: ["count", {sum:"total=frontmatter.n"}],
+    having: {total:{gt:2}}, sort: [{path:"total",direction:"desc"}], limit:1
+  })).toEqual([{text:"The door code",count:2,total:4}])
   expect(await run({})).toEqual(rows("a", "b", "c", "d"))
   expect(await run({ limit: 2 })).toEqual(rows("a", "b"))
   expect(await run({ limit: 0 })).toEqual([])
@@ -37,7 +41,7 @@ test("applies groups, the search, the sort and the limit", async () => {
   ).toEqual(rows("c", "a"))
 })
 
-test("applies the unique fields before the limit", async () => {
+test("applies per-group limits before pagination", async () => {
   await using project = await createProject(files)
   const run = (changes: object) =>
     runQuery(project.config, { collection: "links", query: { ...query, ...changes } })

@@ -57,10 +57,10 @@ public struct DocumentQuery: Sendable {
         }
 
         var limitBy: LimitBy?
-        var groupBy: [String] = []
-        var aggregates: [DocumentValue] = []
+        var groupBy: [String]?
+        var aggregates: [DocumentValue]?
         var having: Conditions?
-        var isSummary: Bool { !groupBy.isEmpty || !aggregates.isEmpty }
+        var isSummary: Bool { groupBy != nil || aggregates != nil }
         var offset: Int?
         var limit: Int?
         var select: [String] = []
@@ -94,6 +94,13 @@ public struct DocumentQuery: Sendable {
 
     let source: Source
     var options = Options()
+    var invalid: String?
+
+    private func rejecting(_ reason: String) -> Self {
+        var copy = self
+        copy.invalid = reason
+        return copy
+    }
 
     /// Keeps files whose path matches. This does not open any files, so use it
     /// before ``filter(_:_:)`` where you can. When you call this several times,
@@ -152,7 +159,9 @@ public struct DocumentQuery: Sendable {
 
     /// Keeps the first n documents per combination of values in sort order.
     public func limitBy(_ fields: [String], _ n: Int) -> Self {
-        with { $0.limitBy = Options.LimitBy(fields: fields, limit: n) }
+        guard options.limitBy == nil else { return rejecting("Use limitBy once with an array of fields") }
+        guard !fields.isEmpty, n > 0 else { return rejecting("limitBy requires fields and a positive integer") }
+        return with { $0.limitBy = Options.LimitBy(fields: fields, limit: n) }
     }
 
     public func limitBy(_ path: String, _ n: Int) -> Self {
@@ -161,23 +170,28 @@ public struct DocumentQuery: Sendable {
 
     /// Adds a key to the summary. Without aggregates, returns distinct keys.
     public func groupBy(_ path: String, as alias: String? = nil) -> Self {
-        with { $0.groupBy.append(named(path, alias)) }
+        guard let field = named(path, alias) else { return rejecting("Invalid group alias") }
+        return groupBy([field])
     }
 
     public func groupBy(_ paths: [String]) -> Self {
-        with { $0.groupBy += paths }
+        guard !paths.isEmpty else { return rejecting("groupBy requires a field") }
+        return with { $0.groupBy = ($0.groupBy ?? []) + paths }
     }
 
     public func count() -> Self {
-        with { $0.aggregates.append("count") }
+        with { $0.aggregates = ($0.aggregates ?? []) + ["count"] }
     }
 
-    private func named(_ path: String, _ alias: String?) -> String {
-        alias.map { $0 + "=" + path } ?? path
+    private func named(_ path: String, _ alias: String?) -> String? {
+        guard let alias else { return path }
+        guard !alias.isEmpty, !alias.contains("."), !alias.contains("=") else { return nil }
+        return alias + "=" + path
     }
 
     public func select(_ path: String, as alias: String) -> Self {
-        select([named(path, alias)])
+        guard let field = named(path, alias) else { return rejecting("Invalid select alias") }
+        return select([field])
     }
 
     public func having(_ condition: Condition) -> Self {
@@ -192,20 +206,25 @@ public struct DocumentQuery: Sendable {
         having(.field(name, constraint))
     }
 
+    private func aggregate(_ op: String, _ path: String, _ alias: String?) -> Self {
+        guard let input = named(path, alias) else { return rejecting("Invalid aggregate alias") }
+        return with { $0.aggregates = ($0.aggregates ?? []) + [.object([op: .string(input)])] }
+    }
+
     public func min(_ path: String, as alias: String? = nil) -> Self {
-        with { $0.aggregates.append(["min": .string(named(path, alias))]) }
+        aggregate("min", path, alias)
     }
 
     public func max(_ path: String, as alias: String? = nil) -> Self {
-        with { $0.aggregates.append(["max": .string(named(path, alias))]) }
+        aggregate("max", path, alias)
     }
 
     public func sum(_ path: String, as alias: String? = nil) -> Self {
-        with { $0.aggregates.append(["sum": .string(named(path, alias))]) }
+        aggregate("sum", path, alias)
     }
 
     public func avg(_ path: String, as alias: String? = nil) -> Self {
-        with { $0.aggregates.append(["avg": .string(named(path, alias))]) }
+        aggregate("avg", path, alias)
     }
 
     /// Leaves out this many rows from the start, after sorting and before the
@@ -292,6 +311,7 @@ extension DocumentQuery {
     public func result<Row: Decodable & Sendable>(
         as type: Row.Type, keys: Keys = .name
     ) async throws -> QueryResult<Row> {
+        if let invalid { throw PiqError(message: invalid, file: nil) }
         switch source {
         case .files(let collection):
             let rows: [Row] = try await onAnotherThread {

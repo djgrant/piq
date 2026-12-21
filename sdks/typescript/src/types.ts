@@ -291,7 +291,7 @@ export interface ResolverQuery<TRecord = unknown> {
   /**
    * The path of each field that the records need, such as `frontmatter.title`.
    * These are the fields that the query selects, filters or sorts by, and its
-   * unique fields. When piq searches the records, they are also `body.raw` and every
+   * group and aggregate fields. When piq searches the records, they are also `body.raw` and every
    * param and frontmatter field that the resolver lists. There are no wildcards.
    */
   fields: string[]
@@ -315,14 +315,14 @@ export interface ResolverQuery<TRecord = unknown> {
    */
   search?: string
 
-  /** Empty when the query does not sort */
+  /** Empty for summaries and unsorted documents */
   sort: SortKey[]
 
   /**
    * The number of rows that the query needs after filtering and sorting. This
    * includes the rows that the query's offset leaves out, which piq removes
    * afterwards. It is undefined when the query needs every row, when piq has to
-   * search the records, and when the query has unique fields.
+   * search the records, and for summaries and per-group limits.
    *
    * A resolver can only stop at the limit when it has applied every constraint and
    * the sort exactly as piq does, and its own search if it has one.

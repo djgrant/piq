@@ -142,3 +142,43 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(config(100))]
+    #[test]
+    fn summaries_match_integer_arithmetic_in_either_order(
+        input in prop::collection::vec((0..10u8, -10000..10000i32), 0..100)
+    ) {
+        let query: Query = serde_json::from_value(json!({
+            "groupBy": ["params.k"],
+            "aggregates": ["count", {"sum":"frontmatter.n"}, {"avg":"frontmatter.n"}],
+            "having": {"count":{"gt":1}}
+        })).unwrap();
+        let fields = ["params.k", "frontmatter.n"].map(String::from);
+        let plan = piq_core::RecordPlan::new(&fields, &query, false).unwrap();
+        let mut records: Vec<_> = input.iter()
+            .map(|(k, n)| json!({"params":{"k":k}, "frontmatter":{"n":n}}))
+            .collect();
+        let run = |records: &[Value]| {
+            plan.run(&json!(records).to_string()).unwrap().to_json(Keys::Name)
+        };
+        let result = run(&records);
+        records.reverse();
+        prop_assert_eq!(&result, &run(&records));
+        let expected: Vec<_> = (0..10).filter_map(|key| {
+            let values: Vec<_> = input.iter()
+                .filter_map(|(k, n)| (*k == key).then_some(*n))
+                .collect();
+            let sum = values.iter().sum::<i32>();
+            (values.len() > 1).then(|| (key, values.len(), sum, sum as f64 / values.len() as f64))
+        }).collect();
+        let rows: Vec<Row> = serde_json::from_str(&result).unwrap();
+        prop_assert_eq!(rows.len(), expected.len());
+        for (row, (key, count, sum, avg)) in rows.iter().zip(expected) {
+            prop_assert_eq!(&row["k"], &json!(key));
+            prop_assert_eq!(&row["count"], &json!(count));
+            prop_assert_eq!(&row["sum_n"], &json!(sum));
+            prop_assert_eq!(row["avg_n"].as_f64(), Some(avg));
+        }
+    }
+}

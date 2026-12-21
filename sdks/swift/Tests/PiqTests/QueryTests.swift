@@ -158,6 +158,16 @@ final class QueryTests: XCTestCase {
         }
     }
 
+    func testSummaryAliases() async throws {
+        let rows = try await posts.query().groupBy("params.year", as: "y")
+            .sum("frontmatter.priority", as: "total").count().having("count", .greaterThan(1))
+            .rows(as: [String: DocumentValue].self)
+        XCTAssertEqual(rows, [["y": "2026", "total": 5, "count": 2]])
+        let selected = try await posts.query().sort("params.slug")
+            .select("params.slug", as: "id").first(as: [String: String].self)
+        XCTAssertEqual(selected, ["id": "draft"])
+    }
+
     func testLimitBy() async throws {
         try write("2026/last.md", "title: Last\npriority: 3\ndraft: true")
         // By priority, the posts are last, new, draft and old
@@ -192,6 +202,9 @@ final class QueryTests: XCTestCase {
         let sorted = posts.query().sort("params.slug")
         for (query, message) in [
             (posts.query().limitBy("params.year", 1), "needs a sort"),
+            (sorted.limitBy("params.year", -1), "positive integer"),
+            (sorted.limitBy("params.year", 1).limitBy("params.slug", 2), "once"),
+            (sorted.select("params.year", as: "a.b"), "Invalid select alias"),
             (sorted.limitBy("params.*", 1), "needs the path of a field"),
             (sorted.limitBy("params.yaer", 1), "params.yaer"),
             (sorted.limitBy("", 1), "needs the path of a field"),
