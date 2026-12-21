@@ -32,9 +32,12 @@ impl Dir {
 /// rules out directories.
 pub struct Variants<'a> {
     pub segments: Vec<Vec<Segment>>,
-    /// Empty when directory names cannot rule anything out
     scan: &'a [Condition],
     params: usize,
+    /// Whether the names of directories give the values of params. They do not
+    /// when a param can take several directories' names, as the others are
+    /// then in other directories than their segments
+    names: bool,
 }
 
 /// What a variant's directories say about a param.
@@ -51,32 +54,25 @@ impl<'a> Variants<'a> {
     /// Leaves out the variants that the scan rules out, such as those without
     /// a param that it needs.
     pub fn new(pattern: &PathPattern, exact: &[Option<String>], scan: &'a [Condition]) -> Self {
-        // A param that can take several directories' names moves the others
-        // to other directories than their segments
-        let scan = if pattern.crosses_directories {
-            &[]
-        } else {
-            scan
-        };
         let params = pattern.params.len();
         let mut tested = vec![false; params];
         for condition in scan {
             mark_tested(condition, &mut tested);
         }
-        let mut variants = Self {
-            segments: vec![],
-            scan,
-            params,
-        };
-        variants.segments = pattern
+        let segments = pattern
             .variants(exact, &tested)
             .into_iter()
             .filter(|segments| {
-                let params = variants.params(segments, []);
-                params.is_some_and(|params| variants.accepts(|index| params[index]))
+                let params = param_slots(segments, params);
+                accepts(scan, |index| params[index])
             })
             .collect();
-        variants
+        Self {
+            segments,
+            scan,
+            params,
+            names: !pattern.crosses_directories,
+        }
     }
 
     /// Reports whether the name of a directory at this depth tells the scan
@@ -84,7 +80,7 @@ impl<'a> Variants<'a> {
     /// each one is tested anyway.
     pub fn checks(&self, variant: usize, depth: usize) -> bool {
         let segments = &self.segments[variant];
-        depth + 1 < segments.len() && segments[depth].params().next().is_some()
+        self.names && depth + 1 < segments.len() && segments[depth].params().next().is_some()
     }
 
     /// Returns what the composed names of directories say about each param,
@@ -94,10 +90,7 @@ impl<'a> Variants<'a> {
         segments: &[Segment],
         names: impl IntoIterator<Item = &'n str>,
     ) -> Option<Vec<Param<'n>>> {
-        let mut params = vec![Param::Absent; self.params];
-        for index in segments.iter().flat_map(Segment::params) {
-            params[index] = Param::Unknown;
-        }
+        let mut params = param_slots(segments, self.params);
         for (segment, name) in segments.iter().zip(names) {
             match segment.values(name) {
                 Values::Known(values) => {
@@ -116,27 +109,41 @@ impl<'a> Variants<'a> {
     /// composed name, at this depth of a variant, given the [`Self::params`]
     /// of the directories above it.
     pub fn allows(&self, variant: usize, depth: usize, above: &[Param], name: &str) -> bool {
+        if !self.names {
+            return true;
+        }
         let values = match self.segments[variant][depth].values(name) {
             Values::Known(values) => values,
             Values::Unknown => vec![],
             Values::NoMatch => return false,
         };
-        self.accepts(|index| match values.iter().find(|(i, _)| *i == index) {
-            Some(&(_, value)) => Param::Known(value),
-            None => above[index],
+        accepts(self.scan, |index| {
+            match values.iter().find(|(i, _)| *i == index) {
+                Some(&(_, value)) => Param::Known(value),
+                None => above[index],
+            }
         })
     }
+}
 
-    fn accepts<'p>(&self, param: impl Fn(usize) -> Param<'p>) -> bool {
-        let test = |index: usize, constraint: &Constraint| match param(index) {
-            Param::Absent => Some(constraint.matches_param(None)),
-            Param::Unknown => None,
-            Param::Known(value) => Some(constraint.matches_param(Some(value))),
-        };
-        self.scan
-            .iter()
-            .all(|condition| condition.decide(&test) != Some(false))
+/// Returns which params a variant has, with none of their values known.
+fn param_slots<'n>(segments: &[Segment], params: usize) -> Vec<Param<'n>> {
+    let mut slots = vec![Param::Absent; params];
+    for index in segments.iter().flat_map(Segment::params) {
+        slots[index] = Param::Unknown;
     }
+    slots
+}
+
+/// Reports whether the scan can accept params with these values.
+fn accepts<'p>(scan: &[Condition], param: impl Fn(usize) -> Param<'p>) -> bool {
+    let test = |index: usize, constraint: &Constraint| match param(index) {
+        Param::Absent => Some(constraint.matches_param(None)),
+        Param::Unknown => None,
+        Param::Known(value) => Some(constraint.matches_param(Some(value))),
+    };
+    scan.iter()
+        .all(|condition| condition.decide(&test) != Some(false))
 }
 
 fn mark_tested(condition: &Condition, tested: &mut [bool]) {

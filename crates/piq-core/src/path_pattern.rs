@@ -62,8 +62,10 @@ pub struct PathPattern {
     pub params: Vec<String>,
     /// Set when a param has its own regex, which the direct matcher cannot run
     regex: Option<Regex>,
-    /// Whether a param's own regex may match `/`, so that a param can take
-    /// more than one directory's name
+    /// Whether a param can take more than one directory's name. Files are
+    /// only listed as deep as a variant goes, so this needs a param whose own
+    /// regex may match `/`, and an optional segment with a `/` that it can
+    /// take the place of
     pub crosses_directories: bool,
 }
 
@@ -108,10 +110,16 @@ impl PathPattern {
                 }
             )
         });
-        let crosses_directories = chunks
+        let param_has_slash = chunks
             .iter()
             .flat_map(|c| &c.parts)
             .any(|p| matches!(p, Part::Param { constraint: Some(c), .. } if may_match_slash(c)));
+        let optional_has_slash = chunks.iter().filter(|c| c.optional).any(|c| {
+            c.parts
+                .iter()
+                .any(|p| matches!(p, Part::Literal(s) if s.contains('/')))
+        });
+        let crosses_directories = param_has_slash && optional_has_slash;
         let regex = constrained
             .then(|| Regex::new(&to_regex(&chunks)).map_err(|e| Error::new(e.to_string())))
             .transpose()?;
@@ -563,9 +571,15 @@ mod tests {
             ("{year}/{slug}.md", false),
             ("{year:[0-9]+}/{slug}.md", false),
             ("{kind:(a|b)(-b)?}/{slug}.md", false),
-            ("{a:.+}/{slug}.md", true),
-            ("{a:[^-]+}/{slug}.md", true),
-            ("{a:x|y/z}/{slug}.md", true),
+            // Without an optional directory, every `/` in a path is one of the
+            // pattern's
+            ("{a:.+}/{slug}.md", false),
+            ("{year}/{subject:.+}.md", false),
+            ("{year}/{slug:[^.]+}<-{n}>.md", false),
+            ("<{a}/>{slug}.md", false),
+            ("{a:.+}</{b}>/{slug}.md", true),
+            ("<{b}/>{a:[^-]+}/{slug}.md", true),
+            ("{a:x|y/z}</{b}>/{slug}.md", true),
         ] {
             let crosses_directories = PathPattern::parse(pattern).unwrap().crosses_directories;
             assert_eq!(crosses_directories, crosses, "{pattern}");
