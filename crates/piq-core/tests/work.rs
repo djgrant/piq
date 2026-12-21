@@ -134,7 +134,7 @@ fn scans_in_groups_rule_out_files_before_they_are_opened() {
             ALL,
             3 * YEARS,
         ),
-        // Each item only accepts one folder
+        // Each item accepts a single folder, so the others are not listed
         (
             json!({ "any": [{ "year": 2020, "id": "001" }, { "year": 2021, "id": { "lt": 2 } }] }),
             2 * FILES_PER_YEAR,
@@ -163,7 +163,7 @@ fn scans_in_groups_rule_out_files_before_they_are_opened() {
 #[test]
 fn scans_rule_out_folders_before_they_are_listed() {
     let dir = archive();
-    // The base, and the folders that the scan accepts
+    // `folders` is how many folders the scan accepts. The base is also listed
     for (scan, folders) in [
         (json!({}), YEARS),
         (json!({ "year": { "gte": 2023 } }), 2),
@@ -204,7 +204,8 @@ fn scans_rule_out_folders_before_they_are_listed() {
 #[test]
 fn a_regex_that_matches_slash_rules_out_folders_only_where_it_must() {
     let dir = archive();
-    // Without an optional folder, the id cannot take the year's folder
+    // Without an optional folder in the pattern, the id cannot match a `/`, so
+    // the scan is tested on the names of folders
     for pattern in ["{year}/{id:.+}.md", "{year}/{id:[^.]+}.md"] {
         let scan = json!({ "year": { "gte": 2023 } });
         let query = json!({ "select": ["params.id"], "scan": scan });
@@ -217,7 +218,8 @@ fn a_regex_that_matches_slash_rules_out_folders_only_where_it_must() {
         );
     }
 
-    // With one, the scan still leaves out the paths that lack a param it needs
+    // With an optional folder, the names are not tested. The scan needs `b`, so
+    // files that are not deep enough to have it are still not listed
     let dir = tempfile::tempdir().unwrap();
     for file in ["x/y/z.md", "x/q.md", "w/q.md"] {
         let path = dir.path().join(file);
