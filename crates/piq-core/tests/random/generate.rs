@@ -80,6 +80,12 @@ const TEMPLATES: &[Template] = &[
         paths: &["0/1.md"],
     },
     Template {
+        pattern: "v{n:[0-9]*}/{date}/{slug}.md",
+        regex: r"^v(?<n>[0-9]*)/(?<date>[^/]+?)/(?<slug>[^/]+?)\.md$",
+        params: &["n", "date", "slug"],
+        paths: &["v0/1/2.md", "v/1/2.md"],
+    },
+    Template {
         pattern: "v{n:[0-9]*}/{slug}.md",
         regex: r"^v(?<n>[0-9]*)/(?<slug>[^/]+?)\.md$",
         params: &["n", "slug"],

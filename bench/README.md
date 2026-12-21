@@ -27,7 +27,7 @@ bun bench/src/directories.ts [runs] [piq-bench...]
 swift run -c release --package-path bench/swift ResolverBench [records] [runs] [bodyBytes]
 ```
 
-The query and directory suites generate their mail archives once, in the system's temporary directory. Files are read from the operating system's cache, so the results do not show disk speed. It needs `rg` on the path.
+The query and directory suites generate their mail archives once, in the system's temporary directory. Files are read from the operating system's cache, so the results do not show disk speed. The query suite needs `rg` on the path.
 
 ## Speed check
 
