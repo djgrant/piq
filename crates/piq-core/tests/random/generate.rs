@@ -97,6 +97,18 @@ const TEMPLATES: &[Template] = &[
         params: &["a", "b", "slug"],
         paths: &["0/1/2.md", "0/1.md"],
     },
+    Template {
+        pattern: "posts<{n:[0-9]*}>/{slug}.md",
+        regex: r"^posts(?:(?<n>[0-9]*))?/(?<slug>[^/]+?)\.md$",
+        params: &["n", "slug"],
+        paths: &["posts0/1.md", "posts/1.md"],
+    },
+    Template {
+        pattern: "<{lang}/>{year}/{slug}.md",
+        regex: r"^(?:(?<lang>[^/]+?)/)?(?<year>[^/]+?)/(?<slug>[^/]+?)\.md$",
+        params: &["lang", "year", "slug"],
+        paths: &["0/1/2.md", "0/1.md"],
+    },
     // The param's regex can match `/`, but files are only listed as deep as the
     // pattern goes. The subject is then always a file name, so the regex here
     // does not let it contain `/`

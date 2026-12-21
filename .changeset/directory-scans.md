@@ -2,7 +2,7 @@
 "piqit": patch
 ---
 
-A scan now rules out directories before piq lists them, with every test. Before, only an exact value such as `{ year: '2024' }` did this. A range, `contains`, `in`, `not`, `exists` or a group was tested on the path of each file, so piq listed every directory first.
+A scan can now rule out directories before piq lists them, with every test. Before, only an exact value such as `{ year: '2024' }` did this. A range, `contains`, `in`, `not`, `exists` or a group was tested on the path of each file, so piq listed every directory first.
 
 With the path `{mailbox}/{date}/{time} {from} - {subject}.md`, this query lists 33 directories instead of 605 in an archive of 1,200 messages, and takes 1.6 ms instead of 8.3 ms:
 
@@ -17,4 +17,6 @@ const rows = await piq
   .exec();
 ```
 
-The rows do not change. Queries without a scan on a directory's name list the same directories as before. The `piq` command and the Swift library get the same change.
+This applies to the directories before the first optional segment of the path, such as `{year}` in `{year}/<{month}/>{slug}.md`. The others are listed as before.
+
+The rows do not change. A query no longer fails when the scan rules out a directory that cannot be read. Queries without a scan on a directory's name list the same directories as before. The `piq` command and the Swift library get the same change.

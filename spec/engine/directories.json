@@ -392,5 +392,251 @@
         "params.slug": "z"
       }
     ]
+  },
+  {
+    "name": "text that repeats in a directory name does not overlap",
+    "files": {
+      "----b/s.md": "",
+      "x--b/s.md": ""
+    },
+    "collection": {
+      "path": "{a}--{b}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "a": "--"
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.a",
+        "params.b"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "--",
+        "params.b": "b"
+      }
+    ]
+  },
+  {
+    "name": "a file name with an optional param whose regex matches empty text",
+    "files": {
+      "x/.md": "",
+      "x/1.md": "",
+      "x/2.md": ""
+    },
+    "collection": {
+      "path": "{a}/<{n:[0-9]*}>.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "n": ""
+          },
+          {
+            "n": "1"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.n": ""
+      },
+      {
+        "params.n": "1"
+      }
+    ]
+  },
+  {
+    "name": "a directory name with an optional param whose regex matches empty text",
+    "files": {
+      "posts/a.md": "",
+      "posts1/b.md": "",
+      "posts2/c.md": ""
+    },
+    "collection": {
+      "path": "posts<{n:[0-9]*}>/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "n": ""
+          },
+          {
+            "n": "1"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.slug": "a"
+      },
+      {
+        "params.slug": "b"
+      }
+    ]
+  },
+  {
+    "name": "an optional param before a file's ending can take the ending",
+    "files": {
+      "x/.md": "",
+      "x/z.md": ""
+    },
+    "collection": {
+      "path": "{a}/<{b}><.md>"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "b": ".md"
+          },
+          {
+            "b": "z"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.b"
+      ]
+    },
+    "rows": [
+      {
+        "params.b": ".md"
+      },
+      {
+        "params.b": "z"
+      }
+    ]
+  },
+  {
+    "name": "a param after an optional directory can be a file name",
+    "files": {
+      "x/.md": ""
+    },
+    "collection": {
+      "path": "<{a}/>{b}</.md>"
+    },
+    "query": {
+      "scan": {
+        "b": {
+          "not": "x"
+        }
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.a",
+        "params.b"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "x",
+        "params.b": ".md"
+      }
+    ]
+  },
+  {
+    "name": "a directory name that does not have its optional start",
+    "files": {
+      ".x/s.md": "",
+      ".zy/t.md": ""
+    },
+    "collection": {
+      "path": "<.{a}>{b}/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "a": {
+          "not": "z"
+        }
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.b",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.b": ".x",
+        "params.slug": "s"
+      }
+    ]
+  },
+  {
+    "name": "a param that takes the place of an optional directory",
+    "files": {
+      "p/q/1/s.md": "",
+      "p/q/3/t.md": ""
+    },
+    "collection": {
+      "path": "{a:[a-z/]+}</{b}></{x}/{y}>/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "any": [
+          {
+            "b": "1"
+          },
+          {
+            "b": "2"
+          }
+        ]
+      },
+      "sort": [
+        {
+          "path": "file.path"
+        }
+      ],
+      "select": [
+        "params.a",
+        "params.b"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "p/q",
+        "params.b": "1"
+      }
+    ]
   }
 ]
