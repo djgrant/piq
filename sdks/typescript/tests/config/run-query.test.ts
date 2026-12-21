@@ -42,12 +42,12 @@ test("applies the unique fields before the limit", async () => {
   const run = (changes: object) =>
     runQuery(project.config, { collection: "links", query: { ...query, ...changes } })
   const sort = [{ path: "params.id", direction: "desc" }]
-  const uniqueBy = ["body.raw"]
+  const limitBy = { fields: ["body.raw"], limit: 1 }
 
-  expect(await run({ sort, uniqueBy })).toEqual({ rows: rows("d", "c"), warnings: [] })
-  expect((await run({ sort, uniqueBy, limit: 1 })).rows).toEqual(rows("d"))
-  await expect(run({ uniqueBy })).rejects.toThrow("needs a sort")
-  await expect(run({ sort, uniqueBy: null })).rejects.toThrow("list of paths")
+  expect(await run({ sort, limitBy })).toEqual({ rows: rows("d", "c"), warnings: [] })
+  expect((await run({ sort, limitBy, limit: 1 })).rows).toEqual(rows("d"))
+  await expect(run({ limitBy })).rejects.toThrow("needs a sort")
+  await expect(run({ sort, limitBy: null })).rejects.toThrow("list of paths")
 })
 
 test("rejects what it would otherwise ignore", async () => {

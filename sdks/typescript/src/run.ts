@@ -1,10 +1,19 @@
+import { compileSummary } from "./summary.js"
 import { conditionNames } from "./conditions.js"
 import { compileSelect, readNamespace, readValue, splitPath } from "./record.js"
 import { compileFilter, compileScan } from "./resolvers/filter.js"
 import { BODY, compileSearch, isSearched, parseSearch } from "./resolvers/search.js"
 import { createRowComparator } from "./sort.js"
-import { compileUnique } from "./unique.js"
-import type { AnyResolver, BuiltInMark, BuiltInResolver, QueryResult, QuerySpec, Resolved, ResolverQuery } from "./types.js"
+import { compileLimitBy } from "./unique.js"
+import type {
+  AnyResolver,
+  BuiltInMark,
+  BuiltInResolver,
+  QueryResult,
+  QuerySpec,
+  Resolved,
+  ResolverQuery,
+} from "./types.js"
 
 type Spec = QuerySpec<any, any, string>
 
@@ -15,7 +24,7 @@ type Spec = QuerySpec<any, any, string>
 export function runsWholeQuery<Resolve extends object>(resolve: Resolve): Resolve & BuiltInMark {
   // The mark is on the function, and not on the resolver, so that a copy of the
   // resolver with another `resolve` function does not have it
-  return Object.assign(resolve, { runsWholeQuery: true, appliesUniqueBy: true } as const)
+  return Object.assign(resolve, { runsWholeQuery: true, supportsSummaries: true } as const)
 }
 
 /**
@@ -39,10 +48,13 @@ export function isBuiltIn(resolver: AnyResolver): resolver is BuiltInResolver<an
 export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryResult<object>> {
   if (isBuiltIn(resolver)) {
     // The resolver can come from another copy of piqit, such as a dependency's
-    if (spec.uniqueBy?.length && !resolver.resolve.appliesUniqueBy) {
+    if (
+      (spec.limitBy || spec.groupBy?.length || spec.aggregates?.length || spec.having) &&
+      !resolver.resolve.supportsSummaries
+    ) {
       throw new Error(
-        "The resolver comes from an older version of piqit, which does not support uniqueBy. " +
-          "Update the piqit that creates it"
+        "The resolver comes from an older version of piqit, which does not support these query options. " +
+          "Update the piqit that creates it",
       )
     }
     return { rows: (await resolver.resolve(spec as never)) as object[], warnings: [] }
@@ -57,40 +69,41 @@ export async function runSpec(resolver: AnyResolver, spec: Spec): Promise<QueryR
     spec = { ...spec, search: undefined }
   }
   // Compiled first, as planFields needs valid conditions
-  const run = compileQuery(spec, fields)
-  const { query, select } = planFields(fields, spec)
+  const { run, source } = compileQuery(spec, fields)
+  const { query, select } = planFields(fields, source)
   const { records, warnings } = checkResolved(await resolver.resolve({ ...query, search } as never))
   // Untyped JavaScript can give null, or text in place of a list, which counts as one warning
-  return { rows: run(records).map(compileSelect(select)), warnings: [warnings ?? []].flat() }
+  return { rows: run(records, select), warnings: [warnings ?? []].flat() }
 }
 
-/**
- * Compiles a query into a function that filters, searches and sorts records, keeps
- * the first for each value of the unique fields, and applies the offset and the
- * limit. It does not select.
- *
- * @param fields - The fields that the records have, which limits where a search
- * looks. By default, it looks in every param, every frontmatter field and the body
- * @throws Error when the scan, the filter, the search or the unique fields are invalid
- */
-export function compileQuery(
-  { scan, filter, search, sort = [], uniqueBy = [], offset = 0, limit }: Spec,
-  fields?: readonly string[]
-) {
+/** Validates the query before asking a resolver for the fields it needs. */
+export function compileQuery(spec: Spec, fields?: string[]) {
+  const { scan, filter, search, sort = [], limitBy, offset = 0, limit } = spec
   const matchesScan = compileScan(scan)
   const matchesFilter = compileFilter(filter)
   const matchesSearch = search === undefined ? () => true : compileSearch(search, fields)
+  const matches = (record: object) =>
+    matchesScan(readNamespace(record, "params")) &&
+    matchesFilter(readNamespace(record, "frontmatter")) &&
+    matchesSearch(record)
+  const summary = compileSummary(spec)
+  if (summary) {
+    return {
+      source: { scan, filter, search, select: summary.paths },
+      run: (records: readonly object[]) => summary.run(records, matches),
+    }
+  }
   const compare = createRowComparator(sort)
-  const keepUnique = compileUnique(uniqueBy, sort)
-  return <T extends object>(records: readonly T[]): T[] => {
-    const matching = records.filter(
-      (record) =>
-        matchesScan(readNamespace(record, "params")) &&
-        matchesFilter(readNamespace(record, "frontmatter")) &&
-        matchesSearch(record)
-    )
-    if (sort.length > 0) matching.sort(compare)
-    return keepUnique(matching).slice(offset, limit === undefined ? undefined : offset + limit)
+  const keep = compileLimitBy(limitBy, sort)
+  return {
+    source: spec,
+    run(records: readonly object[], paths = spec.select) {
+      const matching = records.filter(matches)
+      if (sort.length) matching.sort(compare)
+      return keep(matching)
+        .slice(offset, limit === undefined ? undefined : offset + limit)
+        .map(compileSelect(paths))
+    },
   }
 }
 
@@ -102,7 +115,7 @@ function checkResolver(resolver: object): { fields: string[]; searches: boolean 
   if (!Array.isArray(fields)) {
     throw new Error(
       "A custom resolver needs `fields`, which lists the path of every field that it has, " +
-        "such as ['params.id', 'frontmatter.title']"
+        "such as ['params.id', 'frontmatter.title']",
     )
   }
   const paths = fields.map(String)
@@ -111,7 +124,7 @@ function checkResolver(resolver: object): { fields: string[]; searches: boolean 
     if (!NAMESPACES.includes(namespace) || name === "" || field.endsWith(".*")) {
       throw new Error(
         `Invalid resolver field '${field}'. Use a name in one of the namespaces ` +
-          `${NAMESPACES.join(", ")}, such as 'frontmatter.title'`
+          `${NAMESPACES.join(", ")}, such as 'frontmatter.title'`,
       )
     }
   }
@@ -131,7 +144,7 @@ function checkResolver(resolver: object): { fields: string[]; searches: boolean 
  */
 function planFields(
   fields: string[],
-  { scan = {}, filter = {}, search, select, sort = [], uniqueBy = [], offset = 0, limit }: Spec
+  { scan = {}, filter = {}, search, select, sort = [], limitBy, offset = 0, limit }: Spec,
 ): { query: Omit<ResolverQuery<any>, "search">; select: string[] } {
   const find = (path: string, matches = (field: string) => field === path): string[] => {
     const found = fields.filter(matches)
@@ -152,13 +165,13 @@ function planFields(
       if (path.endsWith(".*")) throw new Error(`Cannot sort by the wildcard '${path}'`)
       return find(path)
     }),
-    ...uniqueBy.flatMap((path) => find(path)),
+    ...(limitBy?.fields ?? []).flatMap((path) => find(path)),
   ])
   if (search !== undefined) {
     if (!fields.includes(BODY)) {
       throw new Error(
         `Cannot search, as the resolver has no '${BODY}' field. Add it, or set ` +
-          "`searches: true` on the resolver if it does its own search"
+          "`searches: true` on the resolver if it does its own search",
       )
     }
     fields.filter(isSearched).forEach((field) => used.add(field))
@@ -168,7 +181,7 @@ function planFields(
   const end = limit ? offset + limit : limit
   // A resolver cannot know how many of its records piq will leave out, because they
   // do not contain the search or repeat the values of the unique fields
-  const hasLimit = search === undefined && uniqueBy.length === 0 && Number.isSafeInteger(end)
+  const hasLimit = search === undefined && !limitBy && Number.isSafeInteger(end)
   return {
     select: selected,
     query: {

@@ -4,7 +4,10 @@ import { loadConfig } from "./config.js"
 
 export interface QueryRequest {
   collection: string
-  query: Pick<QuerySpec<any, any, string>, "scan" | "filter" | "search" | "uniqueBy"> & {
+  query: Pick<
+    QuerySpec<any, any, string>,
+    "scan" | "filter" | "search" | "limitBy" | "groupBy" | "aggregates" | "having"
+  > & {
     select: string[]
     sort: SortKey[]
     limit?: number | null
@@ -18,9 +21,10 @@ export interface QueryRequest {
  */
 export async function runQuery(
   configPath: string,
-  { collection, query }: QueryRequest
+  { collection, query }: QueryRequest,
 ): Promise<QueryResult<object>> {
-  const { scan, filter, search, select, sort, uniqueBy, limit, ...unknown } = query
+  const { scan, filter, search, select, sort, limitBy, groupBy, aggregates, having, limit, ...unknown } =
+    query
   // A newer piq command could ask for something that this version would ignore
   const [name] = Object.keys(unknown)
   if (name !== undefined) {
@@ -36,7 +40,10 @@ export async function runQuery(
     search,
     select,
     sort,
-    uniqueBy,
+    limitBy,
+    groupBy,
+    aggregates,
+    having,
     limit: limit ?? undefined,
   })
 }

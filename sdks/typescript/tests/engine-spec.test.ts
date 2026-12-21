@@ -26,7 +26,10 @@ interface EngineCase {
     search?: string
     select: string[]
     sort?: Array<{ path: string; direction?: "asc" | "desc" }>
-    uniqueBy?: string[]
+    limitBy?: { fields: string[], limit: number }
+    groupBy?: string[]
+    aggregates?: ("count" | Record<string,string>)[]
+    having?: object
     offset?: number
     limit?: number
   }
@@ -84,9 +87,16 @@ async function runQuery(
   if (query.filter) builder = builder.filter(query.filter)
   if (query.search !== undefined) builder = builder.search(query.search)
   for (const { path, direction } of query.sort ?? []) builder = builder.sort(path, direction)
-  if (query.uniqueBy) builder = builder.uniqueBy(...query.uniqueBy)
+  if (query.limitBy) builder = builder.limitBy(query.limitBy.fields, query.limitBy.limit)
+  for (const field of query.groupBy ?? []) builder = builder.groupBy(field)
+  for (const aggregate of query.aggregates ?? []) {
+    if (aggregate === "count") builder = builder.count()
+    else for (const [op, path] of Object.entries(aggregate)) builder = builder[op](path)
+  }
+  if (query.having) builder = builder.having(query.having)
   if (query.offset !== undefined) builder = builder.offset(query.offset)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
+  if (!query.select.length && (query.groupBy || query.aggregates)) return builder.exec()
   // Aliasing each path to itself gives rows keyed by the full path
   return keys === "name"
     ? builder.select(...query.select).exec()
@@ -141,7 +151,7 @@ for (const file of (await readdir(casesDir)).filter((name) => name.endsWith(".js
   })
 }
 
-for (const file of ["directories.json", "filters.json", "groups.json", "offset.json", "search.json", "unique.json"]) {
+for (const file of ["directories.json", "filters.json", "groups.json", "offset.json", "search.json", "limit-by.json", "summaries.json"]) {
   const cases = (await Bun.file(path.join(casesDir, file)).json()) as EngineCase[]
 
   describe(`spec/engine/${file} with staticContent`, () => {

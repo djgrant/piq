@@ -1,66 +1,51 @@
-/**
- * Unique Fields
- *
- * The TypeScript version of the "Unique fields" section of `spec/README.md`, for
- * resolvers that do not use the Rust engine.
- */
-
 import { isPlainObject } from "./conditions.js"
 import { readField, splitPath } from "./record.js"
 import type { SortKey } from "./types.js"
 
-/**
- * Compiles unique fields into a function that keeps the first record for each
- * combination of their values. It returns all records when there are no fields.
- *
- * @throws Error when a path is invalid, or when there is no sort to say which
- * record is the first
- */
-export function compileUnique(
-  uniqueBy: readonly string[],
-  sort: readonly SortKey[]
+export function compileLimitBy(
+  limitBy: { fields: string[]; limit: number } | undefined,
+  sort: readonly SortKey[],
 ): <T extends object>(records: T[]) => T[] {
-  checkUnique(uniqueBy, sort)
-  if (uniqueBy.length === 0) return (records) => records
+  if (limitBy === undefined) return (records) => records
+  if (
+    !Array.isArray(limitBy?.fields) ||
+    !limitBy.fields.length ||
+    !Number.isSafeInteger(limitBy.limit) ||
+    limitBy.limit < 1
+  ) {
+    throw new Error("limitBy requires a list of paths and a positive integer")
+  }
+  if (!sort.length) throw new Error("limitBy needs a sort")
+  for (const path of limitBy.fields) {
+    if (typeof path !== "string" || !splitPath(path)[1] || path.endsWith(".*")) {
+      throw new Error("limitBy needs the path of a field")
+    }
+  }
   return (records) => {
-    const seen = new Set<string>()
+    const counts = new Map<string, number>()
     return records.filter((record) => {
-      const key = identify(uniqueBy.map((path) => readField(record, path)))
-      return !seen.has(key) && seen.add(key)
+      const key = identify(limitBy.fields.map((path) => readField(record, path)))
+      const count = counts.get(key) ?? 0
+      if (count >= limitBy.limit) return false
+      counts.set(key, count + 1)
+      return true
     })
   }
 }
 
-function checkUnique(uniqueBy: unknown, sort: readonly SortKey[]): void {
-  if (!Array.isArray(uniqueBy)) throw new Error("uniqueBy must be a list of paths")
-  for (const path of uniqueBy) {
-    if (typeof path !== "string" || splitPath(path)[1] === "" || path.endsWith(".*")) {
-      throw new Error(
-        `uniqueBy needs the path of a field, such as 'params.slug', got: '${String(path)}'`
-      )
-    }
-  }
-  if (uniqueBy.length > 0 && sort.length === 0) {
-    throw new Error(
-      "uniqueBy keeps the first row for each value, so the query needs a sort to say which row " +
-        "is the first"
-    )
-  }
-}
-
 /**
- * Checks the unique fields for a resolver that does not know which fields its
+ * Checks the group fields for a resolver that does not know which fields its
  * documents have. Any name is valid in `params` and `frontmatter`.
  *
  * @throws Error for any other path that a Markdown document does not have, as
  * every row would have the same value
  */
-export function checkDocumentFields(uniqueBy: readonly string[] = []): void {
+export function checkDocumentFields(limitBy: readonly string[] = []): void {
   const others = ["body.raw", "body.html", "body.headings", "file.path"]
-  for (const path of uniqueBy) {
+  for (const path of limitBy) {
     const [namespace] = splitPath(path)
     if (namespace !== "params" && namespace !== "frontmatter" && !others.includes(path)) {
-      throw new Error(`Unknown uniqueBy field '${path}'`)
+      throw new Error(`Unknown limitBy field '${path}'`)
     }
   }
 }
@@ -75,7 +60,7 @@ export function checkDocumentFields(uniqueBy: readonly string[] = []): void {
  *
  * @throws Error for an object whose text does not show what it contains
  */
-function identify(value: unknown): string {
+export function identify(value: unknown): string {
   if (value === null || value === undefined) return "null"
   if (typeof value === "string") return JSON.stringify(value)
   // The text of negative zero is also "0"
@@ -87,13 +72,14 @@ function identify(value: unknown): string {
   if (isPlainObject(value)) {
     const fields = Object.entries(value)
       .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([name, item]) => `${JSON.stringify(name)}:${identify(item)}`)
-    return `{${fields.sort().join()}}`
+    return `{${fields.join()}}`
   }
   const text = String(value)
   // The default text, such as "[object Map]", is the same for different values
   if (text === Object.prototype.toString.call(value)) {
-    throw new Error(`uniqueBy cannot compare values of the type '${text.slice(8, -1)}'`)
+    throw new Error(`limitBy cannot compare values of the type '${text.slice(8, -1)}'`)
   }
   return `Object(${JSON.stringify(text)})`
 }

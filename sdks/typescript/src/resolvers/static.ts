@@ -27,7 +27,7 @@
  *   .exec();
  */
 
-import { compileSelect } from "../record.js"
+
 import { compileQuery, runsWholeQuery } from "../run.js"
 import type { BuiltInResolver, StandardSchema } from "../types.js"
 import { checkDocumentFields } from "../unique.js"
@@ -103,9 +103,10 @@ export function staticContent<T extends object>(
     },
 
     resolve: runsWholeQuery(async (spec) => {
-      const run = compileQuery(spec)
-      checkDocumentFields(spec.uniqueBy)
-      return run(data).map(compileSelect(spec.select)) as Partial<T>[]
+      const {run,source} = compileQuery(spec)
+      checkDocumentFields(spec.limitBy?.fields)
+      if (spec.groupBy?.length || spec.aggregates?.length) checkDocumentFields(source.select)
+      return run(data) as Partial<T>[]
     }),
   }
 }

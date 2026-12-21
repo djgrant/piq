@@ -39,7 +39,7 @@ export async function testQuery() {
     .filter({ from: { contains: "acme" }, priority: { gt: 1 } })
     .search("door code")
     .sort("frontmatter.priority", "desc")
-    .uniqueBy("params.folder", "frontmatter.status")
+    .limitBy(["params.folder", "frontmatter.status"], 1)
     .select("params.id", "params.folder", "frontmatter.status", "body.html")
     .exec()
   type Row = {
@@ -70,10 +70,10 @@ from(mail).sort("frontmatter.form")
 from(mail).sort("frontmatter.*")
 
 // @ts-expect-error - not a field
-from(mail).uniqueBy("frontmatter.form")
+from(mail).limitBy("frontmatter.form", 1)
 
 // @ts-expect-error - unique fields have no wildcards
-from(mail).uniqueBy("params.id", "params.*")
+from(mail).limitBy(["params.id", "params.*"], 1)
 
 // @ts-expect-error - both are named `id`
 from(mail).select("params.id", "frontmatter.id")
@@ -134,3 +134,36 @@ assertType<
     Parameters<QueryBuilder<Resolver<MailRecord>>["filter"]>
   >
 >()
+
+export async function testSummary() {
+  const query = from(mail)
+    .groupBy({ sender: "frontmatter.from" })
+    .groupBy("params.folder")
+    .count()
+    .min("params.id")
+    .avg({ mean: "frontmatter.priority" })
+    .sum("frontmatter.priority")
+    .having({ count: { gt: 1 } })
+    .sort("mean", "desc")
+    .sort("params.folder")
+  const rows = await query.exec()
+  type Row = typeof rows[number]
+  assertType<AssertEqual<Row["sender"], string>>()
+  assertType<AssertEqual<Row["folder"], string | null>>()
+  assertType<AssertEqual<Row["count"], number>>()
+  assertType<AssertEqual<Row["min_id"], string | null>>()
+  assertType<AssertEqual<Row["mean"], number | null>>()
+  assertType<AssertEqual<Row["sum_priority"], number>>()
+  // @ts-expect-error - group keys are not aggregates
+  query.having({ sender: "alice" })
+  // @ts-expect-error - sort by the original group path
+  query.sort("sender")
+  // @ts-expect-error - summaries define their own output
+  query.select("params.id")
+  // @ts-expect-error - per-group limits only apply to documents
+  query.limitBy("params.id", 1)
+  // @ts-expect-error - text cannot be averaged
+  from(mail).avg("params.id")
+  // @ts-expect-error - documents cannot be counted after selection
+  from(mail).select("params.id").count()
+}
