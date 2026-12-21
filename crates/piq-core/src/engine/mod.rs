@@ -1,9 +1,8 @@
 //! Query execution.
 //!
 //! Files are listed, matched against the path pattern, read and filtered,
-//! then sorted and limited. A directory is not listed when the params in its
-//! name and in the names above it are enough for the scan to rule out every file
-//! below it. Two rules keep the number of opened files low:
+//! then sorted and limited. A directory is not listed when the scan rules out
+//! the params in its path. Two rules keep the number of opened files low:
 //!
 //! - Files are not opened when the path has everything the query needs.
 //! - With a limit, and when the leading sort keys come from the path, files
@@ -32,7 +31,7 @@ use crate::unicode::{compose, is_composed};
 use crate::value::{compare, compare_present, compare_str};
 use crate::{BodyPart, Direction, Error, Rows, Value};
 use candidate::Candidate;
-use list::{Dir, Variants};
+use list::{Dir, Rules};
 use parallel::parallel_map;
 use read::Contents;
 use std::borrow::Cow;
@@ -83,7 +82,7 @@ struct Listing<'a> {
     dirs: Vec<Dir>,
     /// How many pattern segments the directories match
     depth: usize,
-    variants: Variants<'a>,
+    rules: Rules<'a>,
 }
 
 /// The fewest files to read before checking whether the limit is met.
@@ -185,56 +184,54 @@ impl Plan {
     }
 
     /// Finds the directories to start listing from. There is usually just the
-    /// base. When the first sort key is a directory's name, there can be an
-    /// entry for each of those directories that the scan may accept, in sort
-    /// order.
+    /// base. When the first sort key is a directory's name, there is an entry
+    /// for each of those directories, in sort order.
     fn start_listing(&self, stats: &mut Stats) -> Result<Listing<'_>, Error> {
         // An absent base is most likely a typo, so it is an error. Absent
         // subdirectories only mean that no file matches
         std::fs::read_dir(&self.dir).map_err(|e| list::list_error(&self.dir, e))?;
 
         let mut exact = vec![None; self.pattern.params.len()];
+        let mut required = vec![false; self.pattern.params.len()];
         for condition in &self.scan {
             // A test in a group does not always have to match, so it cannot
-            // name the directories to list
+            // limit which directories are listed here
             let Condition::Test(index, constraint) = condition else {
                 continue;
             };
+            required[*index] |= !constraint.matches_param(None);
             if let Some(value) = constraint.exact_str() {
                 exact[*index] = Some(value.to_owned());
             }
         }
-        let variants = Variants::new(&self.pattern, &exact, &self.scan);
+        let variants = self.pattern.variants(&exact, &required);
+        let rules = Rules::new(&self.pattern, variants, &self.scan);
 
-        if let Some((parent, depth, direction)) = self.sorted_level(&variants.segments, &exact) {
+        if let Some((parent, depth, direction)) = self.sorted_level(&rules.variants, &exact) {
             let names = list::list_dir_names(&self.dir.join(&parent));
             stats.dirs_listed += usize::from(names.is_ok());
             // Two directories can have the same name in different forms, and
             // then their documents sort together
             let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));
             if let Some(mut names) = names {
-                // The names above come from the pattern, so they give no params
-                let above = variants.params(&variants.segments[0], []);
-                let above = above.expect("there are no names to match");
-                names.retain(|name| variants.allows(0, depth, &above, name));
                 // The next directory to list is taken from the end
                 names.sort_unstable_by(|a, b| {
                     compare_present(Some(b), Some(a), direction, |a, b| compare_str(a, b))
                 });
                 let dirs = names
                     .iter()
-                    .map(|name| Dir::new(format!("{parent}{name}/"), &variants));
+                    .map(|name| Dir::new(format!("{parent}{name}/"), &rules.variants));
                 return Ok(Listing {
                     dirs: dirs.collect(),
                     depth: depth + 1,
-                    variants,
+                    rules,
                 });
             }
         }
         Ok(Listing {
-            dirs: vec![Dir::new(String::new(), &variants)],
+            dirs: vec![Dir::new(String::new(), &rules.variants)],
             depth: 0,
-            variants,
+            rules,
         })
     }
 
@@ -269,16 +266,14 @@ impl Plan {
 
     /// Lists files below the next `batch` directories.
     fn list(&self, listing: &mut Listing<'_>, batch: usize) -> Result<list::Listed, Error> {
-        let next = listing
+        let mut next = listing
             .dirs
             .split_off(listing.dirs.len().saturating_sub(batch));
-        list::list_files(
-            &self.dir,
-            next,
-            listing.depth,
-            &listing.variants,
-            self.threads,
-        )
+        // Directories that the scan rules out still count towards the batch.
+        // Otherwise, the batch could reach a later directory that cannot be read,
+        // and the query would fail although it does not need that directory
+        next.retain(|dir| listing.rules.accepts(listing.depth, &dir.path));
+        list::list_files(&self.dir, next, listing.depth, &listing.rules, self.threads)
     }
 
     fn match_path(&self, path: String) -> Option<Candidate> {

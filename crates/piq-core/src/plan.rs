@@ -63,6 +63,16 @@ impl Condition {
         }
         decided.then_some(!decisive)
     }
+
+    /// Calls `visit` with the index of each test, including those in groups.
+    pub fn for_each_index(&self, visit: &mut impl FnMut(usize)) {
+        match self {
+            Self::Test(index, _) => visit(*index),
+            Self::Any(items) | Self::All(items) => {
+                items.iter().for_each(|item| item.for_each_index(visit));
+            }
+        }
+    }
 }
 
 /// A query that is ready to run against a collection.
