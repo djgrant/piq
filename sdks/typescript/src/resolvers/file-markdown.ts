@@ -218,6 +218,7 @@ export function fileMarkdown<
       // The engine cannot find these mistakes, as it receives JSON, which drops
       // undefined values, and turns NaN into null and dates into text
       checkConstraints(spec.scan, spec.filter)
+      if (spec.having !== undefined) checkConstraints(undefined, spec.having)
       if (spec.search !== undefined) parseSearch(spec.search)
 
       const rows = await engine.query(root, collection, {
@@ -226,7 +227,10 @@ export function fileMarkdown<
         search: spec.search,
         select: spec.select,
         sort: spec.sort,
-        uniqueBy: spec.uniqueBy,
+        limitBy: spec.limitBy,
+        groupBy: spec.groupBy,
+        aggregates: spec.aggregates,
+        having: spec.having,
         offset: spec.offset,
         limit: spec.limit,
       })

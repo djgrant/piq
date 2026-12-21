@@ -47,7 +47,7 @@ async function fromJavaScript(query: Query): Promise<unknown[]> {
   if (query.filter) builder = builder.filter(query.filter)
   if (query.search !== undefined) builder = builder.search(query.search)
   for (const { path, direction } of query.sort ?? []) builder = builder.sort(path, direction)
-  if (query.uniqueBy) builder = builder.uniqueBy(...query.uniqueBy)
+  if (query.limitBy) builder = builder.limitBy(query.limitBy.fields, query.limitBy.limit)
   if (query.limit !== undefined) builder = builder.limit(query.limit)
   return builder.select(Object.fromEntries(query.select.map((p) => [p, p]))).exec()
 }

@@ -6,6 +6,7 @@
 
 import type {
   AnyResolver,
+  Aggregate,
   ConstraintOperator,
   FieldsOf,
   Resolver,
@@ -20,7 +21,7 @@ import type {
   SortKey,
   QueryResult,
 } from "./types.js"
-import type { FieldPaths } from "./select-types.js"
+import type { FieldPaths, GetFieldName, GetPathValue } from "./select-types.js"
 import { combineConditions, isPlainObject } from "./conditions.js"
 import { runSpec } from "./run.js"
 import { combineSearches } from "./resolvers/search.js"
@@ -49,6 +50,37 @@ type ResolverFilter<R> = R extends { schema: { filterParams: StandardSchema<infe
 
 /** Paths of single fields, which can be sort keys and unique fields */
 type SingleFieldPaths<R> = FieldPaths<ResolverResult<R>>
+type OfType<R, T> = {
+  [P in SingleFieldPaths<R>]: NonNullable<GetPathValue<ResolverResult<R>, P>> extends T ? P : never
+}[SingleFieldPaths<R>]
+type Input<P extends string> = P | Record<string, P>
+type Paths<I> = I extends string ? I : I[keyof I] & string
+type Output<R, I, Op extends string> = I extends string
+  ? { [K in `${Op}${GetFieldName<I>}`]: FieldResult<R, I, Op> }
+  : { [K in keyof I]: FieldResult<R, I[K] & string, Op> }
+type FieldResult<
+  R,
+  P extends string,
+  Op extends string,
+  V = GetPathValue<ResolverResult<R>, P>,
+> = Op extends "sum_"
+  ? number
+  : Op extends "avg_"
+    ? number | null
+    : Op extends ""
+      ? Exclude<V, undefined> | (undefined extends V ? null : never)
+      : NonNullable<V> | null
+type GroupOutput<R, I> = I extends readonly string[]
+  ? { [P in I[number] as GetFieldName<P>]: FieldResult<R, P, ""> }
+  : Output<R, I, "">
+
+function namedFields(input: string | Record<string, string>): string[] {
+  if (typeof input === "string") return [input]
+  const entries = Object.entries(input)
+  if (!entries.length || entries.some(([name]) => !name || /[.=]/.test(name)))
+    throw new Error("Invalid summary alias")
+  return entries.map(([name, path]) => name + "=" + path)
+}
 
 /**
  * Copies conditions, so that a builder does not change when its caller changes
@@ -76,7 +108,10 @@ function copy<T>(value: T): T {
  */
 export class QueryBuilder<
   TResolver extends AnyResolver,
-  TResult = ResolverResult<TResolver>
+  TResult = ResolverResult<TResolver>,
+  Mode extends "open" | "documents" | "summary" = "open",
+  Keys extends string = never,
+  Metrics extends object = {},
 > {
   private resolver: TResolver
   /** What each call of `scan()` received */
@@ -88,7 +123,10 @@ export class QueryBuilder<
   private _selectPaths?: string[]
   private _selectAliases?: Record<string, string>
   private _sortKeys?: SortKey[]
-  private _uniqueBy?: string[]
+  private _limitBy?: { fields: string[]; limit: number }
+  private _groupBy: string[] = []
+  private _aggregates: Aggregate[] = []
+  private _having: object[] = []
   private _offset?: number
   private _limit?: number
 
@@ -111,7 +149,9 @@ export class QueryBuilder<
    * @example
    * query.scan({ year: '2024', subject: { contains: 'kickoff', ignoreCase: true } })
    */
-  scan(conditions: ScanConditions<ResolverScan<TResolver>>): QueryBuilder<TResolver, TResult> {
+  scan(
+    conditions: ScanConditions<ResolverScan<TResolver>>,
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
     return this.with((query) => (query._scans = [...this._scans, copy(conditions)]))
   }
 
@@ -142,7 +182,9 @@ export class QueryBuilder<
    * @example
    * query.filter({ any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] })
    */
-  filter(conditions: FilterConditions<ResolverFilter<TResolver>>): QueryBuilder<TResolver, TResult> {
+  filter(
+    conditions: FilterConditions<ResolverFilter<TResolver>>,
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
     return this.with((query) => (query._filters = [...this._filters, copy(conditions)]))
   }
 
@@ -175,7 +217,7 @@ export class QueryBuilder<
    * @example
    * query.filter({ from: { contains: 'acme' } }).search('"door code" office')
    */
-  search(text: string): QueryBuilder<TResolver, TResult> {
+  search(text: string): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
     return this.with((query) => (query._searches = [...this._searches, text]))
   }
 
@@ -194,34 +236,85 @@ export class QueryBuilder<
    * @example
    * query.sort('params.date', 'desc').sort('frontmatter.title')
    */
-  sort(path: SingleFieldPaths<TResolver>, direction: SortDirection = "asc"): QueryBuilder<TResolver, TResult> {
+  sort(
+    path: Mode extends "summary" ? Keys | (keyof Metrics & string) : SingleFieldPaths<TResolver>,
+    direction: SortDirection = "asc",
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
     const key = { path: path as string, direction }
     return this.with((query) => (query._sortKeys = [...(this._sortKeys || []), key]))
   }
 
-  /**
-   * Keep only the first result for each value of a field, in the order of the
-   * sort. Running the query without a sort throws an error, as it would not be
-   * clear which result is the first.
-   *
-   * With several fields, the first result for each combination of their values is
-   * kept. Calling this several times adds fields. The fields don't need to be
-   * selected.
-   *
-   * This applies after the scan, the filter, the search and the sort, and before
-   * the offset and the limit. Documents that lack the field, or where it is null,
-   * all have the same value, so only the first of them is kept. To leave them
-   * out, filter with `{ exists: true }`.
-   *
-   * @param paths - Concrete dot-paths of the fields (wildcards not allowed)
-   * @returns A new builder
-   *
-   * @example
-   * // The latest release of each package
-   * query.sort('frontmatter.date', 'desc').uniqueBy('params.package')
-   */
-  uniqueBy(...paths: SingleFieldPaths<TResolver>[]): QueryBuilder<TResolver, TResult> {
-    return this.with((query) => (query._uniqueBy = [...(this._uniqueBy || []), ...(paths as string[])]))
+  /** Keeps at most n documents for each combination of values, in sort order. */
+  limitBy(
+    fields: Mode extends "summary"
+      ? never
+      : SingleFieldPaths<TResolver> | readonly SingleFieldPaths<TResolver>[],
+    limit: number,
+  ): QueryBuilder<TResolver, TResult, "documents"> {
+    if (this._limitBy) throw new Error("Use limitBy once with an array of fields")
+    return this.with((q) => {
+      q._limitBy = { fields: typeof fields === "string" ? [fields] : [...fields], limit }
+    }) as unknown as QueryBuilder<TResolver, TResult, "documents">
+  }
+
+  /** Adds group keys. Without aggregates each row is a distinct combination. */
+  groupBy<
+    const I extends
+      | [SingleFieldPaths<TResolver>, ...SingleFieldPaths<TResolver>[]]
+      | [Record<string, SingleFieldPaths<TResolver>>],
+  >(
+    ...fields: Mode extends "documents" ? never : I
+  ): QueryBuilder<
+    TResolver,
+    (Mode extends "summary" ? TResult : {}) & GroupOutput<TResolver, I extends [object] ? I[0] : I>,
+    "summary",
+    Keys | Paths<I[number]>,
+    Metrics
+  > {
+    if (!fields.length) throw new Error("groupBy requires a field")
+    return this.with((q) => {
+      q._groupBy = [...q._groupBy, ...fields.flatMap(namedFields)]
+    }) as any
+  }
+
+  count(..._args: Mode extends "documents" ? never : []) {
+    return this.aggregate<{ count: number }>(["count"])
+  }
+
+  min<const I extends Input<OfType<TResolver, number | string | boolean | Date>>>(
+    input: Mode extends "documents" ? never : I,
+  ) {
+    return this.aggregate<Output<TResolver, I, "min_">>(namedFields(input).map((path) => ({ min: path })))
+  }
+
+  max<const I extends Input<OfType<TResolver, number | string | boolean | Date>>>(
+    input: Mode extends "documents" ? never : I,
+  ) {
+    return this.aggregate<Output<TResolver, I, "max_">>(namedFields(input).map((path) => ({ max: path })))
+  }
+
+  sum<const I extends Input<OfType<TResolver, number>>>(input: Mode extends "documents" ? never : I) {
+    return this.aggregate<Output<TResolver, I, "sum_">>(namedFields(input).map((path) => ({ sum: path })))
+  }
+
+  avg<const I extends Input<OfType<TResolver, number>>>(input: Mode extends "documents" ? never : I) {
+    return this.aggregate<Output<TResolver, I, "avg_">>(namedFields(input).map((path) => ({ avg: path })))
+  }
+
+  private aggregate<A extends object>(
+    ops: Aggregate[],
+  ): QueryBuilder<TResolver, (Mode extends "summary" ? TResult : {}) & A, "summary", Keys, Metrics & A> {
+    return this.with((q) => {
+      q._aggregates = [...q._aggregates, ...ops]
+    }) as any
+  }
+
+  having(
+    conditions: keyof Metrics extends never ? never : FilterConditions<Metrics>,
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+    return this.with((q) => {
+      q._having = [...q._having, copy(conditions)]
+    })
   }
 
   /**
@@ -234,7 +327,7 @@ export class QueryBuilder<
    * @example
    * query.sort('params.date', 'desc').offset(50).limit(50)
    */
-  offset(count: number): QueryBuilder<TResolver, TResult> {
+  offset(count: number): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
     if (!Number.isInteger(count) || count < 0) {
       throw new Error(`offset() requires a non-negative integer, got ${count}`)
     }
@@ -247,7 +340,7 @@ export class QueryBuilder<
    * @param count - Maximum number of rows to return
    * @returns A new builder
    */
-  limit(count: number): QueryBuilder<TResolver, TResult> {
+  limit(count: number): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
     if (!Number.isInteger(count) || count < 0) {
       throw new Error(`limit() requires a non-negative integer, got ${count}`)
     }
@@ -269,8 +362,10 @@ export class QueryBuilder<
    * // Result: { slug: string; title: string }
    */
   select<P extends SelectablePaths<ResolverResult<TResolver>>[]>(
-    ...paths: P & (HasCollision<P, ResolverResult<TResolver>> extends true ? never : P)
-  ): QueryBuilder<TResolver, Undot<ResolverResult<TResolver>, P>>
+    ...paths: Mode extends "summary"
+      ? never
+      : P & (HasCollision<P, ResolverResult<TResolver>> extends true ? never : P)
+  ): QueryBuilder<TResolver, Undot<ResolverResult<TResolver>, P>, "documents">
 
   /**
    * Select specific fields using an alias object.
@@ -283,19 +378,17 @@ export class QueryBuilder<
    * // Result: { mySlug: string; myTitle: string }
    */
   select<O extends Record<string, SelectablePaths<ResolverResult<TResolver>>>>(
-    aliases: O
-  ): QueryBuilder<TResolver, UndotWithAliases<ResolverResult<TResolver>, O>>
+    aliases: Mode extends "summary" ? never : O,
+  ): QueryBuilder<TResolver, UndotWithAliases<ResolverResult<TResolver>, O>, "documents">
 
   // Implementation
-  select(
-    ...args: string[] | [Record<string, string>]
-  ): QueryBuilder<TResolver, any> {
+  select(...args: string[] | [Record<string, string>]): QueryBuilder<TResolver, any, "documents"> {
     const [aliases] = args
     const isAliases = typeof aliases === "object" && !Array.isArray(aliases)
     return this.with((query) => {
       query._selectAliases = isAliases ? { ...aliases } : undefined
       query._selectPaths = isAliases ? undefined : (args as string[])
-    })
+    }) as unknown as QueryBuilder<TResolver, any, "documents">
   }
 
   // ===========================================================================
@@ -320,9 +413,11 @@ export class QueryBuilder<
    * const { rows, warnings } = await query.select('params.slug').result()
    */
   async result(): Promise<QueryResult<TResult>> {
-    if (!this._selectPaths && !this._selectAliases) {
+    const summary = this._groupBy.length > 0 || this._aggregates.length > 0
+    if (summary && (this._selectPaths || this._selectAliases)) throw new Error("Cannot select in a summary")
+    if (!summary && !this._selectPaths && !this._selectAliases) {
       throw new Error(
-        "Query execution requires .select(...). Call .select('params.*', 'frontmatter.*', 'body.*') before exec() if you want every namespace."
+        "Query execution requires .select(...). Call .select('params.*', 'frontmatter.*', 'body.*') before exec() if you want every namespace.",
       )
     }
 
@@ -332,10 +427,14 @@ export class QueryBuilder<
       search: combineSearches(this._searches),
       select: this.getSelectPaths(),
       sort: this._sortKeys,
-      uniqueBy: this._uniqueBy,
+      limitBy: this._limitBy,
+      groupBy: this._groupBy.length ? this._groupBy : undefined,
+      aggregates: this._aggregates.length ? this._aggregates : undefined,
+      having: this._having.length ? combineConditions(this._having) : undefined,
       offset: this._offset,
       limit: this._limit,
     })
+    if (summary) return { rows: rows as TResult[], warnings }
     const flatten = (row: object) =>
       this._selectAliases
         ? undotWithAliases(row as Record<string, unknown>, this._selectAliases)
@@ -373,9 +472,9 @@ export class QueryBuilder<
    * builder, so `change` has to replace a list and not add to it.
    */
   private with(
-    change: (query: QueryBuilder<TResolver, TResult>) => void
-  ): QueryBuilder<TResolver, TResult> {
-    const query = new QueryBuilder<TResolver, TResult>(this.resolver)
+    change: (query: QueryBuilder<TResolver, TResult, Mode, Keys, Metrics>) => void,
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+    const query = new QueryBuilder<TResolver, TResult, Mode, Keys, Metrics>(this.resolver)
     Object.assign(query, this)
     change(query)
     return query
@@ -402,9 +501,9 @@ export class QueryBuilder<
  * @template TResult - The result type
  */
 export class SingleQueryBuilder<TResult> {
-  private queryBuilder: QueryBuilder<any, TResult>
+  private queryBuilder: { exec(): Promise<TResult[]> }
 
-  constructor(queryBuilder: QueryBuilder<any, TResult>) {
+  constructor(queryBuilder: { exec(): Promise<TResult[]> }) {
     this.queryBuilder = queryBuilder
   }
 
@@ -446,8 +545,6 @@ export class SingleQueryBuilder<TResult> {
  *   .select('params.slug', 'frontmatter.title')
  *   .exec()
  */
-export function from<
-  TResolver extends AnyResolver
->(resolver: TResolver): QueryBuilder<TResolver> {
+export function from<TResolver extends AnyResolver>(resolver: TResolver): QueryBuilder<TResolver> {
   return new QueryBuilder(resolver)
 }

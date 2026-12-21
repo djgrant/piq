@@ -25,7 +25,10 @@ export interface Query {
   search?: string
   select: string[]
   sort?: Array<{ path: string; direction: "asc" | "desc" }>
-  uniqueBy?: string[]
+  limitBy?: { fields: string[]; limit: number }
+  groupBy?: string[]
+  aggregates?: import("./types.js").Aggregate[]
+  having?: object
   offset?: number
   limit?: number
 }
@@ -40,7 +43,7 @@ export class DocumentError extends Error {
   constructor(
     message: string,
     /** The file, when the document came from one */
-    readonly filePath?: string
+    readonly filePath?: string,
   ) {
     super(message)
   }
@@ -67,7 +70,7 @@ function load(): Addon {
   } catch {
     throw new Error(
       `piq has no build for ${process.platform} ${process.arch}, or ${platformPackage} was not ` +
-        "installed. Check that your package manager installs optional dependencies."
+        "installed. Check that your package manager installs optional dependencies.",
     )
   }
   return (addon = require(file) as Addon)
@@ -79,14 +82,11 @@ function load(): Addon {
  * @param root - The directory where a relative collection base starts
  * @throws DocumentError when a document cannot be read
  */
-export async function query(
-  root: string,
-  collection: Collection,
-  query: Query
-): Promise<Document[]> {
-  const { rows, error } = JSON.parse(
-    await load().query(JSON.stringify({ root, collection, query }))
-  ) as { rows: Document[]; error?: { message: string; file: string | null } }
+export async function query(root: string, collection: Collection, query: Query): Promise<Document[]> {
+  const { rows, error } = JSON.parse(await load().query(JSON.stringify({ root, collection, query }))) as {
+    rows: Document[]
+    error?: { message: string; file: string | null }
+  }
   if (!error) return rows
   throw error.file === null ? new Error(error.message) : new DocumentError(error.message, error.file)
 }

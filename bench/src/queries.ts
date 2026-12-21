@@ -6,7 +6,7 @@ export interface Query {
   search?: string
   select: string[]
   sort?: Array<{ path: string; direction?: "asc" | "desc" }>
-  uniqueBy?: string[]
+  limitBy?: { fields: string[]; limit: number }
   limit?: number
 }
 
@@ -58,40 +58,40 @@ export const queries: Record<string, Query> = {
   // The archive has 6 senders, and 5 or 6 messages for each day
   "latest per sender, all from the path": {
     sort: newest,
-    uniqueBy: ["params.from"],
+    limitBy: { fields: ["params.from"], limit: 1 },
     select: ["file.path"],
   },
   // Returns the same rows as the query above
   "latest per sender, frontmatter sort": {
     sort: newestByFrontmatter,
-    uniqueBy: ["params.from"],
+    limitBy: { fields: ["params.from"], limit: 1 },
     select: ["file.path"],
   },
   "latest per sender, with subject": {
     sort: newest,
-    uniqueBy: ["params.from"],
+    limitBy: { fields: ["params.from"], limit: 1 },
     select: ["file.path", "frontmatter.subject"],
   },
   "latest invoice per sender": {
     filter: { kind: "invoice" },
     sort: newest,
-    uniqueBy: ["params.from"],
+    limitBy: { fields: ["params.from"], limit: 1 },
     select: ["file.path"],
   },
   "latest per day, with subject": {
     sort: newest,
-    uniqueBy: ["params.date"],
+    limitBy: { fields: ["params.date"], limit: 1 },
     select: ["file.path", "frontmatter.subject"],
   },
   "latest per day, first 10": {
     sort: newest,
-    uniqueBy: ["params.date"],
+    limitBy: { fields: ["params.date"], limit: 1 },
     limit: 10,
     select: ["file.path", "frontmatter.subject"],
   },
   "latest per day, frontmatter sort": {
     sort: newestByFrontmatter,
-    uniqueBy: ["params.date"],
+    limitBy: { fields: ["params.date"], limit: 1 },
     select: ["file.path", "frontmatter.subject"],
   },
   // The query above without its unique fields, to see what they cost

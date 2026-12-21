@@ -143,17 +143,17 @@ describe("unique fields", () => {
       received.push(query)
       return { records: all.slice(0, query.limit) }
     }
-    const rows = query({ resolve }).sort("frontmatter.n").uniqueBy("frontmatter.from").limit(2)
+    const rows = query({ resolve }).sort("frontmatter.n").limitBy("frontmatter.from", 1).limit(2)
     expect(await rows.select("params.id").exec()).toEqual([{ id: 0 }, { id: 2 }])
     expect(received[0].limit).toBeUndefined()
-    expect(received[0]).not.toHaveProperty("uniqueBy")
+    expect(received[0]).not.toHaveProperty("limitBy")
   })
 
   test("a built-in resolver from a version that ignores them is an error", async () => {
     const resolve = Object.assign(async () => records, { runsWholeQuery: true })
     const ids = (from({ schema: {}, resolve } as any) as any).sort("params.id").select("params.id")
-    expect(await ids.uniqueBy().exec()).toHaveLength(2)
-    await expect(ids.uniqueBy("params.id").exec()).rejects.toThrow("older version of piqit")
+    expect(await ids.exec()).toHaveLength(2)
+    await expect(ids.limitBy("params.id", 1).exec()).rejects.toThrow("older version of piqit")
   })
 })
 

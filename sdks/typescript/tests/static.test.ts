@@ -153,9 +153,9 @@ describe("staticContent search", () => {
 
 describe("staticContent unique fields", () => {
   const sort = [{ path: "params.id", direction: "asc" as const }]
-  const ids = async (values: unknown[], uniqueBy = ["frontmatter.v"]) => {
+  const ids = async (values: unknown[], keys = ["frontmatter.v"]) => {
     const items = staticContent(values.map((v, id) => ({ params: { id }, frontmatter: { v } })))
-    const rows = await items.resolve({ sort, uniqueBy, select: ["params.id"] })
+    const rows = await items.resolve({ sort, limitBy: {fields:keys,limit:1}, select: ["params.id"] })
     return rows.map((row) => row.params?.id)
   }
 
@@ -171,20 +171,20 @@ describe("staticContent unique fields", () => {
   test("an object whose text does not show what it contains is an error", async () => {
     class Address {}
     for (const value of [new Map(), new Set(), new Address()]) {
-      await expect(ids([value])).rejects.toThrow("uniqueBy cannot compare values of the type")
+      await expect(ids([value])).rejects.toThrow("limitBy cannot compare values of the type")
     }
   })
 
   test("a param that no item has is missing, and other paths have to exist", async () => {
     expect(await ids([1, 2], ["params.nope"])).toEqual([0])
     for (const path of ["body.nope", "file.nope", "param.id"]) {
-      await expect(ids([], [path])).rejects.toThrow(`Unknown uniqueBy field '${path}'`)
+      await expect(ids([], [path])).rejects.toThrow(`Unknown limitBy field '${path}'`)
     }
   })
 
   test("a value that is not a list of paths is an error, also without any items", async () => {
-    for (const uniqueBy of [null, "params.id", [null], [["params.id"]]]) {
-      await expect(ids([], uniqueBy as never)).rejects.toThrow("uniqueBy")
+    for (const limitBy of [null, "params.id", [null], [["params.id"]]]) {
+      await expect(ids([], limitBy as never)).rejects.toThrow("limitBy")
     }
   })
 })

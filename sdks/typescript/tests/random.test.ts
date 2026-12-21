@@ -156,7 +156,7 @@ const query = fc.record({
     maxLength: 3,
   }),
   // With unique fields and no sort, every resolver has to give an error
-  uniqueBy: fc.oneof(
+  limitBy: fc.oneof(
     fc.constant([]),
     fc.array(fc.constantFrom(...paths, "frontmatter.missing"), { minLength: 1, maxLength: 2 })
   ),
@@ -217,7 +217,7 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
           body: { raw: true },
         })
 
-        for (const { scans, filters, searches, select, sort, uniqueBy, offset, limit } of queries) {
+        for (const { scans, filters, searches, select, sort, limitBy, offset, limit } of queries) {
           // The queries are plain data, so the builder's static types do not apply
           const run = async (resolver: any) => {
             let builder = from(resolver) as any
@@ -225,7 +225,7 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
             for (const filter of filters) builder = builder.filter(filter)
             for (const search of searches) builder = builder.search(search)
             for (const [path, direction] of sort) builder = builder.sort(path, direction)
-            if (uniqueBy.length > 0) builder = builder.uniqueBy(...uniqueBy)
+            if (limitBy.length > 0) builder = builder.limitBy(limitBy, 1)
             if (offset !== undefined) builder = builder.offset(offset)
             if (limit !== undefined) builder = builder.limit(limit)
             const aliases = Object.fromEntries(select.map((path) => [path, path]))

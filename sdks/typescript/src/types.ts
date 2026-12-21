@@ -13,8 +13,7 @@
  * Result of a StandardSchema validation
  */
 export type StandardSchemaResult<T> =
-  | { readonly value: T; readonly issues?: undefined }
-  | { readonly issues: readonly StandardSchemaIssue[] }
+  { readonly value: T; readonly issues?: undefined } | { readonly issues: readonly StandardSchemaIssue[] }
 
 /**
  * A validation issue from StandardSchema
@@ -61,7 +60,7 @@ export type {
   Undot,
   UndotWithAliases,
   ExpandAllWildcards,
-  ValidateSelect
+  ValidateSelect,
 } from "./select-types.js"
 
 import type { FieldPaths, SelectablePaths } from "./select-types.js"
@@ -83,8 +82,7 @@ type ScalarOf<T> = unknown extends T
     : Extract<T, Scalar>
 
 type TestName =
-  | "equals" | "contains" | "word" | "in" | "not" | "exists"
-  | "gt" | "gte" | "lt" | "lte" | "ignoreCase"
+  "equals" | "contains" | "word" | "in" | "not" | "exists" | "gt" | "gte" | "lt" | "lte" | "ignoreCase"
 
 /** Adds the other names as `never`, as unions accept any member's properties. */
 type Only<T> = T extends unknown ? T & { [K in Exclude<TestName, keyof T>]?: never } : never
@@ -93,9 +91,7 @@ type LowerBound<B> = { gt: B; gte?: never } | { gte: B; gt?: never }
 type UpperBound<B> = { lt: B; lte?: never } | { lte: B; lt?: never }
 
 /** Distributes over the types of bounds, as both bounds must have the same type. */
-type Range<B> = B extends unknown
-  ? LowerBound<B> | UpperBound<B> | (LowerBound<B> & UpperBound<B>)
-  : never
+type Range<B> = B extends unknown ? LowerBound<B> | UpperBound<B> | (LowerBound<B> & UpperBound<B>) : never
 
 /** Text fields take any text as a bound, even if their own type is narrower. */
 type BoundOf<V> = (V extends string ? string : never) | (V extends number ? number : never)
@@ -185,19 +181,17 @@ type NotGroup<T> = { [K in Exclude<"any" | "all", keyof T>]?: never }
  * { any: [{ from: { contains: 'acme' } }, { subject: { word: 'invoice' } }] }
  */
 export type FilterConditions<T> =
-  | (Constraints<T> & NotGroup<T>)
-  | AnyGroup<FilterConditions<T>>
-  | AllGroup<FilterConditions<T>>
+  (Constraints<T> & NotGroup<T>) | AnyGroup<FilterConditions<T>> | AllGroup<FilterConditions<T>>
 
 /** What `scan()` accepts. It has the same form as {@link FilterConditions}. */
 export type ScanConditions<T> =
-  | (ScanConstraints<T> & NotGroup<T>)
-  | AnyGroup<ScanConditions<T>>
-  | AllGroup<ScanConditions<T>>
+  (ScanConstraints<T> & NotGroup<T>) | AnyGroup<ScanConditions<T>> | AllGroup<ScanConditions<T>>
 
 // =============================================================================
 // QuerySpec
 // =============================================================================
+
+export type Aggregate = "count" | { min: string } | { max: string } | { sum: string } | { avg: string }
 
 /** Sort direction */
 export type SortDirection = "asc" | "desc"
@@ -222,12 +216,10 @@ export interface QuerySpec<TScan, TFilter, TSelect extends string> {
   /** The paths to return, such as `frontmatter.title` or `params.*` */
   select: TSelect[]
   sort?: SortKey[]
-  /**
-   * The paths of the unique fields, such as `params.package`. Only the first row for
-   * each combination of their values is returned, in the order of the sort. The query
-   * is invalid without a sort
-   */
-  uniqueBy?: string[]
+  limitBy?: { fields: string[]; limit: number }
+  groupBy?: string[]
+  aggregates?: Aggregate[]
+  having?: object
   /** The number of rows to leave out from the start, after sorting */
   offset?: number
   /** The largest number of rows to return, after the offset */
@@ -280,7 +272,7 @@ export interface CollectionDescription {
 interface ResolverSchema<
   TScanSchema extends StandardSchema,
   TFilterSchema extends StandardSchema,
-  TResultSchema extends StandardSchema
+  TResultSchema extends StandardSchema,
 > {
   /** The params that `scan()` accepts */
   scanParams: TScanSchema
@@ -357,8 +349,7 @@ export interface Resolved<TRecord> {
 /** A record in which every field can be missing or null. */
 type PartialRecord<TRecord> = {
   [Namespace in keyof TRecord]?:
-    | { [Field in keyof TRecord[Namespace]]?: TRecord[Namespace][Field] | null }
-    | null
+    { [Field in keyof TRecord[Namespace]]?: TRecord[Namespace][Field] | null } | null
 }
 
 /**
@@ -407,8 +398,8 @@ export interface Resolver<TRecord> {
  */
 export interface BuiltInMark {
   readonly runsWholeQuery: true
-  /** Missing in resolvers from versions of piqit that ignore `uniqueBy` */
-  readonly appliesUniqueBy?: true
+  /** Missing in resolvers from versions of piqit that lack summary and per-group queries */
+  readonly supportsSummaries?: true
 }
 
 /**
@@ -418,7 +409,7 @@ export interface BuiltInMark {
 export interface BuiltInResolver<
   TScanSchema extends StandardSchema,
   TFilterSchema extends StandardSchema,
-  TResultSchema extends StandardSchema
+  TResultSchema extends StandardSchema,
 > {
   /** Describes the collection as data, if the shared engine can query it. */
   describe?(): CollectionDescription
@@ -428,20 +419,15 @@ export interface BuiltInResolver<
    *
    * @returns Rows with their values grouped by namespace
    */
-  resolve: BuiltInMark & {
-    // TypeScript checks the parameters of a method less strictly than those of a
-    // function property. Otherwise, resolvers would not be assignable to `AnyResolver`
-    bivarianceHack(
-      spec: QuerySpec<
-        Infer<TScanSchema>,
-        Infer<TFilterSchema>,
-        SelectablePaths<Infer<TResultSchema>>
-      >
-    ): Promise<Partial<Infer<TResultSchema>>[]>
-  }["bivarianceHack"]
+  resolve: BuiltInMark &
+    {
+      // TypeScript checks the parameters of a method less strictly than those of a
+      // function property. Otherwise, resolvers would not be assignable to `AnyResolver`
+      bivarianceHack(
+        spec: QuerySpec<Infer<TScanSchema>, Infer<TFilterSchema>, SelectablePaths<Infer<TResultSchema>>>,
+      ): Promise<Partial<Infer<TResultSchema>>[]>
+    }["bivarianceHack"]
 }
 
 /** Any resolver that a query can start from. */
-export type AnyResolver =
-  | Resolver<any>
-  | BuiltInResolver<StandardSchema, StandardSchema, StandardSchema>
+export type AnyResolver = Resolver<any> | BuiltInResolver<StandardSchema, StandardSchema, StandardSchema>
