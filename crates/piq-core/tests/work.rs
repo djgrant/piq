@@ -35,7 +35,11 @@ fn archive() -> TempDir {
 }
 
 fn run(dir: &TempDir, query: Value) -> (usize, Stats) {
-    let mut collection = Collection::new(dir.path().to_str().unwrap(), "{year}/{id}.md");
+    run_pattern(dir, "{year}/{id}.md", query)
+}
+
+fn run_pattern(dir: &TempDir, pattern: &str, query: Value) -> (usize, Stats) {
+    let mut collection = Collection::new(dir.path().to_str().unwrap(), pattern);
     collection.body = vec![BodyPart::Raw];
     let query: Query = serde_json::from_value(query).unwrap();
     let plan = Plan::new(Path::new("/"), &collection, &query).unwrap();
@@ -195,6 +199,34 @@ fn scans_rule_out_folders_before_they_are_listed() {
             assert_eq!(rows, listed, "{scan}");
         }
     }
+}
+
+#[test]
+fn a_regex_that_matches_slash_rules_out_folders_only_where_it_must() {
+    let dir = archive();
+    // Without an optional folder, the id cannot take the year's folder
+    for pattern in ["{year}/{id:.+}.md", "{year}/{id:[^.]+}.md"] {
+        let scan = json!({ "year": { "gte": 2023 } });
+        let query = json!({ "select": ["params.id"], "scan": scan });
+        let (rows, stats) = run_pattern(&dir, pattern, query);
+        let listed = 2 * FILES_PER_YEAR;
+        assert_eq!(
+            (rows, stats.dirs_listed, stats.listed),
+            (listed, 3, listed),
+            "{pattern}"
+        );
+    }
+
+    // With one, the scan still leaves out the paths that lack a param it needs
+    let dir = tempfile::tempdir().unwrap();
+    for file in ["x/y/z.md", "x/q.md", "w/q.md"] {
+        let path = dir.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    let query = json!({ "select": ["params.a"], "scan": { "b": { "exists": true } } });
+    let (rows, stats) = run_pattern(&dir, "{a:.+}</{b}>/{slug}.md", query);
+    assert_eq!((rows, stats.listed), (0, 1));
 }
 
 #[test]

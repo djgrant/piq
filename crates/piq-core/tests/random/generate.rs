@@ -91,6 +91,14 @@ const TEMPLATES: &[Template] = &[
         params: &["a", "b", "slug"],
         paths: &["0/1/2.md", "0/1.md"],
     },
+    // The regex could match `/`, but files are only listed as deep as the
+    // pattern goes, so the subject cannot take the year's directory
+    Template {
+        pattern: "{year}/{subject:.+}.md",
+        regex: r"^(?<year>[^/]+?)/(?<subject>[^/]+)\.md$",
+        params: &["year", "subject"],
+        paths: &["0/1.md", "0/1.2.md"],
+    },
     Template {
         pattern: "{a}-{b}/{slug}.md",
         regex: r"^(?<a>[^/]+?)-(?<b>[^/]+?)/(?<slug>[^/]+?)\.md$",
