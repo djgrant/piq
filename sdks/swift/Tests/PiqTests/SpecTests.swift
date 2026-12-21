@@ -182,7 +182,11 @@ private struct Query: Decodable {
     let filter: DocumentValue?
     let search: Search?
     let sort: [SortKey]?
-    let uniqueBy: [String]?
+    struct LimitBy: Decodable { let fields: [String]; let limit: Int }
+    let limitBy: LimitBy?
+    let groupBy: [String]?
+    let aggregates: [DocumentValue]?
+    let having: DocumentValue?
     let offset: DocumentValue?
     let limit: Double?
     let select: [String]
@@ -209,7 +213,21 @@ private struct Query: Decodable {
         for key in sort ?? [] {
             query = query.sort(key.path, key.direction == "desc" ? .descending : .ascending)
         }
-        if let uniqueBy { query = query.unique(by: uniqueBy) }
+        if let limitBy { query = query.limitBy(limitBy.fields, limitBy.limit) }
+        if let groupBy { query = query.groupBy(groupBy) }
+        for item in aggregates ?? [] {
+            if item == "count" { query = query.count(); continue }
+            guard case .object(let fields) = item, let (op, value) = fields.first,
+                case .string(let path) = value else { return nil }
+            switch op {
+            case "min": query = query.min(path)
+            case "max": query = query.max(path)
+            case "sum": query = query.sum(path)
+            case "avg": query = query.avg(path)
+            default: return nil
+            }
+        }
+        if let having, let test = condition(having) { query = query.having(test) }
         if let offset {
             guard case .number(let number) = offset, let count = Int(exactly: number) else {
                 return nil
