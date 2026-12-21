@@ -83,21 +83,28 @@ piq messages --filter date:gte=2026-10-01 --filter date:lt=2026-12-16 --select f
 piq messages --sort frontmatter.date:desc --offset 50 --limit 50 --select file.path
 ```
 
-`--unique-by` keeps the first row for each value of a field, in the order of the sort. Use it to find the latest document of each group:
+Use `--count` for a total, `--group-by` for distinct values or combine them for counts per value. Add `--min`, `--max`, `--sum` or `--avg` with a field path. Use `--having` on aggregate names. Leave out `--select` for summaries.
+
+```bash
+piq messages --group-by params.from --count --max last=params.date --having count:gt=10 --sort count:desc
+piq messages --sort params.date:desc --limit-by params.from:3 --select file.path
+```
+
+`--limit-by path:n` keeps up to `n` rows for each value of a field, in the order of the sort. Use it to find the latest document of each group:
 
 ```bash
 # The latest release of each package
-piq releases --sort frontmatter.date:desc --unique-by params.package \
+piq releases --sort frontmatter.date:desc --limit-by params.package:1 \
   --select params.package,params.version
 
 # The packages whose latest release is a beta
-piq releases --sort frontmatter.date:desc --unique-by params.package \
+piq releases --sort frontmatter.date:desc --limit-by params.package:1 \
   --select params.package,params.version,frontmatter.status | jq -c 'select(.status == "beta")'
 ```
 
 - It needs a `--sort`. Text sorts by its characters, so `1.9.0` sorts after `1.10.0`. Sort by a date to find the latest version.
 - It applies after the filters and before `--offset` and `--limit`, so `--limit 10` returns 10 packages. `--filter status=beta` with it returns the latest beta of each package, even if there is a newer stable release.
-- `--unique-by a,b` keeps the first row for each combination of values.
+- `--limit-by a,b:1` keeps the first row for each combination of values.
 - Documents without the field all have the same value, so only the first of them is kept. Leave them out with `--filter field:exists=true`.
 - If there is only a single row, check the name of the field. A collection that does not list its frontmatter fields cannot report a typo.
 
@@ -137,7 +144,7 @@ piq messages --select file.path \
 
 The tests in JSON are `equals`, `contains`, `word`, `in`, `gt`, `gte`, `lt`, `lte`, `exists` and `not`, with `"ignoreCase": true` to ignore case. JSON values are not converted, so `"2"` is text and `2` is a number.
 
-`--scan`, `--filter`, `--sort` and `--unique-by` are repeatable. Every `--scan` and `--filter` has to match, even those on the same field. In a field with a list, each flag can match a different item, so `--filter tags=a --filter tags=b` finds documents with both. For a range that a single item has to match, use JSON with both bounds, such as `{ "scores": { "gt": 3, "lt": 6 } }`. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. `date:gte=2026` matches no dates such as `2026-10-05`, and `date:not:gte=2026` matches all of them. Raw output requires exactly one selected scalar path.
+`--scan`, `--filter`, `--sort` and `--group-by` are repeatable. Every `--scan` and `--filter` has to match, even those on the same field. In a field with a list, each flag can match a different item, so `--filter tags=a --filter tags=b` finds documents with both. For a range that a single item has to match, use JSON with both bounds, such as `{ "scores": { "gt": 3, "lt": 6 } }`. `--filter` coerces `eq`, `ieq`, `in` and `iin` values of `true`, `false`, `null`, and numbers. Range bounds that are plain numbers are numbers in both flags, and numbers never match text. Compare dates with a full date, such as `date:gte=2026-01-01`. `date:gte=2026` matches no dates such as `2026-10-05`, and `date:not:gte=2026` matches all of them. Raw output requires one scalar column.
 
 **Full docs:** [CLI](https://raw.githubusercontent.com/djgrant/piq/main/docs/manual/cli.md)
 
@@ -211,9 +218,9 @@ Design and write queries in cost order:
 - `search()` finds words and phrases in the whole document, so it also reads bodies.
 - `scan()` and `filter()` take exact values or operator objects, described below.
 - `sort()` orders by a concrete dot-path; repeated sorts form a multi-key sort.
-- `uniqueBy()` keeps the first row for each value of a field, or for each combination of several. It needs a `sort()`, and applies after it. `.sort('frontmatter.date', 'desc').uniqueBy('params.package')` finds the latest release of each package. It opens fewer files when the sort and the fields are all in the path.
-- `offset()` leaves out rows from the start, after `uniqueBy()`. `limit()` then caps the rest.
-- `select()` is required and controls both result shape and materialisation work.
+- `limitBy(path, n)` keeps up to `n` rows for each value of a field, or for each combination of several. It needs a `sort()`, and applies after it. `.sort('frontmatter.date', 'desc').limitBy('params.package', 1)` finds the latest release of each package. It opens fewer files when the sort and the fields are all in the path.
+- `offset()` leaves out rows from the start, after `limitBy()`. `limit()` then caps the rest.
+- `select()` is required for document queries and controls both result shape and materialisation work.
 - `exec()` returns an array; `stream()` yields rows without collecting all results.
 
 An operator object has exactly one test:
@@ -331,7 +338,7 @@ const notes = fileMarkdown({
 
 Path patterns support named placeholders (`{slug}`), regex constraints (`{year:\d+}`), and non-nested optional segments (`<...>`).
 
-Write a custom resolver for records in another place, such as a database. The resolver fetches the records, and piq filters, searches, sorts, keeps the unique rows, limits and selects:
+Write a custom resolver for records in another place, such as a database. The resolver fetches the records, and piq filters, searches, sorts, applies the per-group limits, limits and selects:
 
 ```ts
 import type { Resolver } from 'piqit'
@@ -359,7 +366,7 @@ const mail: Resolver<MailRecord> = {
 - Never leave out a record that might match. In SQL, `NOT LIKE` leaves out null values, and `not` in piq matches them. In SQLite, `LIKE` and `lower()` only ignore the case of A to Z, so leave `ignoreCase` to piq. Only pass on a `not` when the database applies the test inside it exactly as piq does, and an `any` group when it can test every item.
 - `scan` and `filter` can be a group. Check with `isGroup` from `piqit` before you read a field from them.
 - For `search()`, list `body.raw` in `fields` and return it as plain text, with empty text for a record without a body. If the place has its own search, set `searches: true` on the resolver and apply `query.search` in `resolve`. piq then does not search the records, and `body.raw` is not needed.
-- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint and the sort exactly as piq does, and your own search with `searches: true`. There is no limit when piq searches, or when the query uses `uniqueBy()`.
+- Do not apply the offset. `query.limit` already includes it. Only stop at the limit after applying every constraint and the sort exactly as piq does, and your own search with `searches: true`. There is no limit when piq searches, or when the query uses `limitBy()` or a summary.
 
 Use `staticContent` for precompiled records in edge runtimes, Cloudflare Workers, or other environments without filesystem access:
 

@@ -165,12 +165,17 @@ piq posts \
 | `--scan k[:op]=v` | `.scan({ k: ... })` | Repeatable; see [Operators](#operators) |
 | `--filter k[:op]=v` | `.filter({ k: ... })` | Repeatable; see [Operators](#operators) |
 | `--search text` | `.search('text')` | Repeatable; see [Text Search](#text-search) |
-| `--select a,b` | `.select('a', 'b')` | Required |
+| `--select a,b` | `.select('a', 'b')` | Required for document queries |
 | `--select file.path` | `.select('file.path')` | Source path of each record |
 | `--sort path:desc` | `.sort('path', 'desc')` | Repeatable; direction defaults to `asc` |
-| `--unique-by a,b` | `.uniqueBy('a', 'b')` | Repeatable; needs a `--sort`; see [Unique Rows](#unique-rows) |
-| `--offset n` | `.offset(n)` | Leaves out the first `n` rows, after sort and unique-by |
-| `--limit n` | `.limit(n)` | Applied after sort, unique-by and offset |
+| `--group-by a,b` | `.groupBy('a', 'b')` | Repeatable, see [Summaries](#summaries) |
+| `--count` | `.count()` | Count matching documents |
+| `--min path`, `--max path` | `.min(path)`, `.max(path)` | Smallest and largest scalar values |
+| `--sum path`, `--avg path` | `.sum(path)`, `.avg(path)` | Sum and arithmetic mean |
+| `--having count:gt=10` | `.having({ count: { gt: 10 } })` | Filter aggregate results |
+| `--limit-by a,b:3` | `.limitBy(['a', 'b'], 3)` | Requires `--sort`, see [Per-group limits](#per-group-limits) |
+| `--offset n` | `.offset(n)` | Leaves out the first `n` rows, after sort and limit-by |
+| `--limit n` | `.limit(n)` | Applied after sort, limit-by and offset |
 
 `--scan` and `--filter` also take a [JSON object](#json-objects-and-groups).
 
@@ -307,41 +312,43 @@ Double quotes find a phrase. The shell removes the outer quotes, so put the doub
 - `--scan`, `--filter` and every `--search` all have to match. A search is slower than a scan or a filter, as it has to read whole documents. Add a `--scan` to read fewer files.
 - A search without any words, an empty phrase and a double quote that is not closed are errors.
 
-### Unique Rows
-
-`--unique-by` keeps only the first row for each value of a field, in the order of the sort. This query returns the latest release of each package:
-
-```
-$ piq releases --sort frontmatter.date:desc --unique-by params.package \
-    --select params.package,params.version
-{"package":"cli","version":"1.0.0-beta.1"}
-{"package":"core","version":"1.1.0"}
-```
-
-- Separate several fields with commas to keep the first row for each combination of their values, such as `--unique-by params.package,frontmatter.status`. Repeated flags add fields.
-- `--offset` and `--limit` apply afterwards, so `--limit 10` returns 10 packages.
-- A query without a `--sort` is an error, as it would not be clear which row is the first.
-- Documents that lack the field, or where it is null, all have the same value, so only the first of them is kept. Add a filter such as `--filter thread:exists=true` to leave them out.
-- When a collection does not list its frontmatter fields, `piq` cannot notice a typo in one. Every document then lacks the field, and the query returns a single row.
-
-`--filter` applies before `--unique-by`. This query therefore returns the latest beta of each package, also when the package has a newer stable release:
+### Summaries
 
 ```bash
-piq releases --filter status=beta --sort frontmatter.date:desc \
-  --unique-by params.package --select params.package,params.version
+piq emails --count --raw
+piq emails --group-by params.from_address
+piq emails --group-by params.from_address,params.date --count
+
+piq emails --group-by sender=params.from_address \
+  --count --min first=params.date --max last=params.date \
+  --having count:gt=10 --sort count:desc --limit 10
 ```
 
-To find the packages whose latest release is a beta, filter the output instead, and do not use `--limit`:
+The last query returns up to ten senders. A row looks like this.
+
+```json
+{"sender":"alice@example.com","count":42,"first":"2026-01-04","last":"2026-12-19"}
+```
+
+Use `--group-by` alone for distinct values. Use aggregates alone for a single summary of all matches. Leave out `--select` and `--limit-by` in both cases.
+
+Use `name=path` to rename a group field, a field aggregate or a selected document field. Give each output a different name. Sort by the original group path or by the aggregate output name. Groups sort by ascending group fields by default and on ties.
+
+`--having` takes the same operators and JSON groups as `--filter`, on aggregate names only. Use JSON for text that looks numeric, such as `--max params.year --having '{"max_year":{"gte":"2025"}}'`. File path parameters are text. A summary applies `--having` before sorting, offset and limit.
+
+See [Summaries](./query-pipeline.md#summaries) for types, empty results and cost.
+
+### Per-group limits
+
+Use `--limit-by path:n` to keep up to `n` documents per value in sort order. Give a positive integer and use one flag for all the paths.
 
 ```bash
-piq releases --sort frontmatter.date:desc --unique-by params.package \
-  --select params.package,params.version,frontmatter.status \
-  | jq -c 'select(.status == "beta")'
+piq emails --sort params.date:desc --limit-by params.from_address:3 --select file.path
+piq releases --sort frontmatter.date:desc --limit-by params.package,frontmatter.status:1 \
+  --select params.package,params.version,frontmatter.status
 ```
 
-For a collection with `staticContent` or a custom resolver, `piq` runs the query with the `piqit` package of the project. If this version of `piqit` does not support `uniqueBy()`, the query is an error. Update `piqit` to fix it.
-
-[Unique Rows](./query-pipeline.md#unique-rows) in the query pipeline explains when two values are equal, and how many files a query opens.
+Filters apply before the per-group limit. The returned documents keep their global sort order. `--offset` and `--limit` apply afterwards. Missing and null values share a group. Lists and objects are compared as whole values. See [Per-group limits](./query-pipeline.md#per-group-limits).
 
 ### Errors
 
@@ -349,7 +356,7 @@ An unknown operator is an error that lists the valid operators. `--filter title~
 
 ## Output
 
-Select, sort and unique-by paths are validated against the collection's schema when the resolver exposes it; an unknown path errors and lists the valid paths.
+Select, sort and limit-by paths are validated against the collection's schema when the resolver exposes it; an unknown path errors and lists the valid paths.
 
 Warnings from a [custom resolver](./resolvers.md#warnings-and-errors) print to stderr, apart from the rows.
 

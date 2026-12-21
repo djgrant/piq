@@ -109,7 +109,7 @@ Find the latest release of each package, in a collection with files such as `rel
 const latest = await piq
   .from(releasesResolver)
   .sort('frontmatter.date', 'desc')
-  .uniqueBy('params.package')
+  .limitBy('params.package', 1)
   .select('params.package', 'params.version', 'frontmatter.date')
   .exec()
 ```
@@ -117,11 +117,11 @@ const latest = await piq
 The same query from the CLI:
 
 ```bash
-piq releases --sort frontmatter.date:desc --unique-by params.package \
+piq releases --sort frontmatter.date:desc --limit-by params.package:1 \
   --select params.package,params.version,frontmatter.date
 ```
 
-The query has to read every release, because the date is in the frontmatter. With the date in the path, it [opens fewer files](./query-pipeline.md#cost-of-unique-rows).
+The query has to read every release, because the date is in the frontmatter. With the date in the path, it [opens fewer files](./query-pipeline.md#cost-of-per-group-limits).
 
 ## Detail Page Query
 
