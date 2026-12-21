@@ -170,7 +170,7 @@ final class ResolverTests: XCTestCase {
         }
         let query = stopping.query()
             .sort("frontmatter.n", .descending)
-            .unique(by: "frontmatter.from")
+            .limitBy("frontmatter.from", 1)
             .select("params.id")
         let rows = try await query.limit(2).rows(as: Row.self)
         XCTAssertEqual(rows.map(\.id), ["a", "c"])
@@ -186,8 +186,8 @@ final class ResolverTests: XCTestCase {
             return Resolved(records: [])
         }
         for (query, message) in [
-            (uncalled.query().unique(by: "params.id"), "needs a sort"),
-            (uncalled.query().sort("params.id").unique(by: "frontmatter.form"), "frontmatter.form"),
+            (uncalled.query().limitBy("params.id", 1), "needs a sort"),
+            (uncalled.query().sort("params.id").limitBy("frontmatter.form", 1), "frontmatter.form"),
         ] {
             do {
                 _ = try await query.select("params.id").rows(as: Row.self)

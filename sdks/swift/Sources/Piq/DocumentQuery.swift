@@ -51,9 +51,16 @@ public struct DocumentQuery: Sendable {
         var filter = Conditions()
         private(set) var search: String?
         var sort: [SortKey] = []
-        /// Nil and an empty list both keep every row. Nil leaves the key out of the
-        /// request, as engines that do not support unique fields reject it.
-        var uniqueBy: [String]?
+        struct LimitBy: Codable, Sendable {
+            let fields: [String]
+            let limit: Int
+        }
+
+        var limitBy: LimitBy?
+        var groupBy: [String] = []
+        var aggregates: [DocumentValue] = []
+        var having: Conditions?
+        var isSummary: Bool { !groupBy.isEmpty || !aggregates.isEmpty }
         var offset: Int?
         var limit: Int?
         var select: [String] = []
@@ -143,40 +150,62 @@ public struct DocumentQuery: Sendable {
         with { $0.sort.append(SortKey(path: path, direction: direction)) }
     }
 
-    /// Keeps only the first row for each value of a field, in the order of the sort.
-    /// This finds the latest release of each package:
-    ///
-    /// ```swift
-    /// releases.query()
-    ///     .sort("frontmatter.date", .descending)
-    ///     .unique(by: "params.package")
-    ///     .select("params.package", "params.version")
-    /// ```
-    ///
-    /// With several paths, this keeps the first row for each combination of their
-    /// values. Later calls add to the paths of earlier ones. You do not have to select
-    /// the fields.
-    ///
-    /// This applies after every scan, filter and search, and before the offset and the
-    /// limit, wherever you call it. Documents where the field is missing or null all
-    /// have the same value, so only the first of them is kept. To leave them out,
-    /// filter with ``Constraint/exists(_:)``.
-    ///
-    /// The query throws an error when it has no sort, as it would not be clear which
-    /// row is the first. It also throws one for a wildcard, such as `params.*`, and for
-    /// a param that the collection's path does not have.
-    ///
-    /// - Parameters:
-    ///   - path: The full path of a field, such as `params.package`.
-    ///   - others: The paths of more fields.
-    public func unique(by path: String, _ others: String...) -> Self {
-        unique(by: [path] + others)
+    /// Keeps the first n documents per combination of values in sort order.
+    public func limitBy(_ fields: [String], _ n: Int) -> Self {
+        with { $0.limitBy = Options.LimitBy(fields: fields, limit: n) }
     }
 
-    /// Keeps only the first row for each combination of values. An empty list has no
-    /// effect. See ``unique(by:_:)``.
-    public func unique(by paths: [String]) -> Self {
-        with { $0.uniqueBy = ($0.uniqueBy ?? []) + paths }
+    public func limitBy(_ path: String, _ n: Int) -> Self {
+        limitBy([path], n)
+    }
+
+    /// Adds a key to the summary. Without aggregates, returns distinct keys.
+    public func groupBy(_ path: String, as alias: String? = nil) -> Self {
+        with { $0.groupBy.append(named(path, alias)) }
+    }
+
+    public func groupBy(_ paths: [String]) -> Self {
+        with { $0.groupBy += paths }
+    }
+
+    public func count() -> Self {
+        with { $0.aggregates.append("count") }
+    }
+
+    private func named(_ path: String, _ alias: String?) -> String {
+        alias.map { $0 + "=" + path } ?? path
+    }
+
+    public func select(_ path: String, as alias: String) -> Self {
+        select([named(path, alias)])
+    }
+
+    public func having(_ condition: Condition) -> Self {
+        with {
+            var having = $0.having ?? Conditions()
+            having.calls.append(condition)
+            $0.having = having
+        }
+    }
+
+    public func having(_ name: String, _ constraint: Constraint) -> Self {
+        having(.field(name, constraint))
+    }
+
+    public func min(_ path: String, as alias: String? = nil) -> Self {
+        with { $0.aggregates.append(["min": .string(named(path, alias))]) }
+    }
+
+    public func max(_ path: String, as alias: String? = nil) -> Self {
+        with { $0.aggregates.append(["max": .string(named(path, alias))]) }
+    }
+
+    public func sum(_ path: String, as alias: String? = nil) -> Self {
+        with { $0.aggregates.append(["sum": .string(named(path, alias))]) }
+    }
+
+    public func avg(_ path: String, as alias: String? = nil) -> Self {
+        with { $0.aggregates.append(["avg": .string(named(path, alias))]) }
     }
 
     /// Leaves out this many rows from the start, after sorting and before the
@@ -277,7 +306,7 @@ extension DocumentQuery {
             let resolved = try await resolver.resolve(
                 ResolverQuery(
                     fields: prepared.fields, scan: options.scan.calls,
-                    filter: options.filter.calls, search: options.search, sort: options.sort,
+                    filter: options.filter.calls, search: options.search, sort: options.isSummary ? [] : options.sort,
                     limit: prepared.limit))
             let rows: [Row] = try await onAnotherThread {
                 try Engine.query(resolved.records, fields: prepared.fields, request)
@@ -291,7 +320,7 @@ extension DocumentQuery {
     public func first<Row: Decodable & Sendable>(
         as type: Row.Type, keys: Keys = .name
     ) async throws -> Row? {
-        try await limit(min(options.limit ?? 1, 1)).rows(as: type, keys: keys).first
+        try await limit(Swift.min(options.limit ?? 1, 1)).rows(as: type, keys: keys).first
     }
 }
 

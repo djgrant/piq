@@ -1,7 +1,7 @@
 /// Fetches the records for a query from a database, an API or any other place.
 ///
 /// The resolver fetches the records, and piq does the rest. Piq applies every
-/// scan, filter and search, sorts, keeps the unique rows, applies the offset and the
+/// scan, filter and search, sorts, applies per-group limits, applies the offset and the
 /// limit, and selects. This resolver is therefore complete:
 ///
 /// ```swift
@@ -64,7 +64,7 @@ extension Resolver {
 /// true.
 public struct ResolverQuery: Equatable, Sendable {
     /// The fields that each record needs. The query selects, filters or sorts by
-    /// them, or uses them in ``DocumentQuery/unique(by:_:)``, or piq searches them,
+    /// them, or uses them in ``DocumentQuery/limitBy(_:_:)``, or piq searches them,
     /// such as `body.raw`.
     public let fields: [String]
     /// Conditions on `params`, which all have to match.
@@ -85,7 +85,7 @@ public struct ResolverQuery: Equatable, Sendable {
     public let sort: [DocumentQuery.SortKey]
     /// How many records the query needs, including those that its offset leaves
     /// out. Nil when it needs all of them, when piq searches the records, or when the
-    /// query uses ``DocumentQuery/unique(by:_:)``.
+    /// query uses ``DocumentQuery/limitBy(_:_:)``.
     ///
     /// Only stop at this limit when you have applied every condition and the sort
     /// exactly as piq does, and your own search if you have one. Otherwise the query

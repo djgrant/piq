@@ -158,7 +158,7 @@ final class QueryTests: XCTestCase {
         }
     }
 
-    func testUnique() async throws {
+    func testLimitBy() async throws {
         try write("2026/last.md", "title: Last\npriority: 3\ndraft: true")
         // By priority, the posts are last, new, draft and old
         let query = posts.query()
@@ -171,38 +171,30 @@ final class QueryTests: XCTestCase {
             let rows = try await change(query).rows(as: [String: String].self)
             XCTAssertEqual(rows.map { $0["slug"] }, expected, line: line)
         }
-        try await check("last", "old") { $0.unique(by: "params.year") }
+        try await check("last", "old") { $0.limitBy("params.year", 1) }
         try await check("last", "new", "old") {
-            $0.unique(by: "params.year", "frontmatter.draft")
+            $0.limitBy(["params.year", "frontmatter.draft"], 1)
         }
-        try await check("last", "new", "old") {
-            $0.unique(by: ["params.year", "frontmatter.draft"])
-        }
-        // Later calls add fields, and do not replace the earlier ones
-        try await check("last", "new", "old") {
-            $0.unique(by: "params.year").unique(by: "frontmatter.draft")
-        }
-        try await check("last", "new", "draft", "old") { $0.unique(by: []) }
+        try await check("last", "new", "old") { $0.limitBy("params.year", 2) }
 
         // The order of the calls makes no difference
-        try await check("old") { $0.limit(1).offset(1).unique(by: "params.year") }
+        try await check("old") { $0.limit(1).offset(1).limitBy("params.year", 1) }
         try await check("new", "old") {
-            $0.unique(by: "params.year").filter("draft", .exists(false))
+            $0.limitBy("params.year", 1).filter("draft", .exists(false))
         }
 
-        let second = try await query.unique(by: "params.year").offset(1)
+        let second = try await query.limitBy("params.year", 1).offset(1)
             .first(as: [String: String].self)
         XCTAssertEqual(second, ["slug": "old"])
     }
 
-    func testUniqueReportsErrors() async throws {
+    func testLimitByReportsErrors() async throws {
         let sorted = posts.query().sort("params.slug")
         for (query, message) in [
-            (posts.query().unique(by: "params.year"), "needs a sort"),
-            (sorted.unique(by: "params.*"), "needs the path of a field"),
-            (sorted.unique(by: "params.yaer"), "params.yaer"),
-            // A later call does not hide the error
-            (sorted.unique(by: "").unique(by: "params.year"), "needs the path of a field"),
+            (posts.query().limitBy("params.year", 1), "needs a sort"),
+            (sorted.limitBy("params.*", 1), "needs the path of a field"),
+            (sorted.limitBy("params.yaer", 1), "params.yaer"),
+            (sorted.limitBy("", 1), "needs the path of a field"),
         ] {
             do {
                 _ = try await query.select("params.slug").rows(as: [String: String].self)
