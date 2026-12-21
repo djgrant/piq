@@ -1,6 +1,6 @@
 [
   {
-    "name": "uniqueBy keeps the first row for each value, in the order of the sort",
+    "name": "limitBy keeps the first row for each value, in the order of the sort",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -18,9 +18,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -56,9 +59,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.version"
       ]
@@ -94,9 +100,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "limit": 2,
       "select": [
         "file.path"
@@ -130,9 +139,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "offset": 1,
       "limit": 1,
       "select": [
@@ -164,9 +176,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "limit": 0,
       "select": [
         "file.path"
@@ -193,10 +208,13 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package",
-        "frontmatter.channel"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package",
+          "frontmatter.channel"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -238,9 +256,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -279,9 +300,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -318,9 +342,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -353,9 +380,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.status"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.status"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -391,9 +421,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -432,9 +465,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "offset": 1,
       "limit": 1,
       "select": [
@@ -469,9 +505,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "offset": 1,
       "limit": 2,
       "select": [
@@ -513,9 +552,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -558,9 +600,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "limit": 2,
       "select": [
         "file.path"
@@ -598,9 +643,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.status"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.status"
+        ],
+        "limit": 1
+      },
       "limit": 2,
       "select": [
         "file.path"
@@ -638,9 +686,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.status"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.status"
+        ],
+        "limit": 1
+      },
       "limit": 2,
       "select": [
         "file.path"
@@ -674,9 +725,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.version"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.version"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -708,9 +762,12 @@
           "path": "file.path"
         }
       ],
-      "uniqueBy": [
-        "file.path"
-      ],
+      "limitBy": {
+        "fields": [
+          "file.path"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -734,7 +791,7 @@
     ]
   },
   {
-    "name": "an empty list of unique fields has no effect",
+    "name": "limitBy rejects an empty list",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -755,20 +812,16 @@
           "path": "params.version"
         }
       ],
-      "uniqueBy": [],
+      "limitBy": {
+        "fields": [],
+        "limit": 1
+      },
       "limit": 2,
       "select": [
         "file.path"
       ]
     },
-    "rows": [
-      {
-        "file.path": "$BASE/gamma/1.md"
-      },
-      {
-        "file.path": "$BASE/beta/1.md"
-      }
-    ]
+    "error": {}
   },
   {
     "name": "documents without a unique field, and those with null, have the same value",
@@ -788,9 +841,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -826,9 +882,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -867,9 +926,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -914,9 +976,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -949,9 +1014,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -993,9 +1061,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -1035,9 +1106,12 @@
           "path": "params.id"
         }
       ],
-      "uniqueBy": [
-        "frontmatter.v"
-      ],
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -1075,9 +1149,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.dir"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.dir"
+        ],
+        "limit": 1
+      },
       "select": [
         "params.id"
       ]
@@ -1111,9 +1188,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.dir"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.dir"
+        ],
+        "limit": 1
+      },
       "select": [
         "body.raw"
       ]
@@ -1147,9 +1227,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "body.raw"
-      ],
+      "limitBy": {
+        "fields": [
+          "body.raw"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -1164,7 +1247,7 @@
     ]
   },
   {
-    "name": "uniqueBy without a sort is an error",
+    "name": "limitBy without a sort is an error",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -1176,9 +1259,12 @@
       "path": "{package}/{version}.md"
     },
     "query": {
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -1186,7 +1272,7 @@
     "error": {}
   },
   {
-    "name": "uniqueBy with a limit of zero still needs a sort",
+    "name": "limitBy with a limit of zero still needs a sort",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -1198,9 +1284,12 @@
       "path": "{package}/{version}.md"
     },
     "query": {
-      "uniqueBy": [
-        "params.package"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.package"
+        ],
+        "limit": 1
+      },
       "limit": 0,
       "select": [
         "file.path"
@@ -1209,7 +1298,7 @@
     "error": {}
   },
   {
-    "name": "uniqueBy rejects a wildcard",
+    "name": "limitBy rejects a wildcard",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -1227,9 +1316,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.*"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.*"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -1237,7 +1329,7 @@
     "error": {}
   },
   {
-    "name": "uniqueBy rejects a param that the pattern does not have",
+    "name": "limitBy rejects a param that the pattern does not have",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -1255,9 +1347,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "params.pakage"
-      ],
+      "limitBy": {
+        "fields": [
+          "params.pakage"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -1265,7 +1360,7 @@
     "error": {}
   },
   {
-    "name": "uniqueBy rejects an unknown namespace",
+    "name": "limitBy rejects an unknown namespace",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -1283,9 +1378,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        "package"
-      ],
+      "limitBy": {
+        "fields": [
+          "package"
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]
@@ -1293,7 +1391,7 @@
     "error": {}
   },
   {
-    "name": "uniqueBy rejects an empty path",
+    "name": "limitBy rejects an empty path",
     "files": {
       "alpha/1.md": "---\ndate: 2026-01-05\nstatus: stable\nchannel: npm\n---\n",
       "alpha/2.md": "---\ndate: 2026-03-01\nstatus: beta\nchannel: npm\n---\n",
@@ -1311,9 +1409,12 @@
           "direction": "desc"
         }
       ],
-      "uniqueBy": [
-        ""
-      ],
+      "limitBy": {
+        "fields": [
+          ""
+        ],
+        "limit": 1
+      },
       "select": [
         "file.path"
       ]

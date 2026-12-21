@@ -44,12 +44,24 @@ impl Paths {
                         .iter()
                         .any(|v| v.starts_with(&format!("{namespace}."))))
         };
-        let select = query.select.iter().map(|path| ("select", path));
-        let sort = query.sort.iter().map(|key| ("sort", &key.path));
-        let unique = query.unique_by.iter().map(|path| ("unique-by", path));
+        let summary = piq_core::Summary::new(query, false)?;
+        let select = query.selection().map(|p| ("select", p));
+        let inputs = summary
+            .iter()
+            .flat_map(|s| s.paths.iter().map(|p| ("summary", p.as_str())));
+        let sort = query
+            .sort
+            .iter()
+            .filter(|_| summary.is_none())
+            .map(|key| ("sort", key.path.as_str()));
+        let unique = query
+            .limit_fields()
+            .iter()
+            .map(|path| ("limit-by", path.as_str()));
         match sort
             .chain(unique)
             .chain(select)
+            .chain(inputs)
             .find(|(_, path)| !is_valid(path))
         {
             Some((flag, path)) => {

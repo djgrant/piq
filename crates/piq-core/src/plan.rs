@@ -95,6 +95,8 @@ pub struct Plan {
     pub(crate) select: Vec<Field>,
     pub(crate) sort: Vec<(Field, Direction)>,
     /// The fields whose values must be unique. Empty when all rows are kept
+    pub(crate) per_group: usize,
+    pub(crate) summary: Option<crate::Summary>,
     pub(crate) unique: Vec<Field>,
     pub(crate) offset: usize,
     pub(crate) limit: Option<usize>,
@@ -109,9 +111,12 @@ impl Plan {
     /// Prepares a query. A relative `base` starts at `root`.
     pub fn new(root: &Path, collection: &Collection, query: &Query) -> Result<Self, Error> {
         let pattern = PathPattern::parse(&collection.path)?;
+        let summary = crate::Summary::new(query, true)?;
+        let source = summary.as_ref().map(|s| s.source(query));
+        let query = source.as_ref().unwrap_or(query);
         check_constraints(query)?;
         let search = parse_search(query)?;
-        check_unique(query)?;
+        check_limit_by(query)?;
 
         let mut scan = flatten(&query.scan, &mut |name, constraint| {
             // With `not`, a typo in the name would match every file
@@ -141,11 +146,17 @@ impl Plan {
             }
         }
 
-        let select = query
-            .select
-            .iter()
+        let select: Vec<_> = query
+            .selection()
             .map(|path| resolve(path, &pattern, &mut keys))
             .collect();
+        if summary.is_some() {
+            for (path, field) in query.select.iter().zip(&select) {
+                if *field == Field::Unknown {
+                    return Err(Error::new(format!("Unknown summary path '{path}'")));
+                }
+            }
+        }
         let columns = query.select.iter().map(|path| Column::new(path)).collect();
         let sort = query
             .sort
@@ -155,10 +166,10 @@ impl Plan {
                 Ok((resolve(&key.path, &pattern, &mut keys), key.direction))
             })
             .collect::<Result<_, Error>>()?;
-        let unique = query.unique_by.iter().map(|path| {
+        let unique = query.limit_fields().iter().map(|path| {
             match resolve(path, &pattern, &mut keys) {
                 // With a typo in the name, every row would have the same value
-                Field::Unknown => Err(Error::new(format!("Unknown uniqueBy field '{path}'"))),
+                Field::Unknown => Err(Error::new(format!("Unknown limitBy field '{path}'"))),
                 field => Ok(field),
             }
         });
@@ -176,6 +187,8 @@ impl Plan {
             select,
             sort,
             unique,
+            per_group: query.limit_by.as_ref().map_or(0, |l| l.limit),
+            summary,
             offset: query.offset.unwrap_or(0),
             limit: query.limit,
             body: collection.body.clone(),
@@ -214,18 +227,24 @@ pub(crate) fn wildcard_sort(path: &str) -> Result<(), Error> {
 }
 
 /// Checks the unique fields of a query, apart from whether the names exist.
-pub(crate) fn check_unique(query: &Query) -> Result<(), Error> {
-    if !query.unique_by.is_empty() && query.sort.is_empty() {
+pub(crate) fn check_limit_by(query: &Query) -> Result<(), Error> {
+    let Some(limit) = &query.limit_by else {
+        return Ok(());
+    };
+    if limit.fields.is_empty() || limit.limit == 0 {
+        return Err(Error::new("limitBy requires fields and a positive integer"));
+    }
+    if query.sort.is_empty() {
         return Err(Error::new(
-            "uniqueBy keeps the first row for each value, so the query needs a sort to say which \
+            "limitBy keeps the first row for each value, so the query needs a sort to say which \
              row is the first",
         ));
     }
-    for path in &query.unique_by {
+    for path in query.limit_fields() {
         let name = path.split_once('.').map_or("", |(_, name)| name);
         if name.is_empty() || path.ends_with(".*") {
             return Err(Error::new(format!(
-                "uniqueBy needs the path of a field, such as 'params.slug', got: '{path}'"
+                "limitBy needs the path of a field, such as 'params.slug', got: '{path}'"
             )));
         }
     }

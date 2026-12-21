@@ -116,7 +116,7 @@ fn files_can_come_and_go_during_a_query() {
                 { "path": "params.folder" },
                 { "path": "params.slug", "direction": direction },
             ]);
-            unique["uniqueBy"] = json!(["params.folder"]);
+            unique["limitBy"] = json!({"fields":["params.folder"],"limit":1});
             unique["limit"] = json!(FOLDERS);
             unique["scan"] = json!({ "folder": { "lt": FOLDERS } });
             let unique = run(&base, "{folder}/{slug}.md", &unique).unwrap();

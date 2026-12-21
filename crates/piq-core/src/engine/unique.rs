@@ -32,7 +32,11 @@ impl Plan {
     /// with the same unique values as an earlier document.
     pub(super) fn find_firsts(&self, start: usize, candidates: &[Candidate], found: &mut Found) {
         for document in &found.documents[start..] {
-            if found.seen.insert(self.unique_key(document, candidates)) {
+            if crate::unique::admit(
+                &mut found.seen,
+                self.unique_key(document, candidates),
+                self.per_group,
+            ) {
                 found.firsts.push(document.candidate);
             }
         }
@@ -79,7 +83,9 @@ impl Plan {
             let mut firsts = found.firsts.clone();
             firsts.sort_unstable();
             let last = firsts.get(needed - 1).copied().unwrap_or(usize::MAX);
-            unread.retain(|(i, key)| *i < last && !found.seen.contains(key));
+            unread.retain(|(i, key)| {
+                *i < last && found.seen.get(key).copied().unwrap_or(0) < self.per_group
+            });
 
             let mut picked: HashMap<String, usize> = HashMap::new();
             let mut batch = vec![];
@@ -89,7 +95,13 @@ impl Plan {
                 }
                 let count = picked.entry(key.clone()).or_default();
                 *count += 1;
-                let is_picked = *count <= files_per_value;
+                let remaining = self.per_group - found.seen.get(key).copied().unwrap_or(0);
+                let is_picked = *count
+                    <= if self.can_reject_documents() {
+                        files_per_value
+                    } else {
+                        remaining
+                    };
                 if is_picked {
                     batch.push(*i);
                 }

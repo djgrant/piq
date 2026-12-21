@@ -34,7 +34,7 @@
       "--filter k[:op]=v",
       "icontains",
       "--offset n",
-      "--unique-by a,b",
+      "--limit-by a,b",
       "{\"any\": ",
       "--search text"
     ]
@@ -1829,7 +1829,7 @@
     ]
   },
   {
-    "name": "--unique-by keeps the first row for each value",
+    "name": "--limit-by keeps the first row for each value",
     "args": [
       "notes",
       "--select",
@@ -1837,13 +1837,13 @@
       "--raw",
       "--sort",
       "frontmatter.priority",
-      "--unique-by",
-      "frontmatter.status"
+      "--limit-by",
+      "frontmatter.status:1"
     ],
     "stdout": "second-note\nfirst-note\n"
   },
   {
-    "name": "--unique-by takes several paths",
+    "name": "--limit-by takes several paths",
     "args": [
       "notes",
       "--select",
@@ -1851,13 +1851,13 @@
       "--raw",
       "--sort",
       "params.slug",
-      "--unique-by",
-      "params.year, frontmatter.status"
+      "--limit-by",
+      "params.year, frontmatter.status:1"
     ],
     "stdout": "first-note\nsecond-note\nthird-note\n"
   },
   {
-    "name": "--unique-by can be repeated",
+    "name": "reject repeated limit-by",
     "args": [
       "notes",
       "--select",
@@ -1865,15 +1865,19 @@
       "--raw",
       "--sort",
       "params.slug",
-      "--unique-by",
-      "params.year",
-      "--unique-by",
-      "frontmatter.status"
+      "--limit-by",
+      "params.year:1",
+      "--limit-by",
+      "frontmatter.status:1"
     ],
-    "stdout": "first-note\nsecond-note\nthird-note\n"
+    "stdout": "",
+    "exit": 1,
+    "stderrContains": [
+      "once"
+    ]
   },
   {
-    "name": "--unique-by comes before --limit",
+    "name": "--limit-by comes before --limit",
     "args": [
       "notes",
       "--select",
@@ -1881,22 +1885,22 @@
       "--raw",
       "--sort",
       "params.slug",
-      "--unique-by",
-      "params.year",
+      "--limit-by",
+      "params.year:1",
       "--limit",
       "2"
     ],
     "stdout": "first-note\nthird-note\n"
   },
   {
-    "name": "--unique-by needs a --sort",
+    "name": "--limit-by needs a --sort",
     "args": [
       "notes",
       "--select",
       "params.slug",
       "--raw",
-      "--unique-by",
-      "params.year"
+      "--limit-by",
+      "params.year:1"
     ],
     "exit": 1,
     "stdout": "",
@@ -1905,7 +1909,7 @@
     ]
   },
   {
-    "name": "--unique-by rejects an unknown path",
+    "name": "--limit-by rejects an unknown path",
     "args": [
       "notes",
       "--select",
@@ -1913,17 +1917,17 @@
       "--raw",
       "--sort",
       "params.slug",
-      "--unique-by",
-      "params.yaer"
+      "--limit-by",
+      "params.yaer:1"
     ],
     "exit": 1,
     "stdout": "",
     "stderrContains": [
-      "Unknown unique-by path 'params.yaer'"
+      "Unknown limit-by path 'params.yaer'"
     ]
   },
   {
-    "name": "--unique-by rejects a wildcard",
+    "name": "--limit-by rejects a wildcard",
     "args": [
       "notes",
       "--select",
@@ -1931,17 +1935,17 @@
       "--raw",
       "--sort",
       "params.slug",
-      "--unique-by",
-      "params.*"
+      "--limit-by",
+      "params.*:1"
     ],
     "exit": 1,
     "stdout": "",
     "stderrContains": [
-      "uniqueBy needs the path of a field"
+      "limitBy needs the path of a field"
     ]
   },
   {
-    "name": "--unique-by rejects an empty path",
+    "name": "--limit-by rejects an empty path",
     "args": [
       "notes",
       "--select",
@@ -1949,13 +1953,47 @@
       "--raw",
       "--sort",
       "params.slug",
-      "--unique-by",
-      ""
+      "--limit-by",
+      ":1"
     ],
     "exit": 1,
     "stdout": "",
     "stderrContains": [
-      "--unique-by expects one or more paths"
+      "--limit-by expects one or more paths"
+    ]
+  },
+  {
+    "name": "count as a bare number",
+    "args": [
+      "notes",
+      "--count",
+      "--raw"
+    ],
+    "stdout": "3\n"
+  },
+  {
+    "name": "aggregate aliases",
+    "args": [
+      "notes",
+      "--count",
+      "--sum",
+      "total=frontmatter.priority",
+      "--having",
+      "total:gt=4"
+    ],
+    "stdout": "{\"count\":3,\"total\":6}\n"
+  },
+  {
+    "name": "migration error",
+    "args": [
+      "notes",
+      "--unique-by",
+      "params.year"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "--limit-by path:1"
     ]
   }
 ]

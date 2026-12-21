@@ -1,0 +1,385 @@
+[
+  {
+    "name": "summarise before having, sorting and pagination",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "aggregates": [
+        "count",
+        {
+          "min": "first=params.id"
+        },
+        {
+          "max": "params.id"
+        },
+        {
+          "sum": "frontmatter.n"
+        },
+        {
+          "avg": "frontmatter.n"
+        }
+      ],
+      "having": {
+        "count": {
+          "gt": 1
+        }
+      },
+      "sort": [
+        {
+          "path": "count",
+          "direction": "desc"
+        }
+      ],
+      "offset": 1,
+      "limit": 1
+    },
+    "rows": [
+      {
+        "sender": "b",
+        "count": 2,
+        "first": "0",
+        "max_id": "2",
+        "sum_n": 6,
+        "avg_n": 3
+      }
+    ]
+  },
+  {
+    "name": "distinct groups in key order",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "sort": []
+    },
+    "rows": [
+      {
+        "sender": "a"
+      },
+      {
+        "sender": "b"
+      },
+      {
+        "sender": "c"
+      }
+    ]
+  },
+  {
+    "name": "ties use ascending group keys",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "aggregates": [
+        {
+          "sum": "total=frontmatter.n"
+        }
+      ],
+      "sort": [
+        {
+          "path": "total",
+          "direction": "desc"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "sender": "a",
+        "total": 9
+      },
+      {
+        "sender": "c",
+        "total": 9
+      },
+      {
+        "sender": "b",
+        "total": 6
+      }
+    ]
+  },
+  {
+    "name": "empty global summary",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "aggregates": [
+        "count",
+        {
+          "min": "first=params.id"
+        },
+        {
+          "max": "params.id"
+        },
+        {
+          "sum": "frontmatter.n"
+        },
+        {
+          "avg": "frontmatter.n"
+        }
+      ],
+      "scan": {
+        "key": "d"
+      }
+    },
+    "rows": [
+      {
+        "count": 0,
+        "first": null,
+        "max_id": null,
+        "sum_n": 0,
+        "avg_n": null
+      }
+    ]
+  },
+  {
+    "name": "no groups without matches",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "scan": {
+        "key": "d"
+      }
+    },
+    "rows": []
+  },
+  {
+    "name": "at most two per key before pagination",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [
+        "params.id"
+      ],
+      "sort": [
+        {
+          "path": "params.id",
+          "direction": "desc"
+        }
+      ],
+      "limitBy": {
+        "fields": [
+          "params.key"
+        ],
+        "limit": 2
+      },
+      "offset": 1,
+      "limit": 4
+    },
+    "rows": [
+      {
+        "params.id": "4"
+      },
+      {
+        "params.id": "3"
+      },
+      {
+        "params.id": "2"
+      },
+      {
+        "params.id": "0"
+      }
+    ]
+  },
+  {
+    "name": "having only accepts aggregate names",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "aggregates": [
+        "count"
+      ],
+      "having": {
+        "sender": "a"
+      }
+    },
+    "error": {}
+  },
+  {
+    "name": "duplicate output names",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "aggregates": [
+        {
+          "min": "sender=params.id"
+        }
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "summary cannot select",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [
+        "params.id"
+      ],
+      "groupBy": [
+        "sender=params.key"
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "invalid summary sort",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "sender=params.key"
+      ],
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "zero per key is invalid",
+    "collection": {
+      "path": "{key}/{id}.md"
+    },
+    "files": {
+      "b/0.md": "---\nn: 2\n---\n",
+      "a/1.md": "---\nn: 1\n---\n",
+      "b/2.md": "---\nn: 4\n---\n",
+      "a/3.md": "---\nn: 5\n---\n",
+      "a/4.md": "---\nn: 3\n---\n",
+      "c/5.md": "---\nn: 9\n---\n"
+    },
+    "query": {
+      "select": [
+        "params.id"
+      ],
+      "limitBy": {
+        "fields": [
+          "params.key"
+        ],
+        "limit": 0
+      },
+      "sort": [
+        {
+          "path": "params.id"
+        }
+      ]
+    },
+    "error": {}
+  }
+]

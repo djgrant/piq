@@ -9,12 +9,18 @@ Query options:
   --filter k[:op]=v   Constrain loaded fields (repeatable)
                       Both also take a JSON object
   --search text       Find words in the body, params and fields (repeatable)
-  --select a,b,c      Dot-paths to return (required for queries)
+  --select a,b,c      Dot-paths to return (required for document queries)
   --sort path[:desc]  Sort by dot-path (repeatable, asc default)
-  --unique-by a,b     Keep the first result for each value of a dot-path, or for each
-                      combination of several (repeatable, applied after sort,
-                      which it needs)
-  --offset n          Leave out the first n results (applied after sort and unique-by)
+  --limit-by a,b:n    Keep up to n documents per combination (requires --sort)
+  --group-by a,b      Return distinct combinations of fields
+  --count             Count matching documents
+  --min path          Smallest scalar value
+  --max path          Largest scalar value
+  --sum path          Sum of numeric values
+  --avg path          Mean of numeric values
+  --having k[:op]=v   Filter summaries by aggregate value
+                      Use name=path to rename a selection, group or aggregate field.
+  --offset n          Leave out the first n results (applied after sort and limit-by)
   --limit n           Cap result count (applied after the offset)
 
 Operators (op defaults to eq):

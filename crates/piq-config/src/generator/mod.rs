@@ -146,6 +146,7 @@ impl Generator {
         };
         let mut request = json!({ "collection": collection, "query": query });
         let sent = &mut request["query"];
+        sent["select"] = json!(query.selection().collect::<Vec<_>>());
         sent["limit"] = json!(limit);
         // The project can have an older piqit, which would ignore the offset
         // and return the wrong rows
@@ -157,6 +158,13 @@ impl Generator {
         let answer: Answer = serde_json::from_slice(&text)
             .map_err(|e| Error::file(&self.config, format!("invalid query result: {e}")))?;
         let rows = answer.rows.get(offset..).unwrap_or_default();
+        if let Some(summary) = piq_core::Summary::new(query, false)
+            .map_err(|e| Error::file(&self.config, e.to_string()))?
+        {
+            return summary
+                .from_rows(rows)
+                .map_err(|e| Error::file(&self.config, e.to_string()));
+        }
         Ok(Rows::from_documents(&query.select, rows))
     }
 

@@ -1,7 +1,7 @@
 //! Applies queries to the records that a custom resolver fetched.
 
 use crate::plan::{
-    check_constraints, check_unique, flatten, parse_search, wildcard_sort, Condition,
+    check_constraints, check_limit_by, flatten, parse_search, wildcard_sort, Condition,
 };
 use crate::rows::Column;
 use crate::search::Search;
@@ -12,7 +12,7 @@ use crate::{Direction, Error, Query, Rows, Value};
 use serde::{de::IgnoredAny, Deserialize};
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 const NAMESPACES: [&str; 4] = ["params", "frontmatter", "body", "file"];
 
@@ -60,6 +60,8 @@ pub struct RecordPlan {
     /// The source of each column
     select: Vec<Source>,
     sort: Vec<(usize, Direction)>,
+    per_group: usize,
+    summary: Option<crate::Summary>,
     unique: Vec<usize>,
     offset: usize,
     limit: Option<usize>,
@@ -87,8 +89,11 @@ impl RecordPlan {
         for field in fields {
             check_field(field)?;
         }
+        let summary = crate::Summary::new(query, false)?;
+        let source = summary.as_ref().map(|s| s.source(query));
+        let query = source.as_ref().unwrap_or(query);
         check_constraints(query)?;
-        check_unique(query)?;
+        check_limit_by(query)?;
         let mut search = parse_search(query)?;
         if resolver_searches {
             search = Search::default();
@@ -106,7 +111,7 @@ impl RecordPlan {
             }))
         };
 
-        let select = query.select.iter().map(|path| {
+        let select = query.selection().map(|path| {
             // Only a whole namespace has a wildcard, so `frontmatter.a.*` is unknown
             let Some((namespace, "*")) = path.split_once('.') else {
                 return Ok(Source::Field(index(path)?));
@@ -136,7 +141,7 @@ impl RecordPlan {
             Ok((index(&key.path)?, key.direction))
         });
         let sort = sort.collect::<Result<_, Error>>()?;
-        let unique = query.unique_by.iter().map(|path| index(path));
+        let unique = query.limit_fields().iter().map(|path| index(path));
         let unique = unique.collect::<Result<_, _>>()?;
         if !search.is_empty() {
             if !fields.iter().any(|field| field == BODY) {
@@ -161,6 +166,8 @@ impl RecordPlan {
             select,
             sort,
             unique,
+            per_group: query.limit_by.as_ref().map_or(0, |l| l.limit),
+            summary,
             offset: query.offset.unwrap_or(0),
             limit: query.limit,
         })
@@ -201,14 +208,22 @@ impl RecordPlan {
     pub fn run(&self, records: &str) -> Result<Rows, Error> {
         let records: Vec<Record> = serde_json::from_str(records)
             .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
+        let mut groups = self.summary.as_ref().map(|s| s.groups());
         let mut found: Vec<Values> = vec![];
         for mut record in records {
             let values = self.fields.iter().map(|path| record.take(path)).collect();
             if self.matches(&values) && self.contains_search(&values)? {
-                found.push(values);
+                if let Some(groups) = &mut groups {
+                    groups.push(|i| self.value(&self.select[i], &values))?;
+                } else {
+                    found.push(values);
+                }
             }
         }
 
+        if let Some(groups) = groups {
+            return groups.finish();
+        }
         found.sort_by(|a, b| {
             self.sort
                 .iter()
@@ -217,9 +232,13 @@ impl RecordPlan {
                 .unwrap_or(Ordering::Equal)
         });
         if !self.unique.is_empty() {
-            let mut seen = HashSet::new();
+            let mut seen = HashMap::new();
             found.retain(|values| {
-                seen.insert(unique_key(self.unique.iter().map(|i| values[*i].as_ref())))
+                crate::unique::admit(
+                    &mut seen,
+                    unique_key(self.unique.iter().map(|i| values[*i].as_ref())),
+                    self.per_group,
+                )
             });
         }
         let rows = found

@@ -358,7 +358,7 @@ fn a_generator_receives_a_search() {
             serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
         assert_eq!(request["query"].get("search"), expected.as_ref());
         // The key for unique fields is also missing from a query without them
-        assert_eq!(request["query"].get("uniqueBy"), None);
+        assert_eq!(request["query"].get("limitBy"), None);
     }
 }
 
@@ -375,15 +375,15 @@ fn a_generator_receives_the_unique_fields() {
     let output = project
         .piq(&["docs", "--select", "params.id", "--raw", "--offset", "1"])
         .args(["--limit", "2", "--sort", "params.id"])
-        .args(["--unique-by", "params.id,params.n"])
+        .args(["--limit-by", "params.id,params.n:2"])
         .output()
         .unwrap();
     assert_eq!(text(&output.stdout), "b\n");
     let request: serde_json::Value =
         serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
     assert_eq!(
-        request["query"]["uniqueBy"],
-        json!(["params.id", "params.n"])
+        request["query"]["limitBy"],
+        json!({"fields":["params.id","params.n"],"limit":2})
     );
     assert_eq!(request["query"]["limit"], 3);
 }

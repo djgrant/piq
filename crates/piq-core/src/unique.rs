@@ -3,6 +3,16 @@
 use crate::value::write_json_list;
 use crate::Value;
 use std::borrow::Borrow;
+use std::collections::HashMap;
+
+pub fn admit(counts: &mut HashMap<String, usize>, key: String, limit: usize) -> bool {
+    let count = counts.entry(key).or_default();
+    if *count >= limit {
+        return false;
+    }
+    *count += 1;
+    true
+}
 
 /// Returns text that is the same for two rows only when all of their values are
 /// equal. A missing value is the same as null.

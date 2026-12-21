@@ -22,15 +22,33 @@ pub struct Query {
     pub select: Vec<String>,
     /// Sort keys. Earlier keys take precedence.
     pub sort: Vec<SortKey>,
-    /// Paths of the unique fields, such as `params.package`. Only the first row for
-    /// each combination of their values is returned, in the order of the sort. The
-    /// query is invalid without a sort. A missing value is the same as null
-    #[serde(rename = "uniqueBy", skip_serializing_if = "Vec::is_empty")]
-    pub unique_by: Vec<String>,
+    #[serde(
+        rename = "limitBy",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub limit_by: Option<LimitBy>,
+    #[serde(rename = "groupBy", skip_serializing_if = "Vec::is_empty")]
+    pub group_by: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub aggregates: Vec<crate::Aggregate>,
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub having: Option<Conditions>,
     /// The number of rows to leave out from the start, after sorting
     pub offset: Option<usize>,
     /// The number of rows to return, after sorting and the offset
     pub limit: Option<usize>,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LimitBy {
+    pub fields: Vec<String>,
+    pub limit: usize,
+}
+
+fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 /// Rejects null. Ignoring it would return documents that a search leaves out.
@@ -113,12 +131,30 @@ impl Query {
         self
     }
 
-    /// Keeps only the first row for each value of a field, such as
-    /// `params.package`. Later calls add fields, and the query then keeps the first
-    /// row for each combination of their values. The query also needs a sort.
-    pub fn unique_by(mut self, path: impl Into<String>) -> Self {
-        self.unique_by.push(path.into());
+    pub fn limit_by(
+        mut self,
+        fields: impl IntoIterator<Item = impl Into<String>>,
+        limit: usize,
+    ) -> Self {
+        self.limit_by = Some(LimitBy {
+            fields: fields.into_iter().map(Into::into).collect(),
+            limit,
+        });
         self
+    }
+
+    pub fn limit_fields(&self) -> &[String] {
+        self.limit_by.as_ref().map_or(&[], |l| &l.fields)
+    }
+
+    pub fn selection(&self) -> impl Iterator<Item = &str> {
+        self.select
+            .iter()
+            .map(|p| p.split_once('=').map_or(p.as_str(), |(_, path)| path))
+    }
+
+    pub fn is_summary(&self) -> bool {
+        !self.group_by.is_empty() || !self.aggregates.is_empty()
     }
 
     pub fn offset(mut self, offset: usize) -> Self {
