@@ -227,7 +227,10 @@ private struct Query: Decodable {
             default: return nil
             }
         }
-        if let having, let test = condition(having) { query = query.having(test) }
+        if let having {
+            guard let test = condition(having) else { return nil }
+            query = query.having(test)
+        }
         if let offset {
             guard case .number(let number) = offset, let count = Int(exactly: number) else {
                 return nil

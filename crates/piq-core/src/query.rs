@@ -72,7 +72,41 @@ pub enum Direction {
     Desc,
 }
 
+pub fn split_alias(input: &str) -> (Option<&str>, &str) {
+    match input.split_once('=') {
+        Some((alias, path)) if !alias.contains('.') => (Some(alias), path),
+        _ => (None, input),
+    }
+}
+
 impl Query {
+    pub fn check_selection(&self, flat: bool) -> Result<(), crate::Error> {
+        let mut names = std::collections::HashSet::new();
+        let mut wildcard = false;
+        let mut aliased = false;
+        for field in &self.select {
+            let (alias, path) = split_alias(field);
+            wildcard |= path.ends_with(".*");
+            aliased |= alias.is_some();
+            let name = alias.unwrap_or_else(|| {
+                if flat {
+                    path.rsplit('.').next().unwrap()
+                } else {
+                    path
+                }
+            });
+            if alias.is_some_and(|a| a.is_empty() || a == "*" || !path.contains('.'))
+                || (wildcard && aliased)
+                || (!names.insert(name) && (flat || aliased))
+            {
+                return Err(crate::Error::new(format!(
+                    "Duplicate or invalid output name '{name}'"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub fn select(paths: impl IntoIterator<Item = impl Into<String>>) -> Self {
         Self {
             select: paths.into_iter().map(Into::into).collect(),
@@ -148,9 +182,7 @@ impl Query {
     }
 
     pub fn selection(&self) -> impl Iterator<Item = &str> {
-        self.select
-            .iter()
-            .map(|p| p.split_once('=').map_or(p.as_str(), |(_, path)| path))
+        self.select.iter().map(|p| split_alias(p).1)
     }
 
     pub fn is_summary(&self) -> bool {

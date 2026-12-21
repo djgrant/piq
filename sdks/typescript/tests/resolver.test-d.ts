@@ -154,6 +154,12 @@ export async function testSummary() {
   assertType<AssertEqual<Row["min_id"], string | null>>()
   assertType<AssertEqual<Row["mean"], number | null>>()
   assertType<AssertEqual<Row["sum_priority"], number>>()
+  // @ts-expect-error - duplicate aggregate name
+  query.count()
+  // @ts-expect-error - the group already has this name
+  query.min({ sender: "params.id" })
+  // @ts-expect-error - two group keys would have the same name
+  from(mail).groupBy("params.id", "frontmatter.id")
   // @ts-expect-error - group keys are not aggregates
   query.having({ sender: "alice" })
   // @ts-expect-error - sort by the original group path

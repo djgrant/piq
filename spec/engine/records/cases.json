@@ -3354,5 +3354,195 @@
         "avg_n": 0.3333333333333333
       }
     ]
+  },
+  {
+    "name": "null and missing keys group together, lists preserve order and object keys are canonical",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "v": {
+            "b": 1,
+            "a": 2
+          }
+        }
+      },
+      {
+        "frontmatter": {
+          "v": {
+            "a": 2,
+            "b": 1
+          }
+        }
+      },
+      {
+        "frontmatter": {
+          "v": [
+            1,
+            2
+          ]
+        }
+      },
+      {
+        "frontmatter": {
+          "v": [
+            2,
+            1
+          ]
+        }
+      },
+      {
+        "frontmatter": {
+          "v": null
+        }
+      },
+      {}
+    ],
+    "query": {
+      "select": [],
+      "groupBy": [
+        "frontmatter.v"
+      ],
+      "aggregates": [
+        "count"
+      ]
+    },
+    "rows": [
+      {
+        "v": [
+          1,
+          2
+        ],
+        "count": 1
+      },
+      {
+        "v": [
+          2,
+          1
+        ],
+        "count": 1
+      },
+      {
+        "v": {
+          "a": 2,
+          "b": 1
+        },
+        "count": 2
+      },
+      {
+        "v": null,
+        "count": 2
+      }
+    ]
+  },
+  {
+    "name": "mixed scalar ties use canonical JSON",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "v": true
+        }
+      },
+      {
+        "frontmatter": {
+          "v": "true"
+        }
+      }
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "min": "frontmatter.v"
+        },
+        {
+          "max": "frontmatter.v"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "min_v": "true",
+        "max_v": "true"
+      }
+    ]
+  },
+  {
+    "name": "numeric aggregates reject text",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "v": "1"
+        }
+      }
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "avg": "frontmatter.v"
+        }
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "min rejects lists",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "records": [
+      {
+        "frontmatter": {
+          "v": []
+        }
+      }
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "min": "frontmatter.v"
+        }
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "a global count asks for no fields and filters after counting",
+    "fields": [],
+    "records": [
+      {},
+      {}
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        "count"
+      ],
+      "having": {
+        "any": [
+          {
+            "count": 1
+          },
+          {
+            "count": 2
+          }
+        ]
+      }
+    },
+    "rows": [
+      {
+        "count": 2
+      }
+    ]
   }
 ]

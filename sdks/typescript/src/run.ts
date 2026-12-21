@@ -4,7 +4,7 @@ import { compileSelect, readNamespace, readValue, splitPath } from "./record.js"
 import { compileFilter, compileScan } from "./resolvers/filter.js"
 import { BODY, compileSearch, isSearched, parseSearch } from "./resolvers/search.js"
 import { createRowComparator } from "./sort.js"
-import { compileLimitBy } from "./unique.js"
+import { compileLimitBy } from "./group.js"
 import type {
   AnyResolver,
   BuiltInMark,
@@ -180,7 +180,7 @@ function planFields(
   // A limit of 0 needs no records, whatever the offset is
   const end = limit ? offset + limit : limit
   // A resolver cannot know how many of its records piq will leave out, because they
-  // do not contain the search or repeat the values of the unique fields
+  // do not contain the search or repeat the values of the group fields
   const hasLimit = search === undefined && !limitBy && Number.isSafeInteger(end)
   return {
     select: selected,

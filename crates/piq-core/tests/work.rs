@@ -478,3 +478,20 @@ fn searches_do_no_more_work_than_they_need() {
     let (rows, stats) = run(&dir, query);
     assert_eq!((rows, stats.opened), (0, 0));
 }
+
+#[test]
+fn summaries_read_only_the_fields_they_need() {
+    let dir = archive();
+    for query in [
+        json!({"aggregates":["count"]}),
+        json!({"groupBy":["params.year"],"aggregates":["count",{"min":"params.id"}],"limit":1}),
+    ] {
+        let (rows, stats) = run(&dir, query);
+        assert_eq!((rows, stats.opened), (1, 0));
+    }
+    let (rows, stats) = run(
+        &dir,
+        json!({"sort":[{"path":"params.id"}],"limitBy":{"fields":["params.year"],"limit":3},"select":["frontmatter.n"]}),
+    );
+    assert_eq!((rows, stats.opened), (3 * YEARS, 3 * YEARS));
+}

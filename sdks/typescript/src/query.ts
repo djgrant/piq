@@ -48,11 +48,22 @@ type ResolverFilter<R> = R extends { schema: { filterParams: StandardSchema<infe
   ? T
   : FieldsOf<ResolverResult<R>, "frontmatter">
 
-/** Paths of single fields, which can be sort keys and unique fields */
+/** Paths of single fields, which can be sort keys and group fields */
 type SingleFieldPaths<R> = FieldPaths<ResolverResult<R>>
 type OfType<R, T> = {
-  [P in SingleFieldPaths<R>]: NonNullable<GetPathValue<ResolverResult<R>, P>> extends T ? P : never
+  [P in SingleFieldPaths<R>]: unknown extends GetPathValue<ResolverResult<R>, P>
+    ? P
+    : NonNullable<GetPathValue<ResolverResult<R>, P>> extends T
+      ? P
+      : never
 }[SingleFieldPaths<R>]
+type Available<Mode, Row, Names> = Mode extends "documents"
+  ? never
+  : Mode extends "summary"
+    ? [Extract<Names, keyof Row>] extends [never]
+      ? unknown
+      : never
+    : unknown
 type Input<P extends string> = P | Record<string, P>
 type Paths<I> = I extends string ? I : I[keyof I] & string
 type Output<R, I, Op extends string> = I extends string
@@ -222,7 +233,7 @@ export class QueryBuilder<
   }
 
   // ===========================================================================
-  // Sort, Unique Fields, Offset & Limit
+  // Sort, Grouping, Offset & Limit
   // ===========================================================================
 
   /**
@@ -251,6 +262,7 @@ export class QueryBuilder<
       : SingleFieldPaths<TResolver> | readonly SingleFieldPaths<TResolver>[],
     limit: number,
   ): QueryBuilder<TResolver, TResult, "documents"> {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("limitBy requires a positive integer")
     if (this._limitBy) throw new Error("Use limitBy once with an array of fields")
     return this.with((q) => {
       q._limitBy = { fields: typeof fields === "string" ? [fields] : [...fields], limit }
@@ -263,7 +275,13 @@ export class QueryBuilder<
       | [SingleFieldPaths<TResolver>, ...SingleFieldPaths<TResolver>[]]
       | [Record<string, SingleFieldPaths<TResolver>>],
   >(
-    ...fields: Mode extends "documents" ? never : I
+    ...fields: I &
+      Available<Mode, TResult, keyof GroupOutput<TResolver, I extends [object] ? I[0] : I>> &
+      (I extends string[]
+        ? HasCollision<I, ResolverResult<TResolver>> extends true
+          ? never
+          : unknown
+        : unknown)
   ): QueryBuilder<
     TResolver,
     (Mode extends "summary" ? TResult : {}) & GroupOutput<TResolver, I extends [object] ? I[0] : I>,
@@ -277,27 +295,31 @@ export class QueryBuilder<
     }) as any
   }
 
-  count(..._args: Mode extends "documents" ? never : []) {
+  count(..._args: [] & Available<Mode, TResult, "count">) {
     return this.aggregate<{ count: number }>(["count"])
   }
 
   min<const I extends Input<OfType<TResolver, number | string | boolean | Date>>>(
-    input: Mode extends "documents" ? never : I,
+    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "min_">>,
   ) {
     return this.aggregate<Output<TResolver, I, "min_">>(namedFields(input).map((path) => ({ min: path })))
   }
 
   max<const I extends Input<OfType<TResolver, number | string | boolean | Date>>>(
-    input: Mode extends "documents" ? never : I,
+    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "max_">>,
   ) {
     return this.aggregate<Output<TResolver, I, "max_">>(namedFields(input).map((path) => ({ max: path })))
   }
 
-  sum<const I extends Input<OfType<TResolver, number>>>(input: Mode extends "documents" ? never : I) {
+  sum<const I extends Input<OfType<TResolver, number>>>(
+    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "sum_">>,
+  ) {
     return this.aggregate<Output<TResolver, I, "sum_">>(namedFields(input).map((path) => ({ sum: path })))
   }
 
-  avg<const I extends Input<OfType<TResolver, number>>>(input: Mode extends "documents" ? never : I) {
+  avg<const I extends Input<OfType<TResolver, number>>>(
+    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "avg_">>,
+  ) {
     return this.aggregate<Output<TResolver, I, "avg_">>(namedFields(input).map((path) => ({ avg: path })))
   }
 

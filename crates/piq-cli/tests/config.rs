@@ -498,3 +498,38 @@ fn a_reader_that_stops_early_is_not_an_error() {
     assert!(output.status.success());
     assert_eq!(text(&output.stderr), "");
 }
+
+#[test]
+fn generator_summarises_before_pagination() {
+    let project = Project::new(
+        r#"if [ -n "$PIQ_QUERY" ]; then
+        printf %s "$PIQ_QUERY" > query.json
+        echo '{"rows":[{"key":"a","count":3},{"key":"b","count":2}]}'
+    else
+        echo '{"version":1,"collections":{"docs":{"host":"database"}}}'
+    fi > "$PIQ_OUTPUT""#,
+    );
+    let output = project
+        .piq(&[
+            "docs",
+            "--group-by",
+            "key=params.id",
+            "--count",
+            "--having",
+            "count:gt=1",
+            "--offset",
+            "1",
+            "--limit",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(text(&output.stdout), "{\"key\":\"b\",\"count\":2}\n");
+    let request: serde_json::Value =
+        serde_json::from_slice(&fs::read(project.path("query.json")).unwrap()).unwrap();
+    let q = &request["query"];
+    assert_eq!(q["limit"], 2);
+    assert_eq!(q["groupBy"], json!(["key=params.id"]));
+    assert_eq!(q["aggregates"], json!(["count"]));
+    assert_eq!(q["having"], json!({"count":{"gt":1.0}}));
+}

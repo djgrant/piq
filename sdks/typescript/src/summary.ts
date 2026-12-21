@@ -3,7 +3,7 @@ import { readField } from "./record.js"
 import { compileFilter } from "./resolvers/filter.js"
 import { compareValues } from "./sort.js"
 import type { QuerySpec } from "./types.js"
-import { identify } from "./unique.js"
+import { identify } from "./group.js"
 
 type Spec = QuerySpec<any, any, string>
 type State = { count: number; total: bigint; extreme: unknown }
@@ -74,7 +74,14 @@ export function compileSummary(spec: Spec) {
     if (Object.keys(a).length !== 1 || !["min", "max", "sum", "avg"].includes(op)) {
       throw new Error("Invalid aggregate")
     }
-    return { op, ...field(input, op + "_") }
+    const column = field(input, op + "_")
+    if (
+      (op === "sum" || op === "avg") &&
+      ["file.path", "body.raw", "body.html", "body.headings"].includes(column.path)
+    ) {
+      throw new Error(`${op} requires a numeric field`)
+    }
+    return { op, ...column }
   })
   const names = [...keys, ...ops].map((v) => v.name)
   if (names.some((n) => !n || n.includes(".")) || new Set(names).size !== names.length) {

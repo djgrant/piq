@@ -81,3 +81,33 @@ fn deeply_nested_values_do_not_overflow_the_stack() {
         assert!(fields.contains(&("w".into(), Value::Number(1.0))));
     }
 }
+
+#[test]
+fn aliases_only_rename_the_flat_result() {
+    use piq_core::{Keys, RecordPlan};
+    let fields = ["params.id", "frontmatter.a=b"].map(String::from);
+    for paths in [
+        ["id=params.id", "frontmatter.a=b"],
+        ["frontmatter.a=b", "id=params.id"],
+    ] {
+        let plan = RecordPlan::new(&fields, &Query::select(paths), false).unwrap();
+        let rows = plan
+            .run(r#"[{"params":{"id":"a"},"frontmatter":{"a=b":1}}]"#)
+            .unwrap();
+        let parse = |s: String| serde_json::from_str::<serde_json::Value>(&s).unwrap();
+        assert_eq!(
+            parse(rows.to_json_documents()),
+            serde_json::json!([{"params":{"id":"a"},"frontmatter":{"a=b":1}}])
+        );
+        assert_eq!(
+            parse(rows.to_json(Keys::Name)),
+            serde_json::json!([{"id":"a","a=b":1}])
+        );
+    }
+    for paths in [
+        ["x=params.id", "x=frontmatter.a=b"],
+        ["x=params.*", "frontmatter.a=b"],
+    ] {
+        assert!(RecordPlan::new(&fields, &Query::select(paths), false).is_err());
+    }
+}

@@ -1,40 +1,40 @@
-//! Finds the first document for each value of the unique fields.
+//! Limits the number of matching documents per group.
 
 use super::candidate::Candidate;
 use super::read::Contents;
 use super::{is_path_key, Document, Found, Stats, FIRST_BATCH};
+use crate::group::group_key;
 use crate::plan::Plan;
-use crate::unique::unique_key;
 use crate::value::compare_str;
 use crate::Error;
 use std::collections::HashMap;
 
 impl Plan {
-    /// Returns whether the paths are enough to group the files by their unique
+    /// Returns whether the paths are enough to group the files by their group
     /// values, and to put each group in order.
-    pub(super) fn is_unique_by_path(&self) -> bool {
-        !self.unique.is_empty()
-            && self.unique.iter().all(is_path_key)
+    pub(super) fn can_limit_by_path(&self) -> bool {
+        !self.limit_fields.is_empty()
+            && self.limit_fields.iter().all(is_path_key)
             && self.leading_path_keys() == self.sort.len()
     }
 
-    /// Returns a text that identifies a document's values in the unique fields.
-    pub(super) fn unique_key(&self, document: &Document, candidates: &[Candidate]) -> String {
+    /// Returns a text that identifies a document's values in the group fields.
+    pub(super) fn group_key(&self, document: &Document, candidates: &[Candidate]) -> String {
         self.key_of(&candidates[document.candidate], &document.contents)
     }
 
     fn key_of(&self, candidate: &Candidate, contents: &Contents) -> String {
-        let values = self.unique.iter();
-        unique_key(values.map(|field| self.value(*field, candidate, contents)))
+        let values = self.limit_fields.iter();
+        group_key(values.map(|field| self.value(*field, candidate, contents)))
     }
 
     /// Adds the documents from the index `start` on to `found.firsts`, except those
-    /// with the same unique values as an earlier document.
+    /// from groups that have reached their limit.
     pub(super) fn find_firsts(&self, start: usize, candidates: &[Candidate], found: &mut Found) {
         for document in &found.documents[start..] {
-            if crate::unique::admit(
+            if crate::group::admit(
                 &mut found.seen,
-                self.unique_key(document, candidates),
+                self.group_key(document, candidates),
                 self.per_group,
             ) {
                 found.firsts.push(document.candidate);
@@ -42,11 +42,10 @@ impl Plan {
         }
     }
 
-    /// Like [`Plan::read_documents`], for queries that are unique by path.
+    /// Like [`Plan::read_documents`], for queries that are limited by path.
     ///
-    /// Every batch reads the next files of each unique value that has no row yet. The
-    /// first batch reads a single file for each value. Later batches read more, for
-    /// the values whose files did not pass the filter or the search.
+    /// Without filters the paths tell us exactly which files to read. Otherwise
+    /// start with one file per group and grow batches for groups below the limit.
     pub(super) fn read_firsts(
         &self,
         candidates: &mut [Candidate],
@@ -62,14 +61,13 @@ impl Plan {
             self.compare_path_keys(a, b, self.sort.len())
                 .then_with(|| compare_str(&a.path, &b.path))
         });
-        // Indexes of candidates with their unique keys, in the order of the sort
+        // Indexes of candidates with their group keys, in the order of the sort
         let mut unread: Vec<(usize, String)> = (start..candidates.len())
             .map(|i| (i, self.key_of(&candidates[i], &Contents::default())))
             .collect();
 
         let mut batch_size = needed - self.count(found);
-        // Without a filter or a search, the first file of each value is its row, so
-        // the rows that the offset leaves out are known without opening their files
+        // Without a filter or search, the offset can skip unopened files.
         let mut skipped = self.offset.saturating_sub(self.count(found));
         if self.can_reject_documents() {
             batch_size = batch_size.max(FIRST_BATCH);

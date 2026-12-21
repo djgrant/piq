@@ -1,4 +1,4 @@
-//! Identifies rows by their values in the unique fields of a query.
+//! Identifies rows by their values in the group fields of a query.
 
 use crate::value::write_json_list;
 use crate::Value;
@@ -16,7 +16,7 @@ pub fn admit(counts: &mut HashMap<String, usize>, key: String, limit: usize) -> 
 
 /// Returns text that is the same for two rows only when all of their values are
 /// equal. A missing value is the same as null.
-pub fn unique_key(values: impl Iterator<Item = Option<impl Borrow<Value>>>) -> String {
+pub fn group_key(values: impl Iterator<Item = Option<impl Borrow<Value>>>) -> String {
     let mut key = String::new();
     write_json_list(
         &mut key,
@@ -33,16 +33,16 @@ pub fn unique_key(values: impl Iterator<Item = Option<impl Borrow<Value>>>) -> S
 
 #[cfg(test)]
 mod tests {
-    use super::unique_key;
+    use super::group_key;
     use crate::Value;
 
     #[test]
     fn only_equal_values_have_the_same_key() {
         let key = |json: &str| {
             let values: Vec<Value> = serde_json::from_str(json).unwrap();
-            unique_key(values.iter().map(Some))
+            group_key(values.iter().map(Some))
         };
-        assert_eq!(unique_key([None::<Value>].into_iter()), key("[null]"));
+        assert_eq!(group_key([None::<Value>].into_iter()), key("[null]"));
         assert_eq!(key("[0, 10]"), key("[-0.0, 1e1]"));
         let object = r#"[{ "a": [{ "b": 1, "c": 2 }], "d": 3 }]"#;
         assert_eq!(

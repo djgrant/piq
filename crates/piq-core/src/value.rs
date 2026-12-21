@@ -158,7 +158,7 @@ impl Value {
             }),
             Value::Object(fields) => {
                 let mut fields: Vec<_> = fields.iter().collect();
-                fields.sort_by_key(|(name, _)| name);
+                fields.sort_by(|a, b| compare_str(&a.0, &b.0));
                 write_json_list(out, None, ['{', '}'], fields, |(name, value), out, _| {
                     write_json_key(name, out);
                     value.write_identity(out);

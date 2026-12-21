@@ -94,10 +94,10 @@ pub struct Plan {
     /// The source of each column
     pub(crate) select: Vec<Field>,
     pub(crate) sort: Vec<(Field, Direction)>,
-    /// The fields whose values must be unique. Empty when all rows are kept
+    /// Maximum rows per key. Zero when the query has no per-group limit.
     pub(crate) per_group: usize,
     pub(crate) summary: Option<crate::Summary>,
-    pub(crate) unique: Vec<Field>,
+    pub(crate) limit_fields: Vec<Field>,
     pub(crate) offset: usize,
     pub(crate) limit: Option<usize>,
     /// The body parts the collection exposes
@@ -166,14 +166,14 @@ impl Plan {
                 Ok((resolve(&key.path, &pattern, &mut keys), key.direction))
             })
             .collect::<Result<_, Error>>()?;
-        let unique = query.limit_fields().iter().map(|path| {
+        let limit_fields = query.limit_fields().iter().map(|path| {
             match resolve(path, &pattern, &mut keys) {
                 // With a typo in the name, every row would have the same value
                 Field::Unknown => Err(Error::new(format!("Unknown limitBy field '{path}'"))),
                 field => Ok(field),
             }
         });
-        let unique = unique.collect::<Result<_, _>>()?;
+        let limit_fields = limit_fields.collect::<Result<_, _>>()?;
 
         Ok(Self {
             dir: root.join(&collection.base),
@@ -186,7 +186,7 @@ impl Plan {
             columns,
             select,
             sort,
-            unique,
+            limit_fields,
             per_group: query.limit_by.as_ref().map_or(0, |l| l.limit),
             summary,
             offset: query.offset.unwrap_or(0),
@@ -226,7 +226,7 @@ pub(crate) fn wildcard_sort(path: &str) -> Result<(), Error> {
     }
 }
 
-/// Checks the unique fields of a query, apart from whether the names exist.
+/// Checks the group fields of a query, apart from whether the names exist.
 pub(crate) fn check_limit_by(query: &Query) -> Result<(), Error> {
     let Some(limit) = &query.limit_by else {
         return Ok(());
@@ -236,8 +236,7 @@ pub(crate) fn check_limit_by(query: &Query) -> Result<(), Error> {
     }
     if query.sort.is_empty() {
         return Err(Error::new(
-            "limitBy keeps the first row for each value, so the query needs a sort to say which \
-             row is the first",
+            "limitBy needs a sort to decide which documents to keep",
         ));
     }
     for path in query.limit_fields() {

@@ -1,12 +1,12 @@
 //! Applies queries to the records that a custom resolver fetched.
 
+use crate::group::group_key;
 use crate::plan::{
     check_constraints, check_limit_by, flatten, parse_search, wildcard_sort, Condition,
 };
 use crate::rows::Column;
 use crate::search::Search;
 use crate::unicode::compose;
-use crate::unique::unique_key;
 use crate::value::compare;
 use crate::{Direction, Error, Query, Rows, Value};
 use serde::{de::IgnoredAny, Deserialize};
@@ -62,7 +62,7 @@ pub struct RecordPlan {
     sort: Vec<(usize, Direction)>,
     per_group: usize,
     summary: Option<crate::Summary>,
-    unique: Vec<usize>,
+    limit_fields: Vec<usize>,
     offset: usize,
     limit: Option<usize>,
 }
@@ -76,6 +76,22 @@ enum Source {
 
 /// The values of one record, in the order of [`RecordPlan::fields`].
 type Values = Vec<Option<Value>>;
+
+// Decode each record directly into the accumulator. A count over a large
+// resolver response should not allocate a second copy of the entire input.
+struct Records<F>(F);
+impl<'de, F: FnMut(Record) -> Result<(), Error>> serde::de::Visitor<'de> for Records<F> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a sequence of records")
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(mut self, mut seq: A) -> Result<(), A::Error> {
+        while let Some(record) = seq.next_element()? {
+            (self.0)(record).map_err(serde::de::Error::custom)?;
+        }
+        Ok(())
+    }
+}
 
 impl RecordPlan {
     /// Prepares a query. `fields` lists the full path of every field that the
@@ -141,8 +157,8 @@ impl RecordPlan {
             Ok((index(&key.path)?, key.direction))
         });
         let sort = sort.collect::<Result<_, Error>>()?;
-        let unique = query.limit_fields().iter().map(|path| index(path));
-        let unique = unique.collect::<Result<_, _>>()?;
+        let limit_fields = query.limit_fields().iter().map(|path| index(path));
+        let limit_fields = limit_fields.collect::<Result<_, _>>()?;
         if !search.is_empty() {
             if !fields.iter().any(|field| field == BODY) {
                 return Err(Error::new(format!(
@@ -165,7 +181,7 @@ impl RecordPlan {
             columns: query.select.iter().map(|path| Column::new(path)).collect(),
             select,
             sort,
-            unique,
+            limit_fields,
             per_group: query.limit_by.as_ref().map_or(0, |l| l.limit),
             summary,
             offset: query.offset.unwrap_or(0),
@@ -181,12 +197,12 @@ impl RecordPlan {
 
     /// Returns the limit to give to the resolver, which is the sum of the
     /// offset and the limit. It is `None` when the query has no limit or has
-    /// unique fields, when piq has to search the records, or when some languages
+    /// group fields, when piq has to search the records, or when some languages
     /// could not represent the sum.
     pub fn resolver_limit(&self) -> Option<usize> {
         // A resolver cannot know how many of its records piq will leave out, because
-        // they do not contain the search or repeat the values of the unique fields
-        if !self.search.is_empty() || !self.unique.is_empty() {
+        // they do not contain the search or repeat the values of the group fields
+        if !self.search.is_empty() || !self.limit_fields.is_empty() {
             return None;
         }
         match self.limit? {
@@ -197,8 +213,7 @@ impl RecordPlan {
         }
     }
 
-    /// Filters, searches and sorts the records, keeps the first for each value of
-    /// the unique fields, applies the offset and the limit, and selects. Records
+    /// Filters, searches and sorts the records, applies per-group limits, applies the offset and the limit, and selects. Records
     /// that tie keep their order.
     ///
     /// `records` is a JSON array. Each record groups its values by namespace,
@@ -206,11 +221,10 @@ impl RecordPlan {
     /// are ignored. When piq searches, a record that passes the scan and the
     /// filter but has no body is an error.
     pub fn run(&self, records: &str) -> Result<Rows, Error> {
-        let records: Vec<Record> = serde_json::from_str(records)
-            .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
+        let mut input = serde_json::Deserializer::from_str(records);
         let mut groups = self.summary.as_ref().map(|s| s.groups());
         let mut found: Vec<Values> = vec![];
-        for mut record in records {
+        let visit = Records(|mut record: Record| {
             let values = self.fields.iter().map(|path| record.take(path)).collect();
             if self.matches(&values) && self.contains_search(&values)? {
                 if let Some(groups) = &mut groups {
@@ -219,7 +233,11 @@ impl RecordPlan {
                     found.push(values);
                 }
             }
-        }
+            Ok(())
+        });
+        serde::Deserializer::deserialize_seq(&mut input, visit)
+            .and_then(|_| input.end())
+            .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
 
         if let Some(groups) = groups {
             return groups.finish();
@@ -231,12 +249,12 @@ impl RecordPlan {
                 .find(|order| order.is_ne())
                 .unwrap_or(Ordering::Equal)
         });
-        if !self.unique.is_empty() {
+        if !self.limit_fields.is_empty() {
             let mut seen = HashMap::new();
             found.retain(|values| {
-                crate::unique::admit(
+                crate::group::admit(
                     &mut seen,
-                    unique_key(self.unique.iter().map(|i| values[*i].as_ref())),
+                    group_key(self.limit_fields.iter().map(|i| values[*i].as_ref())),
                     self.per_group,
                 )
             });
