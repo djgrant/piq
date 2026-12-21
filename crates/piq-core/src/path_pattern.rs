@@ -522,7 +522,7 @@ mod tests {
             ("{a}/{b:x|y/z}</{c}>/{slug}.md", "x/"),
             // The regex changes the pattern around it
             ("{a:x)|(y}/{slug}.md", "x/"),
-            ("{a:(?x)#}/{b:x\n)(}.md", "x/"),
+            ("{a:(?x)#}/{b:x\n.+?}/{slug:.+}.md", "x/y/"),
         ] {
             assert_eq!(params(pattern, dir), None, "{pattern}");
         }
