@@ -1,9 +1,9 @@
 //! Query execution.
 //!
 //! Files are listed, matched against the path pattern, read and filtered,
-//! then sorted and limited. A directory is not listed when its name, and the
-//! names above it, give params that the scan rules out. Two rules keep the
-//! number of opened files low:
+//! then sorted and limited. A directory is not listed when the params in its
+//! name and in the names above it are enough for the scan to rule out every file
+//! below it. Two rules keep the number of opened files low:
 //!
 //! - Files are not opened when the path has everything the query needs.
 //! - With a limit, and when the leading sort keys come from the path, files
@@ -43,9 +43,10 @@ use std::time::{Duration, Instant};
 /// Work done and time taken by a query.
 #[derive(Debug, Default, Clone)]
 pub struct Stats {
-    /// Files found in directories that the pattern can match
+    /// Files whose names the pattern may match, in the directories that were
+    /// listed
     pub listed: usize,
-    /// Directories whose entries were read
+    /// Times the entries of a directory were read
     pub dirs_listed: usize,
     /// Times a file was opened
     pub opened: usize,
@@ -184,8 +185,9 @@ impl Plan {
     }
 
     /// Finds the directories to start listing from. There is usually just the
-    /// base. When the first sort key is a directory's name, there is an entry
-    /// for each of those directories, in sort order.
+    /// base. When the first sort key is a directory's name, there can be an
+    /// entry for each of those directories that the scan may accept, in sort
+    /// order.
     fn start_listing(&self, stats: &mut Stats) -> Result<Listing<'_>, Error> {
         // An absent base is most likely a typo, so it is an error. Absent
         // subdirectories only mean that no file matches
@@ -211,7 +213,7 @@ impl Plan {
             // then their documents sort together
             let names = names.ok().filter(|n| n.iter().all(|n| is_composed(n)));
             if let Some(mut names) = names {
-                // The directories above have no params
+                // The names above come from the pattern, so they give no params
                 let above = variants.params(&variants.segments[0], []);
                 let above = above.expect("there are no names to match");
                 names.retain(|name| variants.allows(0, depth, &above, name));

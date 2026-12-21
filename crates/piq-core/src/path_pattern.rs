@@ -33,14 +33,14 @@ pub struct Segment(Vec<Token>);
 enum Token {
     /// Text from the pattern
     Literal(String),
-    /// A param, and the only value that a scan accepts for it, if there is one
     Param {
-        /// Set only for params that a scan tests, so that variants that differ
-        /// only in where the others are can be merged
+        /// Set only for params that a scan tests. Variants that differ only in
+        /// their other params are then equal, and can be merged
         index: Option<usize>,
+        /// The only value that a scan accepts for the param, if there is one
         exact: Option<String>,
-        /// Whether the param has its own regex. Only segments with a tested
-        /// param need this, and it is left unset in the others
+        /// Whether the param has its own regex. This is always false in
+        /// segments without a tested param, so that more variants are equal
         constrained: bool,
     },
 }
@@ -48,9 +48,11 @@ enum Token {
 /// What a directory's name says about the params in its segment.
 #[derive(Debug, PartialEq)]
 pub enum Values<'a> {
-    /// The value of each tested param in the segment, by index
+    /// The index and value of each tested param in the segment. The params'
+    /// own regexes are not run, so they may still reject the values
     Known(Vec<(usize, &'a str)>),
-    /// The pattern's own regex decides where the params end
+    /// The segment has several params, and the regex of at least one of them
+    /// affects where they end
     Unknown,
     /// The segment cannot match the name
     NoMatch,
@@ -62,10 +64,10 @@ pub struct PathPattern {
     pub params: Vec<String>,
     /// Set when a param has its own regex, which the direct matcher cannot run
     regex: Option<Regex>,
-    /// Whether a param can take more than one directory's name. Files are
-    /// only listed as deep as a variant goes, so this needs a param whose own
-    /// regex may match `/`, and an optional segment with a `/` that it can
-    /// take the place of
+    /// Whether a param may match the names of several directories. This needs a
+    /// param whose own regex may match `/`, and an optional part that contains
+    /// a `/`. Without the optional part, every path that is listed has as many
+    /// `/` as the pattern's text, so there is none left for a param to match
     pub crosses_directories: bool,
 }
 
@@ -298,8 +300,9 @@ fn parse_placeholder(text: &str) -> Option<(&str, Option<&str>, usize)> {
     valid.then_some((name, constraint, close + 1))
 }
 
-/// Reports whether a param's own regex may match `/`. Its literals and classes
-/// are checked without working out whether the regex can reach them.
+/// Reports whether a param's own regex may match text that contains `/`. This is
+/// true when `/` is in any literal or class of the regex, even if no match can
+/// use it, and when the regex cannot be parsed.
 fn may_match_slash(constraint: &str) -> bool {
     fn has_slash(hir: &Hir) -> bool {
         match hir.kind() {
@@ -409,6 +412,7 @@ impl Segment {
         })
     }
 
+    /// Clears `constrained`, so that segments that differ only in it are equal.
     fn forget_regexes(&mut self) {
         for token in &mut self.0 {
             if let Token::Param { constrained, .. } = token {
@@ -443,18 +447,15 @@ impl Segment {
         text(self.0.last()).is_none_or(|s| name.ends_with(s))
     }
 
-    /// Finds the values that [`PathPattern::captures`] gives the params of this
-    /// segment, when it matches a path through a directory with this composed
-    /// name.
+    /// Finds the values of the tested params in this segment, from the composed
+    /// name of a directory. They are the values that [`PathPattern::captures`]
+    /// gives when it matches a path through the directory with this variant.
     ///
-    /// This assumes that params cannot contain `/`, so that the rest of the
-    /// path cannot change where they end, which is not so when
-    /// [`PathPattern::crosses_directories`]. Like the pattern, each param takes
-    /// the shortest text that lets the rest of the segment match. A param with
-    /// its own regex can take another length, so its values are only known
-    /// when it is the only param in the segment.
+    /// Do not use this when [`PathPattern::crosses_directories`] is set, as the
+    /// rest of the path can then change where the params end.
     pub fn values<'a>(&self, name: &'a str) -> Values<'a> {
-        // Without tested params, `variants` has dropped what decides a match
+        // `variants` clears `constrained` in these segments, so a param that can
+        // be empty looks like one that cannot, and `NoMatch` could be wrong
         if self.params().next().is_none() {
             return Values::Known(vec![]);
         }
@@ -466,6 +467,9 @@ impl Segment {
                 regex |= constrained;
             }
         }
+        // A regex can make a param longer than the shortest text that
+        // `match_tokens` finds. That only matters when there is another param,
+        // as the text around a single param decides where it ends
         if params > 1 && regex {
             return Values::Unknown;
         }
@@ -478,8 +482,10 @@ impl Segment {
     }
 }
 
-/// Matches tokens against the whole of `name` from `at`, and adds the value of
-/// each param to `found`.
+/// Matches tokens against the whole of `name` from `at`, and adds the index and
+/// value of each tested param to `found`. Like [`PathPattern::captures`], each
+/// param takes the shortest text that lets the rest match. The params' own
+/// regexes and exact values are not checked.
 fn match_tokens<'a>(
     tokens: &[Token],
     name: &'a str,
@@ -496,7 +502,7 @@ fn match_tokens<'a>(
         Token::Param {
             index, constrained, ..
         } => {
-            // Only a param's own regex can match empty text
+            // A param without its own regex cannot be empty
             let empty = constrained.then_some(at);
             let ends = name[at..]
                 .char_indices()

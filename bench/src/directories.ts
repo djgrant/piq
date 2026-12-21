@@ -1,6 +1,6 @@
 /**
- * Counts the directories and files that scans on directory names list, and
- * times them.
+ * Times queries that scan on directory names, and counts the directories and
+ * files that they list.
  *
  * Usage: bun src/directories.ts [runs=30] [piq-bench...]
  *
@@ -14,7 +14,7 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 import { printTable, summarise } from "./stats.js"
 
-// Change this when the generated files change, to discard old copies
+// Change this when the generated files change, so that old copies are not used
 const VERSION = 1
 
 /** Mail in a directory for each mailbox, and in it a directory for each day. */

@@ -28,19 +28,23 @@ impl Dir {
     }
 }
 
-/// The path segments of each way that the pattern can match, and the scan that
-/// rules out directories.
+/// The variants of a pattern that the scan can accept, and the scan itself,
+/// which is tested on the names of directories. A variant is one way to include
+/// or omit the optional parts of the pattern.
 pub struct Variants<'a> {
+    /// The path segments of each variant
     pub segments: Vec<Vec<Segment>>,
     scan: &'a [Condition],
+    /// How many params the pattern has
     params: usize,
-    /// Whether the names of directories give the values of params. They do not
-    /// when a param can take several directories' names, as the others are
-    /// then in other directories than their segments
+    /// Whether the scan can be tested on the names of directories. This is
+    /// false when a param may match several directories, because the directory
+    /// at a given depth may then belong to a different param than the variant's
+    /// segment at that depth
     names: bool,
 }
 
-/// What a variant's directories say about a param.
+/// What is known about a param from the names of a variant's directories.
 #[derive(Clone, Copy)]
 pub enum Param<'a> {
     /// The variant does not have the param
@@ -51,8 +55,9 @@ pub enum Param<'a> {
 }
 
 impl<'a> Variants<'a> {
-    /// Leaves out the variants that the scan rules out, such as those without
-    /// a param that it needs.
+    /// Finds the variants of the pattern, without those that the scan rules
+    /// out, such as a variant that lacks a param the scan needs. `exact` gives
+    /// the params that the scan limits to a single value.
     pub fn new(pattern: &PathPattern, exact: &[Option<String>], scan: &'a [Condition]) -> Self {
         let params = pattern.params.len();
         let mut tested = vec![false; params];
@@ -75,16 +80,17 @@ impl<'a> Variants<'a> {
         }
     }
 
-    /// Reports whether the name of a directory at this depth tells the scan
-    /// the value of a param, for this variant. Files are not checked here, as
-    /// each one is tested anyway.
+    /// Reports whether to test the scan on the names of directories at this
+    /// depth of a variant. This is false for the depth of the files, as the
+    /// scan is tested on the whole path of each file later.
     pub fn checks(&self, variant: usize, depth: usize) -> bool {
         let segments = &self.segments[variant];
         self.names && depth + 1 < segments.len() && segments[depth].params().next().is_some()
     }
 
-    /// Returns what the composed names of directories say about each param,
-    /// for a variant, or `None` when the variant cannot match them.
+    /// Returns what is known about each param of the pattern when a variant's
+    /// first directories have these composed names. Returns `None` when the
+    /// variant cannot match the names.
     pub fn params<'n>(
         &self,
         segments: &[Segment],
@@ -105,9 +111,9 @@ impl<'a> Variants<'a> {
         Some(params)
     }
 
-    /// Reports whether the scan can accept a file below a directory with this
-    /// composed name, at this depth of a variant, given the [`Self::params`]
-    /// of the directories above it.
+    /// Reports whether the scan may accept files below a directory with this
+    /// composed name, at this depth of a variant. `above` is the result of
+    /// [`Self::params`] for the directories above it.
     pub fn allows(&self, variant: usize, depth: usize, above: &[Param], name: &str) -> bool {
         if !self.names {
             return true;
@@ -126,7 +132,8 @@ impl<'a> Variants<'a> {
     }
 }
 
-/// Returns which params a variant has, with none of their values known.
+/// Returns an entry for each param of the pattern, which is `Unknown` for the
+/// tested params in these segments and `Absent` for the others.
 fn param_slots<'n>(segments: &[Segment], params: usize) -> Vec<Param<'n>> {
     let mut slots = vec![Param::Absent; params];
     for index in segments.iter().flat_map(Segment::params) {
@@ -135,7 +142,8 @@ fn param_slots<'n>(segments: &[Segment], params: usize) -> Vec<Param<'n>> {
     slots
 }
 
-/// Reports whether the scan can accept params with these values.
+/// Reports whether the scan may accept a path, given what is known about its
+/// params. This is true when the known values do not decide it.
 fn accepts<'p>(scan: &[Condition], param: impl Fn(usize) -> Param<'p>) -> bool {
     let test = |index: usize, constraint: &Constraint| match param(index) {
         Param::Absent => Some(constraint.matches_param(None)),
@@ -146,6 +154,7 @@ fn accepts<'p>(scan: &[Condition], param: impl Fn(usize) -> Param<'p>) -> bool {
         .all(|condition| condition.decide(&test) != Some(false))
 }
 
+/// Marks the params that a condition tests, including those in groups.
 fn mark_tested(condition: &Condition, tested: &mut [bool]) {
     match condition {
         Condition::Test(index, _) => tested[*index] = true,
@@ -164,7 +173,7 @@ fn composed_names(path: &str) -> Vec<Cow<'_, str>> {
 pub struct Listed {
     /// Paths relative to the base, in no particular order
     pub files: Vec<String>,
-    /// How many directories were listed
+    /// How many directories were read
     pub dirs: usize,
 }
 
@@ -290,8 +299,9 @@ fn list_dir(
         }
     }
 
-    // What the directories so far say about the params of each variant whose
-    // next segment the scan tests
+    // Finds the params that the path of `dir` gives, for each variant whose
+    // scan is tested on the names in `dir`. This is done once here, not for
+    // each entry. Variants that cannot match the path are dropped
     let names = if listed.iter().any(|&v| all.checks(v, depth)) {
         composed_names(&dir.path)
     } else {
