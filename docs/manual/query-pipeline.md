@@ -222,7 +222,7 @@ const withFiles = toSam.filter({ attachments: { exists: true } })  // also finds
 
 ### Constraints in `scan()`
 
-`fileMarkdown` checks scans against path params without opening any files. When a param is in a directory's name, piq tests the name before it lists the directory. A directory that the scan rules out is not listed, whatever the constraint is:
+`fileMarkdown` checks scans against path params without opening any files. When a param is in a directory's name, piq tests the name before it lists the directory. A directory that the scan rules out is not listed, and this works with every constraint:
 
 ```typescript
 // Path: '{mailbox}/{date}/{slug}.md'
@@ -236,7 +236,18 @@ This query lists the base, and each mailbox whose name contains `inbox`. In thos
 
 Params in a file's name are tested on each file after its directory is listed.
 
-piq lists files only as deep as the pattern goes, so a param's own regex cannot make it take the names of several directories, even when it can match `/` as `{subject:.+}` does. The exception is a pattern with an optional directory, such as `{folder:.+}</{year}>/{slug}.md`. There, `{folder}` can take the place of the directory that `{year}` would have, so piq cannot tell from a directory's name which param it gives. The scan then does not test the names of directories for that pattern, though it still rules out the paths that would leave out a param it needs.
+An optional part of the path, in `<` and `>`, changes which directory names piq can test. For example, a path that matches `<{lang}/>{year}/{slug}.md` can start with a language or a year. piq only knows which one it is when it has the whole path. It therefore only tests the names of the directories before the first optional part:
+
+| Path | Directory names that piq tests |
+| --- | --- |
+| `{year}/{month}/{slug}.md` | `{year}` and `{month}` |
+| `{year}/<{month}/>{slug}.md` | `{year}` |
+| `{year}/{date}< {time}>/{slug}.md` | `{year}` |
+| `<{lang}/>{year}/{slug}.md` | None |
+
+A directory name that piq does not test can still be ruled out by an exact, case-sensitive value, such as `{ month: '01' }` or `{ month: { equals: '01' } }`. With any other constraint, piq lists the directory and tests the path of each file in it.
+
+A param's own regex can also prevent these tests. When the regex can match `/`, as in `{folder:.+}/<{year}/>{slug}.md`, `{folder}` can take the place of the optional directory. piq then tests no directory names for that path. Write `{folder:[^/]+}` to avoid this.
 
 Path params are always text. When a bound is a number, piq reads the param as a number:
 

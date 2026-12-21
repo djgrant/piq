@@ -232,6 +232,62 @@ fn a_regex_that_matches_slash_rules_out_folders_only_where_it_must() {
 }
 
 #[test]
+fn scans_only_rule_out_folders_before_the_first_optional_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    for file in ["2023/01/a.md", "2023/02/b.md", "2024/01/c.md", "2024/d.md"] {
+        let path = dir.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    let year = json!({ "year": { "gt": 2023 } });
+    let month = json!({ "month": { "gt": 1 } });
+    let exact = json!({ "month": "02" });
+    // The base is also counted
+    for (pattern, scan, expected) in [
+        ("{year}/<{month}/>{slug}.md", &year, (2, 3)),
+        ("{year}/<{month}/>{slug}.md", &month, (1, 6)),
+        ("{year}/<{month}/>{slug}.md", &exact, (1, 4)),
+        ("{year}/{month}< x>/{slug}.md", &month, (1, 6)),
+        ("<{lang}/>{year}/{month}/{slug}.md", &year, (1, 6)),
+        ("{year}/{month}/{slug}<.md>", &month, (1, 4)),
+    ] {
+        let query = json!({ "select": ["file.path"], "scan": scan });
+        let (rows, stats) = run_pattern(&dir, pattern, query);
+        assert_eq!((rows, stats.dirs_listed), expected, "{pattern} {scan}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn folders_that_cannot_be_read_only_matter_when_they_are_needed() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["1", "2", "3x", "4x", "5x", "6"] {
+        fs::create_dir(dir.path().join(name)).unwrap();
+        fs::write(dir.path().join(name).join("a.md"), "").unwrap();
+    }
+    let set_mode = |name: &str, mode: u32| {
+        fs::set_permissions(dir.path().join(name), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let scan = json!({ "year": { "not": { "contains": "x" } } });
+
+    set_mode("3x", 0);
+    let query = json!({ "select": ["file.path"], "scan": scan });
+    let (rows, _) = run(&dir, query);
+    set_mode("3x", 0o755);
+    assert_eq!(rows, 3);
+
+    // The limit is met by the first two folders. Skipping the next three must
+    // not make the query go on to the last one
+    set_mode("6", 0);
+    let sort = json!([{ "path": "params.year" }]);
+    let query = json!({ "select": ["file.path"], "scan": scan, "sort": sort, "limit": 2 });
+    let (rows, _) = run(&dir, query);
+    set_mode("6", 0o755);
+    assert_eq!(rows, 2);
+}
+
+#[test]
 fn folders_that_do_not_exist_are_not_counted() {
     let dir = tempfile::tempdir().unwrap();
     // The pattern names `posts`, so it is opened without listing the base
