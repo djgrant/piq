@@ -4,7 +4,7 @@
 
 A scan can now rule out directories before piq lists them, with every test. Before, only an exact value such as `{ year: '2024' }` did this. A range, `contains`, `in`, `not`, `exists` or a group was tested on the path of each file, so piq listed every directory first.
 
-With the path `{mailbox}/{date}/{time} {from} - {subject}.md`, this query lists 33 directories instead of 605 in an archive of 1,200 messages, and takes 1.6 ms instead of 8.3 ms:
+With the path `{mailbox}/{date}/{time} {from} - {subject}.md`, this query lists 33 directories instead of 605 in an archive of 1,200 messages, and takes 1.5 ms instead of 8.2 ms:
 
 ```ts
 const rows = await piq
