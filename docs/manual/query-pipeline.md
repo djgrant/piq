@@ -379,15 +379,43 @@ When the first sort key is a whole directory name, `fileMarkdown` also stops lis
 
 With a `limit()`, `fileMarkdown` does not read the bodies of the rows that an offset leaves out, unless the query sorts by the body or has to search them.
 
-When a query has no `filter()` or `search()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`, but not when [`uniqueBy()`](#unique-rows) uses a field in the document.
+When a query has no `filter()` or `search()`, and only sorts by `params` and `file.path`, `fileMarkdown` does not open the files of these rows at all. This is also true without a `limit()`, but not when [`limitBy()`](#per-group-limits) uses a field in the document.
 
 If the first sort key is a frontmatter field, every file that matches the scan must be read.
 
 A file with malformed frontmatter causes an error only if the query reads it. A query that stops early can therefore succeed even though a later file is malformed.
 
-## Unique Rows
+## Summaries
 
-`uniqueBy()` keeps only the first row for each value of a field. The sort decides which row is the first. Take this collection of releases, with files stored as `{package}/{version}.md`:
+Count messages from each sender and show the ten most frequent senders who sent more than ten messages.
+
+```typescript
+const senders = await piq.from(emails)
+  .groupBy('params.from_address')
+  .count()
+  .min({ first: 'params.date' })
+  .max({ last: 'params.date' })
+  .having({ count: { gt: 10 } })
+  .sort('count', 'desc')
+  .limit(10)
+  .exec()
+```
+
+Each row contains `from_address`, `count`, `first` and `last`. Without aliases, the last two fields would be `min_date` and `max_date`. Use `.groupBy({ sender: 'params.from_address' })` to rename the group field too. Duplicate output names are errors.
+
+- `groupBy('params.from_address', 'params.date')` returns each distinct pair. This gives daily groups when the date field contains a calendar date. Timestamps group by their exact value.
+- `count()` counts all matching documents. With no grouping, `await piq.from(emails).count().exec()` returns an array such as `[{ count: 1280 }]`.
+- `min(path)` and `max(path)` use scalar sort order. `sum(path)` and `avg(path)` require numbers. File path parameters are text.
+- All field aggregates skip missing and null values. With no values, `sum` returns zero and the others return null. With no matching documents, a grouped query returns an empty array.
+- Use `scan`, `filter` and `search` to decide which documents to include. Use `having` with filter operators on aggregate names to decide which groups to keep.
+- Sort by a group path or an aggregate output name. Group paths in ascending order break ties and give the default order. Offset and limit apply to the resulting summaries.
+- Leave out `select` and `limitBy`. Use [per-group limits](#per-group-limits) when you want the original documents.
+
+A summary examines all matches even with a limit. Counting by path opens no files when every field comes from the path and the query has no filter or search. piq updates a running result for each group.
+
+## Per-group limits
+
+`limitBy(path, n)` keeps up to `n` rows per value. Use a positive integer. The sort decides which row is the first. Take this collection of releases, with files stored as `{package}/{version}.md`:
 
 | `params.package` | `params.version` | `frontmatter.date` | `frontmatter.status` |
 | --- | --- | --- | --- |
@@ -400,7 +428,7 @@ This query returns the latest release of each package:
 
 ```typescript
 .sort('frontmatter.date', 'desc')
-.uniqueBy('params.package')
+.limitBy('params.package', 1)
 .select('params.package', 'params.version')
 // { package: 'cli', version: '1.0.0-beta.1' }
 // { package: 'core', version: '1.1.0' }
@@ -409,29 +437,29 @@ This query returns the latest release of each package:
 - The rows stay in the order of the sort.
 - The query needs a `sort()`, and is an error without one. Rows that tie in the sort are in file path order, so add another sort key if a different one of them should be kept.
 - Text sorts by its characters, so version `1.9.0` sorts after `1.10.0`. Sort by a date to find the latest release.
-- With several fields, `uniqueBy()` keeps the first row for each combination of their values. `.uniqueBy('params.package', 'frontmatter.status')` returns the latest stable release and the latest beta of each package. Repeated calls add fields.
+- With a limit of one, `limitBy()` keeps the first row for each combination of their values. `.limitBy(['params.package', 'frontmatter.status'], 1)` returns the latest stable release and the latest beta of each package. Use one array for multiple fields.
 - You do not have to select the fields.
 - Wildcards such as `params.*` are an error, and so is a param that the path pattern does not have. `staticContent` has no path pattern, so it treats the param as missing from every item.
-- Values have to be equal, including their type and case. Lists are equal when they have the same items in the same order, so `uniqueBy()` does not look at each item of a list.
+- Values have to be equal, including their type and case. Lists are equal when they have the same items in the same order, so `limitBy()` does not look at each item of a list.
 - In `staticContent` and custom resolvers, an object such as a `URL` is compared by its text. A `Map`, a `Set` or an instance of a class without its own `toString()` is an error.
 
 ### Order of the steps
 
-It does not matter where you call `uniqueBy()` in the chain. piq always applies these steps in this order:
+It does not matter where you call `limitBy()` in the chain. piq always applies these steps in this order:
 
 1. `scan()`, `filter()` and `search()`
 2. `sort()`
-3. `uniqueBy()`
+3. `limitBy()`
 4. `offset()` and `limit()`
 
-A limit therefore counts the unique rows, so `.limit(10)` returns 10 packages.
+With a per-group limit of one, `.limit(10)` returns 10 packages.
 
-**The filter runs before `uniqueBy()`, so it changes which row is the first.** This query returns the latest beta of each package. `core` is in the result, although its latest release is stable:
+**The filter runs before `limitBy()`, so it changes which row is the first.** This query returns the latest beta of each package. `core` is in the result, although its latest release is stable:
 
 ```typescript
 .filter({ status: 'beta' })
 .sort('frontmatter.date', 'desc')
-.uniqueBy('params.package')
+.limitBy('params.package', 1)
 // cli 1.0.0-beta.1, core 2.0.0-beta.1
 ```
 
@@ -441,7 +469,7 @@ To find the packages whose latest release is a beta, filter the rows that the qu
 const latest = await piq
   .from(releases)
   .sort('frontmatter.date', 'desc')
-  .uniqueBy('params.package')
+  .limitBy('params.package', 1)
   .select('params.package', 'params.version', 'frontmatter.status')
   .exec()
 
@@ -459,18 +487,18 @@ Documents where the field is missing or null all have the same value, as in SQL.
 // The latest message of each thread, without messages that are not in a thread
 .filter({ thread: { exists: true } })
 .sort('frontmatter.date', 'desc')
-.uniqueBy('frontmatter.thread')
+.limitBy('frontmatter.thread', 1)
 ```
 
 `{ exists: true }` also leaves out documents where the field is an empty list. For a param in an optional part of the path, use `exists` in `scan()`.
 
-### Cost of unique rows
+### Cost of per-group limits
 
 The number of files that `fileMarkdown` opens depends on where the fields come from:
 
-| Sort and unique fields | Files that it opens |
+| Sort and group fields | Files that it opens |
 | --- | --- |
-| All of them are `params` or `file.path` | The first file of each value. When a filter or a search rejects the file, it opens more files of that value, in groups that get larger, until a file matches. With a `limit()`, it stops when it has enough rows |
+| All of them are `params` or `file.path` | Up to the requested number of files per value. When a filter or a search rejects the file, it opens more files of that value, in groups that get larger, until enough files match. With a `limit()`, it stops when it has enough rows |
 | The first sort key is a param, and another field is in the document | Every file that is left after the scan. With a `limit()`, it [stops early](#stopping-early) |
 | The first sort key is in the document | Every file that is left after the scan |
 
@@ -490,7 +518,7 @@ The queries in the first column also select the subject from the frontmatter. Wi
 
 ## Execution Notes
 
-- `select()` is required before `exec()`. Missing select throws at runtime.
+- Document queries require `select()` before `exec()`.
 - Repeated `scan()`, `filter()` and `search()` calls all have to match, even those on the same field.
 - `result()` returns `{ rows, warnings }`, where `warnings` is a list of messages from a [custom resolver](./resolvers.md#warnings-and-errors). `exec()` returns only the rows.
 - `single().exec()` returns the first row after the offset, or `undefined`.

@@ -122,9 +122,25 @@ let messages = try await mail.query()
 
 Piq has no index, so a search reads every file that the scan keeps. A query with a limit stops earlier if it has no sort, or only sorts by `params`.
 
-## Unique rows
+## Summaries
 
-`unique(by:)` keeps only the first row for each value of a field, in the order of the sort. This query returns the latest release of each package:
+```swift
+let rows = try await emails.query()
+    .groupBy("params.from_address", as: "sender")
+    .count()
+    .min("params.date", as: "first")
+    .max("params.date", as: "last")
+    .having("count", .greaterThan(10))
+    .sort("count", .descending)
+    .limit(10)
+    .rows(as: [String: DocumentValue].self)
+```
+
+Use `groupBy(["params.from_address", "params.date"])` for distinct pairs. `sum` and `avg` take numeric fields and also support `as:`. For document queries use `select("file.path", as: "source")` to rename a field. See [Summaries](../manual/query-pipeline.md#summaries).
+
+## Per-group limits
+
+`limitBy(path, n)` keeps up to `n` rows for each value of a field, in the order of the sort. This query returns the latest release of each package:
 
 ```swift
 struct Release: Decodable {
@@ -136,13 +152,13 @@ let releases = DocumentCollection(base: "releases", path: "{package}/{version}.m
 
 let latest = try await releases.query()
     .sort("frontmatter.date", .descending)
-    .unique(by: "params.package")
+    .limitBy("params.package", 1)
     .select("params.package", "params.version")
     .rows(as: Release.self)
 ```
 
 - The query needs a `sort`. Without one, it throws an error.
-- `.unique(by: "params.package", "frontmatter.status")` keeps the first row for each combination of values. It also takes an array, and several calls add fields.
+- `.limitBy(["params.package", "frontmatter.status"], 1)` keeps the first row for each combination of values.
 - You do not have to select the fields.
 - It applies after every scan, filter and search, and before the offset and the limit, wherever you call it. `.limit(10)` therefore returns 10 packages.
 - Documents where the field is missing or null all have the same value, so only the first of them is kept. Add a filter such as `.filter("thread", .exists())` to leave them out.
@@ -150,7 +166,7 @@ let latest = try await releases.query()
 
 A filter applies first, so it changes which row is kept. `.filter("status", .equals("beta"))` with the query above returns the latest beta of each package, also when the package has a newer stable release. To find the packages whose latest release is a beta, select `frontmatter.status` and filter the array that the query returns.
 
-When the sort and the unique fields all come from the path, piq opens far fewer files. See [Cost of unique rows](../manual/query-pipeline.md#cost-of-unique-rows).
+When the sort and the group fields all come from the path, piq opens far fewer files. See [Cost of per-group limits](../manual/query-pipeline.md#cost-of-per-group-limits).
 
 ## Pages of rows
 
@@ -209,7 +225,7 @@ result.rows       // [Message]
 result.warnings   // ["3 emails could not be loaded"]
 ```
 
-**The resolver fetches the records, and piq does the rest.** Piq applies every scan, filter and search, sorts, keeps the [unique rows](#unique-rows), applies the offset and the limit, and selects. The resolver above is therefore complete, although it does not look at the query.
+**The resolver fetches the records, and piq does the rest.** Piq applies every scan, filter and search, sorts, applies the [per-group limits](#per-group-limits), applies the offset and the limit, and selects. The resolver above is therefore complete, although it does not look at the query.
 
 - `fields` lists the full path of every field that the resolver has. A query that uses another field, such as `frontmatter.form`, is an error. Piq finds it before it calls the resolver.
 - A record groups its values in `params`, `frontmatter`, `body` and `file`. `scan` tests `params`, and `filter` tests `frontmatter`. Leave out a value that the record does not have.
@@ -224,11 +240,11 @@ result.warnings   // ["3 emails could not be loaded"]
 
 | Property | Contains |
 | --- | --- |
-| `fields` | The fields that the query selects, filters, sorts by or is unique by, and those that piq [searches](#search-the-text-of-records). Piq ignores the other values of a record |
+| `fields` | The fields that the query selects, filters, sorts by or groups by, and those that piq [searches](#search-the-text-of-records). Piq ignores the other values of a record |
 | `scan`, `filter` | A list of `Condition`, with one for each call. All of them have to match |
 | `search` | The text to search for, or nil. Several calls to `search` are joined with spaces |
 | `sort` | The path and direction of each sort key |
-| `limit` | The sum of the query's offset and limit, or nil when it needs every record. It is always nil when piq searches the records, and when the query uses `unique(by:)` |
+| `limit` | The sum of the query's offset and limit, or nil when it needs every record. It is always nil when piq searches the records, and when the query uses `limitBy` or a summary |
 
 This resolver lets the database search for the sender, and leaves every other condition to piq:
 
@@ -294,7 +310,7 @@ struct MailResolver: Resolver {
 }
 ```
 
-- The resolver has to apply every search, because piq does not search its records. Piq still applies the scan, the filter, the sort, the unique fields, the offset and the limit.
+- The resolver has to apply every search, because piq does not search its records. Piq still applies the scan, the filter, the sort, the group fields, the offset and the limit.
 - The database can follow other rules than piq, such as finding `codes` for `code`. Piq cannot check its results, so a record that it leaves out is missing from the rows.
 - `query.search` can contain phrases in double quotes. Convert the text if the database writes them in another way.
 - `query.fields` only contains `body.raw` when the query uses it outside the search, such as in `select`. The resolver does not need this field for a search.
