@@ -87,7 +87,8 @@ for (const days of [150, 1250]) {
         query: name,
         build: program,
         rows: stats.rows,
-        "dirs listed": stats.dirsListed,
+        // Builds of 1.2.0 and older do not count directories
+        "dirs listed": stats.dirsListed ?? "n/a",
         "files listed": stats.listed,
         opened: stats.opened,
         "median ms": summarise(stats.samples).median.toFixed(2),
