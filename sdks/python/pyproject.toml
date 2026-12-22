@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "piqit"
+dynamic = ["version"]
+description = "Query files and resolver records with piq"
+requires-python = ">=3.11"
+license = "MIT"
+
+[project.urls]
+Repository = "https://github.com/djgrant/piq"
+
+[tool.setuptools]
+packages = ["piqit"]
+
+[tool.setuptools.package-data]
+piqit = ["py.typed"]
