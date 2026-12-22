@@ -16,15 +16,8 @@ fn interpreter(root: &Path) -> PathBuf {
     }
 }
 
-pub fn command(config: &Path, output: &Path) -> Command {
+pub fn command(config: &Path) -> Command {
     let mut command = Command::new(interpreter(config.parent().unwrap()));
-    // Python can reuse stale bytecode after an edit that preserves a file's
-    // size and happens within a second. Read source even for imported modules.
-    let mut prefix = std::ffi::OsString::from("pycache_prefix=");
-    prefix.push(output);
-    command
-        .args(["-B", "-X"])
-        .arg(prefix)
-        .args(["-m", "piqit._generate"]);
+    command.args(["-B", "-m", "piqit._generate"]);
     command
 }
