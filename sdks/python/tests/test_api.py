@@ -1,10 +1,13 @@
+import asyncio
+import sqlite3
 import unittest
 from collections import UserDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import get_ident
+from threading import Barrier, get_ident
 from types import MappingProxyType
 
 from piqit import (
@@ -210,6 +213,55 @@ class Records(unittest.IsolatedAsyncioTestCase):
             if fn is not blocking:
                 with self.assertRaisesRegex(TypeError, "aio"):
                     q.all()
+
+    async def test_concurrent_sqlite_resolvers(self):
+        workers = 6
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(workers))
+        ready = Barrier(workers, timeout=10)
+        closed = []
+
+        def resolve(request):
+            owner = get_ident()
+            db = sqlite3.connect(":memory:")
+            cursor = db.execute("SELECT 1 UNION ALL SELECT 2")
+            ready.wait()
+
+            def rows():
+                try:
+                    for (value,) in cursor:
+                        yield {"params": {"id": value}}
+                finally:
+                    cursor.close()
+                    db.close()
+                    closed.append((owner, get_ident()))
+
+            return rows()
+
+        query = Resolver(["params.id"], resolve).select("params.id")
+        results = await asyncio.gather(*(query.aio.all() for _ in range(workers)))
+        self.assertEqual(results, [[{"id": 1}, {"id": 2}]] * workers)
+        self.assertEqual(len(closed), workers)
+        for owner, cleanup in closed:
+            self.assertEqual(owner, cleanup)
+
+    async def test_reused_nested_records(self):
+        def records(request):
+            record = {"params": {}, "frontmatter": {"items": [{"n": None}]}}
+            for i in range(3):
+                record["params"]["id"] = i
+                record["frontmatter"]["items"][0]["n"] = i
+                yield record
+
+        async def stream(request):
+            for record in records(request):
+                yield record
+
+        fields = ["params.id", "frontmatter.items"]
+        expected = [{"id": i, "items": [{"n": i}]} for i in range(3)]
+        query = Resolver(fields, records).select(*fields)
+        self.assertEqual(query.all(), expected)
+        self.assertEqual(await query.aio.all(), expected)
+        self.assertEqual(await Resolver(fields, stream).select(*fields).aio.all(), expected)
 
     async def test_generator_cleanup(self):
         threads = []
