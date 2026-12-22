@@ -4,8 +4,8 @@ piq's engine and command are written in Rust. Other languages describe collectio
 
 | Path | Defines | Run by |
 | --- | --- | --- |
-| `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript and Swift APIs |
-| `engine/records/cases.json` | How queries behave on the [records of a custom resolver](#custom-resolvers) | The Rust engine, directly and through the Swift API, and the TypeScript API |
+| `engine/*.json` | How queries behave | The Rust engine, directly and through the TypeScript, Python and Swift APIs |
+| `engine/records/cases.json` | How queries behave on the [records of a custom resolver](#custom-resolvers) | The Rust engine, directly and through the TypeScript, Python and Swift APIs |
 | `cli/cases.json` | What the `piq` command prints | The native command |
 | `projects/` | One project, described in each supported language | The native command |
 
@@ -474,6 +474,7 @@ The generator does not receive the query's `offset`. For `--offset 100 --limit 5
 | --- | --- |
 | `piq.config.ts`, `piq.config.js` | `config/generate.js` in `piqit`, run with Bun, or with Node.js when Bun is not installed |
 | `piq.config.swift` | The config itself, run by Swift's interpreter with the library in `sdks/swift` |
+| `piq.config.py` | `piqit._generate` in the [selected Python environment](../docs/manual/cli.md#python-configs) |
 | `piq.json` with `collections` | None |
 | `piq.json` with `generator` | Any command, such as `{ "generator": { "command": ["python3", "collections.py"] } }` |
 
