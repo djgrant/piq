@@ -97,15 +97,30 @@ fn query_records(request: &[u8]) -> Result<String, Error> {
         keys,
         records,
     } = parse(request)?;
+    run_records(
+        PrepareRequest {
+            fields,
+            searches,
+            query,
+            keys,
+        },
+        records.get(),
+    )
+}
+
+fn run_records(request: PrepareRequest, records: &str) -> Result<String, Error> {
+    let PrepareRequest {
+        fields,
+        searches,
+        query,
+        keys,
+    } = request;
     query.check_selection(keys)?;
-    let rows = RecordPlan::new(&fields, &query, searches)?.run(records.get())?;
+    let rows = RecordPlan::new(&fields, &query, searches)?.run(records)?;
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
 }
 
-/// Answers a request with JSON text.
-type Handler = fn(&[u8]) -> Result<String, Error>;
-
-fn respond(request: &[u8], handle: Handler) -> String {
+fn respond(request: &[u8], handle: impl FnOnce(&[u8]) -> Result<String, Error>) -> String {
     handle(request).unwrap_or_else(|error| {
         let mut fields = vec![("message".to_owned(), Value::String(error.message))];
         fields.extend(
@@ -120,7 +135,11 @@ fn respond(request: &[u8], handle: Handler) -> String {
 /// # Safety
 ///
 /// `request` must point to `length` readable bytes.
-unsafe fn call(request: *const u8, length: usize, handle: Handler) -> *mut c_char {
+unsafe fn call(
+    request: *const u8,
+    length: usize,
+    handle: impl FnOnce(&[u8]) -> Result<String, Error> + std::panic::UnwindSafe,
+) -> *mut c_char {
     let request = std::slice::from_raw_parts(request, length);
     // A panic must not unwind into the calling language
     let response = std::panic::catch_unwind(|| respond(request, handle))
@@ -154,6 +173,23 @@ pub unsafe extern "C" fn piq_prepare_records(request: *const u8, length: usize) 
 #[no_mangle]
 pub unsafe extern "C" fn piq_query_records(request: *const u8, length: usize) -> *mut c_char {
     call(request, length, query_records)
+}
+
+/// # Safety
+///
+/// Both pointers must be readable for their respective lengths.
+#[no_mangle]
+pub unsafe extern "C" fn piq_run_records(
+    request: *const u8,
+    length: usize,
+    records: *const u8,
+    records_length: usize,
+) -> *mut c_char {
+    call(request, length, |request| {
+        let bytes = std::slice::from_raw_parts(records, records_length);
+        let text = std::str::from_utf8(bytes).map_err(|e| Error::new(e.to_string()))?;
+        run_records(parse(request)?, text)
+    })
 }
 
 /// # Safety
@@ -251,6 +287,28 @@ mod tests {
             call_function(piq_query_records, &request),
             r#"{"rows":[{"id":"2"}]}"#
         );
+    }
+
+    #[test]
+    fn runs_records_from_a_separate_buffer() {
+        let request = br#"{"fields":["params.id"],"query":{"select":["params.id"]}}"#;
+        let run = |records: &[u8]| unsafe {
+            let response = piq_run_records(
+                request.as_ptr(),
+                request.len(),
+                records.as_ptr(),
+                records.len(),
+            );
+            let text = CStr::from_ptr(response).to_str().unwrap().to_owned();
+            piq_free(response);
+            text
+        };
+        assert_eq!(
+            run(br#"[{"params":{"id":42}}]"#),
+            r#"{"rows":[{"params.id":42}]}"#
+        );
+        assert!(run(b"[] []").contains("trailing characters"));
+        assert!(run(&[0xff]).contains("utf-8"));
     }
 
     #[test]
