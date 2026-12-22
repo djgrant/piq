@@ -37,6 +37,11 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
+    def test_config_rejects_queries(self) -> None:
+        posts = piqit.Collection(base=".", path="{slug}.md")
+        with self.assertRaisesRegex(TypeError, "posts"):
+            piqit.define_config(posts=posts.filter(status="published"))
+
     def test_shared_project(self) -> None:
         for flags in [
             ["--schema"],
