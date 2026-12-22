@@ -14,6 +14,8 @@ use std::collections::HashMap;
 #[serde(rename_all = "lowercase")]
 pub enum Aggregate {
     Count,
+    #[serde(rename = "countAs")]
+    CountAs(String),
     Min(String),
     Max(String),
     Sum(String),
@@ -24,6 +26,7 @@ impl Aggregate {
     fn parts(&self) -> (&str, Option<&str>) {
         match self {
             Self::Count => ("count", None),
+            Self::CountAs(name) => (name, None),
             Self::Min(p) => ("min", Some(p)),
             Self::Max(p) => ("max", Some(p)),
             Self::Sum(p) => ("sum", Some(p)),
@@ -107,6 +110,9 @@ impl Summary {
                     None => format!("{op}_{last}"),
                 }
             } else {
+                if op.contains('=') {
+                    return Err(Error::new(format!("Invalid output name '{op}'")));
+                }
                 op.to_owned()
             };
             if name.is_empty() || name.contains('.') || names.contains(&name) {
@@ -268,7 +274,7 @@ enum State {
 impl State {
     fn new(op: &Aggregate, index: usize) -> Self {
         match op {
-            Aggregate::Count => Self::Count(0),
+            Aggregate::Count | Aggregate::CountAs(_) => Self::Count(0),
             Aggregate::Min(_) | Aggregate::Max(_) => Self::Extreme {
                 index,
                 direction: if matches!(op, Aggregate::Min(_)) {
