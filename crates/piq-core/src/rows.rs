@@ -91,7 +91,7 @@ impl Rows {
         self.rows.is_empty()
     }
 
-    /// Checks actual wildcard fields before flattening CLI rows.
+    /// Checks for name conflicts after expanding wildcards across all result rows.
     pub fn check_expanded_names(&self) -> Result<(), crate::Error> {
         if !self.columns.iter().any(|c| c.spread) {
             return Ok(());

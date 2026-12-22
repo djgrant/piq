@@ -38,7 +38,12 @@ class MultipleRowsError(LookupError):
 
 @dataclass(frozen=True)
 class Request:
-    """The query a resolver can apply before piq processes its records."""
+    """The fields and query conditions for a resolver.
+
+    Only stop at limit if you have applied all filters, sorting and any
+    search you handle. The limit includes the offset. None means the
+    resolver must return all potential matches.
+    """
 
     fields: tuple[str, ...]
     scan: Mapping[str, Any]
@@ -125,7 +130,8 @@ class Query(ABC):
         return self._where("having", Q(*conditions, **fields))
 
     def search(self, text: str) -> Self:
-        # Joining two invalid searches can hide a blank search or close a quote.
+        # Check each search before joining them. Otherwise a second search
+        # can hide an empty term or close an unmatched quote.
         spaces = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
         parts = [self._data["search"], text] if "search" in self._data else [text]
         for part in parts:
@@ -326,8 +332,8 @@ class Collection(Query):
 class Resolver(Query):
     """Fetch candidate records after piq validates the query.
 
-    With name keys, piq rejects wildcard selections that could overlap
-    other namespaces before calling resolve. Use keys("path") to combine them.
+    With name keys, piq rejects possible wildcard conflicts before calling
+    resolve. Use keys("path") to keep the full names instead.
     """
 
     fields: Sequence[str]

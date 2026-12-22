@@ -23,8 +23,13 @@
  *   }
  *
  * Add "keys": "name" to name the values in a row by the last part of their
- * path, such as "slug". It is an error to select paths that can have the same
- * name, which includes a wildcard beside a path from another namespace.
+ * path, such as "slug". By default piq rejects possible name conflicts before
+ * reading files, including a wildcard beside a path from another namespace.
+ *
+ * For file queries with "keys": "name", add "dynamicNames": true next to
+ * "keys" to check wildcard conflicts against the fields in the result. For
+ * example, you can select "params.slug" and "frontmatter.*" together unless
+ * the wildcard includes "slug". Explicit names must still be distinct.
  *
  * Add a "search" to the query to find text, such as "search": "door code".
  *

@@ -15,7 +15,7 @@ struct Request {
     query: Query,
     #[serde(default)]
     keys: Keys,
-    /// Python can check wildcard names after the files have been read.
+    /// Check wildcard conflicts against the fields in the result.
     #[serde(default, rename = "dynamicNames")]
     dynamic_names: bool,
 }
