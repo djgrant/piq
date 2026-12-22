@@ -13,10 +13,7 @@ pub struct Query {
     pub filter: Conditions,
     /// Words that a document has to contain in its params, its frontmatter or its
     /// body, such as `door code`. Double quotes find a phrase
-    #[serde(
-        deserialize_with = "present_text",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
     /// Paths to return, such as `params.slug` or `frontmatter.*`
     pub select: Vec<String>,
@@ -51,11 +48,6 @@ fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Optio
     T::deserialize(d).map(Some)
 }
 
-/// Rejects null. Ignoring it would return documents that a search leaves out.
-fn present_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    String::deserialize(deserializer).map(Some)
-}
-
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SortKey {
@@ -80,29 +72,62 @@ pub fn split_alias(input: &str) -> (Option<&str>, &str) {
 }
 
 impl Query {
-    pub fn check_selection(&self, flat: bool) -> Result<(), crate::Error> {
-        let mut names = std::collections::HashSet::new();
-        let mut wildcard = false;
-        let mut aliased = false;
+    /// Checks the output names before execution. Swift decodes a fixed row
+    /// shape, so it also rejects wildcards that could overlap in a future row.
+    pub fn check_selection(&self, keys: crate::Keys) -> Result<(), crate::Error> {
+        self.validate_names(keys, true)
+    }
+
+    /// The CLI checks wildcard names when it has the expanded rows.
+    pub fn check_explicit_names(&self) -> Result<(), crate::Error> {
+        self.validate_names(crate::Keys::Name, false)
+    }
+
+    fn validate_names(
+        &self,
+        keys: crate::Keys,
+        strict_wildcards: bool,
+    ) -> Result<(), crate::Error> {
+        let mut names = std::collections::HashMap::new();
+        let mut wildcard = None;
+        let mut namespaces = std::collections::HashSet::new();
         for field in &self.select {
             let (alias, path) = split_alias(field);
-            wildcard |= path.ends_with(".*");
-            aliased |= alias.is_some();
-            let name = alias.unwrap_or_else(|| {
-                if flat {
-                    path.rsplit('.').next().unwrap()
-                } else {
-                    path
-                }
-            });
-            if alias.is_some_and(|a| a.is_empty() || a == "*" || !path.contains('.'))
-                || (wildcard && aliased)
-                || (!names.insert(name) && (flat || aliased))
-            {
+            let (namespace, part) = path.split_once('.').unwrap_or(("", path));
+            if alias.is_some_and(|a| {
+                a.is_empty()
+                    || a == "*"
+                    || namespace.is_empty()
+                    || namespace.contains('=')
+                    || part.is_empty()
+                    || path.ends_with(".*")
+            }) {
                 return Err(crate::Error::new(format!(
-                    "Duplicate or invalid output name '{name}'"
+                    "Invalid aliased selection '{field}'"
                 )));
             }
+            let name = match (alias, keys) {
+                (Some(alias), _) => alias,
+                (None, crate::Keys::Path) => path,
+                (None, crate::Keys::Name) => path.rsplit('.').next().unwrap(),
+            };
+            if keys == crate::Keys::Name && strict_wildcards {
+                namespaces.insert(if alias.is_some() { "" } else { namespace });
+                if part == "*" {
+                    wildcard = Some(path)
+                }
+            }
+            if part == "*" {
+                continue;
+            }
+            if let Some(previous) = names.insert(name, field) {
+                if previous != field || alias.is_some() {
+                    return Err(crate::Error::new(format!("'{previous}' and '{field}' can have the same name in a row. Choose distinct aliases")));
+                }
+            }
+        }
+        if let Some(path) = wildcard.filter(|_| namespaces.len() > 1) {
+            return Err(crate::Error::new(format!("'{path}' and other fields can have the same name in a row. Name rows by path instead")));
         }
         Ok(())
     }

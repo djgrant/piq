@@ -50,7 +50,7 @@ impl Summary {
             if q.having.is_some() {
                 return Err(Error::new("having requires an aggregate"));
             }
-            q.check_selection(false)?;
+            q.check_selection(crate::Keys::Path)?;
             return Ok(None);
         }
         if !q.select.is_empty() || q.limit_by.is_some() {
@@ -116,7 +116,7 @@ impl Summary {
         let aggregate_index =
             |name: &str| names.iter().position(|n| n == name).filter(|i| *i >= keys);
         let having = if let Some(h) = &q.having {
-            h.check(Stage::Filter).map_err(Error::new)?;
+            h.check(Stage::Having).map_err(Error::new)?;
             if aggregates.is_empty() {
                 return Err(Error::new("having requires an aggregate"));
             }

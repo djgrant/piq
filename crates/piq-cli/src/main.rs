@@ -90,6 +90,7 @@ fn run() -> Result<ExitCode> {
             )
         }
     };
+    rows.check_expanded_names()?;
     print(&output::render(&rows, format)?)
 }
 

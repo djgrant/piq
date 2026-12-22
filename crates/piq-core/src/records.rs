@@ -79,15 +79,18 @@ type Values = Vec<Option<Value>>;
 
 // Decode each record directly into the accumulator. A count over a large
 // resolver response should not allocate a second copy of the entire input.
-struct Records<F>(F);
-impl<'de, F: FnMut(Record) -> Result<(), Error>> serde::de::Visitor<'de> for Records<F> {
+struct Records<'a, F>(F, &'a mut Option<Error>);
+impl<'de, F: FnMut(Record) -> Result<(), Error>> serde::de::Visitor<'de> for Records<'_, F> {
     type Value = ();
     fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("a sequence of records")
     }
     fn visit_seq<A: serde::de::SeqAccess<'de>>(mut self, mut seq: A) -> Result<(), A::Error> {
         while let Some(record) = seq.next_element()? {
-            (self.0)(record).map_err(serde::de::Error::custom)?;
+            if let Err(error) = (self.0)(record) {
+                *self.1 = Some(error);
+                return Err(serde::de::Error::custom("query failed"));
+            }
         }
         Ok(())
     }
@@ -224,20 +227,26 @@ impl RecordPlan {
         let mut input = serde_json::Deserializer::from_str(records);
         let mut groups = self.summary.as_ref().map(|s| s.groups());
         let mut found: Vec<Values> = vec![];
-        let visit = Records(|mut record: Record| {
-            let values = self.fields.iter().map(|path| record.take(path)).collect();
-            if self.matches(&values) && self.contains_search(&values)? {
-                if let Some(groups) = &mut groups {
-                    groups.push(|i| self.value(&self.select[i], &values))?;
-                } else {
-                    found.push(values);
+        let mut query_error = None;
+        let visit = Records(
+            |mut record: Record| {
+                let values = self.fields.iter().map(|path| record.take(path)).collect();
+                if self.matches(&values) && self.contains_search(&values)? {
+                    if let Some(groups) = &mut groups {
+                        groups.push(|i| self.value(&self.select[i], &values))?;
+                    } else {
+                        found.push(values);
+                    }
                 }
-            }
-            Ok(())
-        });
+                Ok(())
+            },
+            &mut query_error,
+        );
         serde::Deserializer::deserialize_seq(&mut input, visit)
             .and_then(|_| input.end())
-            .map_err(|e| Error::new(format!("Invalid records: {e}")))?;
+            .map_err(|e| {
+                query_error.unwrap_or_else(|| Error::new(format!("Invalid records: {e}")))
+            })?;
 
         if let Some(groups) = groups {
             return groups.finish();

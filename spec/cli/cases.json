@@ -1995,5 +1995,34 @@
     "stderrContains": [
       "--limit-by path:1"
     ]
+  },
+  {
+    "name": "distinct wildcard namespaces expand before collision checks",
+    "args": [
+      "notes",
+      "--select",
+      "params.*,frontmatter.*",
+      "--limit",
+      "1"
+    ],
+    "stdoutContains": [
+      "\"slug\":\"first-note\"",
+      "\"title\":\"First Note\""
+    ]
+  },
+  {
+    "name": "raw summary requires one column",
+    "args": [
+      "notes",
+      "--count",
+      "--group-by",
+      "params.year",
+      "--raw"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderrContains": [
+      "one summary column"
+    ]
   }
 ]

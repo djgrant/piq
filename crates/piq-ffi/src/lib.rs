@@ -56,8 +56,7 @@ fn query(request: &[u8]) -> Result<String, Error> {
         query,
         keys,
     } = parse(request)?;
-    check_names(&query.select, keys)?;
-    query.check_selection(keys == Keys::Name)?;
+    query.check_selection(keys)?;
     let rows = Plan::new(&root, &collection, &query)?.run()?;
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
 }
@@ -69,8 +68,7 @@ fn prepare_records(request: &[u8]) -> Result<String, Error> {
         query,
         keys,
     } = parse(request)?;
-    check_names(&query.select, keys)?;
-    query.check_selection(keys == Keys::Name)?;
+    query.check_selection(keys)?;
     let plan = RecordPlan::new(&fields, &query, searches)?;
     let prepared = serde_json::json!({
         "fields": plan.fields(),
@@ -87,38 +85,9 @@ fn query_records(request: &[u8]) -> Result<String, Error> {
         keys,
         records,
     } = parse(request)?;
-    check_names(&query.select, keys)?;
-    query.check_selection(keys == Keys::Name)?;
+    query.check_selection(keys)?;
     let rows = RecordPlan::new(&fields, &query, searches)?.run(records.get())?;
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
-}
-
-/// Rejects paths that could replace each other's value in a row that names its
-/// values by [`Keys::Name`]. The names in a wildcard depend on the document, so it
-/// can only join its own namespace.
-fn check_names(select: &[String], keys: Keys) -> Result<(), Error> {
-    if keys == Keys::Path {
-        return Ok(());
-    }
-    fn split(path: &str) -> (&str, &str) {
-        match piq_core::split_alias(path) {
-            (Some(alias), _) => ("", alias),
-            _ => path.rsplit_once('.').unwrap_or(("", path)),
-        }
-    }
-    for (i, path) in select.iter().enumerate() {
-        let (namespace, name) = split(path);
-        for other in &select[..i] {
-            let (other_namespace, other_name) = split(other);
-            let may_match = name == other_name || name == "*" || other_name == "*";
-            if namespace != other_namespace && may_match {
-                return Err(Error::new(format!(
-                    "'{other}' and '{path}' can have the same name in a row. Name rows by path instead"
-                )));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Answers a request with JSON text.
