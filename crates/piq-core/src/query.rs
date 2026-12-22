@@ -112,7 +112,13 @@ impl Query {
                 (None, crate::Keys::Name) => path.rsplit('.').next().unwrap(),
             };
             if keys == crate::Keys::Name && strict_wildcards {
-                namespaces.insert(if alias.is_some() { "" } else { namespace });
+                // A wildcard keeps "a.b" intact, but selecting it separately
+                // yields "b", which can overwrite a different field.
+                namespaces.insert(if alias.is_some() || part.contains('.') {
+                    ""
+                } else {
+                    namespace
+                });
                 if part == "*" {
                     wildcard = Some(path)
                 }

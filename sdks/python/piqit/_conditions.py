@@ -92,7 +92,7 @@ class Q:
             c._condition if isinstance(c, Q) else {k: _test(v) for k, v in c.items()}
             for c in conditions
         ]
-        if fields:
+        if fields or not parts:
             parts.append({k: _test(v) for k, v in fields.items()})
         object.__setattr__(
             self, "_condition", parts[0] if len(parts) == 1 else {"all": parts}
