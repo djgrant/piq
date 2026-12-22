@@ -321,7 +321,8 @@ class Records(unittest.IsolatedAsyncioTestCase):
 
     def test_empty_conditions(self):
         users = Resolver(["params.id"], lambda r: [{"params": {"id": "a"}}])
-        query = users.scan(**{}).filter(**{}).select("params.id")
+        fields = {}
+        query = users.scan(**fields).filter(**fields).select("params.id")
         self.assertEqual(query.one(), {"id": "a"})
 
     def test_preparation(self):
