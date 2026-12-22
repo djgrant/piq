@@ -268,7 +268,9 @@ class AsyncQuery:
     ) -> Any:
         convert = _decoder(model, decode)
         rows = await self._query._arows()
-        return await asyncio.to_thread(_decode, rows, convert)
+        return (
+            rows if convert is None else await asyncio.to_thread(_decode, rows, convert)
+        )
 
     @overload
     async def first(self) -> Row | None: ...
@@ -282,6 +284,8 @@ class AsyncQuery:
     ) -> Any:
         convert = _decoder(model, decode)
         rows = await self._query._cap(1)._arows()
+        if convert is None:
+            return _single(rows, None, False)
         return await asyncio.to_thread(_single, rows, convert, False)
 
     @overload
@@ -296,6 +300,8 @@ class AsyncQuery:
     ) -> Any:
         convert = _decoder(model, decode)
         rows = await self._query._cap(2)._arows()
+        if convert is None:
+            return _single(rows, None, True)
         return await asyncio.to_thread(_single, rows, convert, True)
 
 
@@ -353,7 +359,7 @@ class Resolver(Query):
 
     def _start(
         self,
-    ) -> tuple[list[Record] | AsyncIterable[Record] | Awaitable[Records], int | None]:
+    ) -> tuple[list[Row] | AsyncIterable[Record] | Awaitable[Records], _Batch]:
         prepared = _engine.prepare_records(self._payload())
         data = deepcopy(self._data)
         summary = data.get("groupBy") or data.get("aggregates")
@@ -369,16 +375,12 @@ class Resolver(Query):
         limit = request.limit
         if limit and (request.scan or request.filter or request.sort):
             limit = None
+        batch = _Batch(self._payload(), request.fields, limit)
         records = self.resolve(request)
         if isinstance(records, (AsyncIterable, Awaitable)):
-            return records, limit
+            return records, batch
         # A cursor can be tied to the thread that called the resolver.
-        return _collect(records, limit), limit
-
-    def _finish(self, batch: list[Record]) -> list[Row]:
-        response = _engine.query_records({**self._payload(), "records": batch})
-        rows: list[Row] = response["rows"]
-        return rows
+        return batch.collect(records), batch
 
     def _rows(self) -> list[Row]:
         records, _ = self._start()
@@ -388,48 +390,106 @@ class Resolver(Query):
             raise TypeError(
                 "Use await query.aio.all(), first() or one() with an async resolver"
             )
-        return self._finish(records)
+        return records
 
     async def _arows(self) -> list[Row]:
-        records, limit = await asyncio.to_thread(self._start)
+        records, batch = await asyncio.to_thread(self._start)
         if isinstance(records, Awaitable):
             resolved = await records
-            if isinstance(resolved, AsyncIterable):
-                records = resolved
+            if not isinstance(resolved, AsyncIterable):
+                return await asyncio.to_thread(batch.collect, resolved)
+            records = resolved
+        if not isinstance(records, AsyncIterable):
+            return records
+        iterator = aiter(records)
+        try:
+            if batch.limit != 0:
+                async for record in iterator:
+                    batch.append(record)
+                    if batch.size == batch.limit:
+                        break
+                    if batch.size % _CHUNK_SIZE == 0:
+                        await asyncio.sleep(0)
+        finally:
+            if close := getattr(iterator, "aclose", None):
+                await close()
+        return await asyncio.to_thread(batch.finish)
+
+
+_CHUNK_SIZE = 256
+
+
+class _Batch:
+    def __init__(
+        self, request: dict[str, Any], fields: tuple[str, ...], limit: int | None
+    ):
+        self.request = request
+        self.limit = limit
+        self.data = bytearray(b"[")
+        self.size = 0
+        self.keep: dict[str, set[str]] = {}
+        unused = set(request["fields"]).difference(fields)
+        self.project = bool(unused)
+        for path in fields:
+            namespace, name = path.split(".", 1)
+            self.keep.setdefault(namespace, set()).add(name)
+        self.complete = self.keep.keys() - {path.split(".", 1)[0] for path in unused}
+
+    def _project(self, record: Record) -> Record:
+        if type(record) is dict:
+            if record.keys() <= self.complete:
+                return record
+        elif not isinstance(record, Mapping):
+            return record
+        # Resolvers can already restrict their output to the requested
+        # fields. Copy only when there is data to remove.
+        result: dict[str, Any] | None = None
+        for namespace, values in record.items():
+            if type(values) is not dict and not isinstance(values, Mapping):
+                # Rust still checks the shape of unselected namespaces.
+                continue
+            names = self.keep.get(namespace)
+            if names and values.keys() <= names:
+                continue
+            if result is None:
+                result = dict(record)
+            if names:
+                result[namespace] = {k: values[k] for k in names if k in values}
             else:
-                records = await asyncio.to_thread(_collect, resolved, limit)
-        if isinstance(records, AsyncIterable):
-            batch: list[Record] = []
-            iterator = aiter(records)
+                del result[namespace]
+        return record if result is None else result
+
+    def append(self, record: Record) -> None:
+        # Encode before advancing the iterator. Its next yield may mutate
+        # any nested value, even inside a read-only mapping view.
+        if self.size:
+            self.data.extend(b",")
+        self.data.extend(
+            _engine.encode(self._project(record) if self.project else record).encode()
+        )
+        self.size += 1
+
+    def collect(self, records: Iterable[Record]) -> list[Row]:
+        if isinstance(records, (list, tuple)):
+            end = len(records) if self.limit is None else min(self.limit, len(records))
+            # Bound the time the JSON encoder can hold the GIL in one call.
+            for start in range(0, end, _CHUNK_SIZE):
+                chunk = records[start : min(start + _CHUNK_SIZE, end)]
+                if start:
+                    self.data.extend(b",")
+                values = [self._project(r) for r in chunk] if self.project else chunk
+                self.data.extend(_engine.encode(values)[1:-1].encode())
+        else:
+            iterator = iter(records)
             try:
-                if limit != 0:
-                    async for record in iterator:
-                        batch.append(_snapshot(record))
-                        if len(batch) == limit:
-                            break
+                for record in islice(iterator, self.limit):
+                    self.append(record)
             finally:
-                if close := getattr(iterator, "aclose", None):
-                    await close()
-            records = batch
-        return await asyncio.to_thread(self._finish, records)
+                if close := getattr(iterator, "close", None):
+                    close()
+        return self.finish()
 
-
-def _collect(records: Iterable[Record], limit: int | None) -> list[Record]:
-    if isinstance(records, (list, tuple)):
-        return list(islice(records, limit))
-    iterator = iter(records)
-    try:
-        return [_snapshot(record) for record in islice(iterator, limit)]
-    finally:
-        if close := getattr(iterator, "close", None):
-            close()
-
-
-def _snapshot(value: Any) -> Any:
-    # The next yield can mutate any nested container, including a read-only
-    # view of a mutable mapping.
-    if isinstance(value, Mapping):
-        return {key: _snapshot(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_snapshot(item) for item in value]
-    return value
+    def finish(self) -> list[Row]:
+        self.data.extend(b"]")
+        rows: list[Row] = _engine.query_records(self.request, self.data)["rows"]
+        return rows

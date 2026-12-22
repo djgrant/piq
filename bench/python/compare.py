@@ -27,7 +27,9 @@ def workload(binding, case):
         def run():
             if binding == "ctypes":
                 engine.prepare_records(request)
-                return engine.query_records(dict(request, records=records))["rows"]
+                return engine.query_records(
+                    request, bytearray(engine.encode(records), "utf-8")
+                )["rows"]
             engine.prepare(fields, fields)
             return engine.records(fields, fields, records)
 

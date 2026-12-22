@@ -145,7 +145,7 @@ List concrete paths in `fields`. Return or yield records grouped by namespace. U
 
 For a synchronous resolver returning a synchronous iterator, `.aio` calls the resolver, reads the iterator and closes it on the same worker thread. This lets you open a SQLite cursor in the callback. If you use an async callback, keep thread-bound resources inside the code that consumes them.
 
-You can reuse a dictionary in a generator. piq copies nested record values before requesting the next item. It buffers the records for Rust to process.
+You can reuse a dictionary in a generator. piq encodes each record before requesting the next item. It buffers the encoded records until Rust runs the query. Return only the fields in `request.fields` to reduce the work your resolver does.
 
 piq validates a query before calling your resolver. Use `request.fields` to fetch the required values. You can inspect `request.scan`, `request.filter`, `request.sort` and `request.search` to narrow the results. Return every possible match. Rust applies the final filters, ordering and pagination.
 

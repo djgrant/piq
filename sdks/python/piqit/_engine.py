@@ -1,7 +1,7 @@
 import ctypes
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -27,29 +27,46 @@ def _serialize(value: object) -> dict[Any, Any]:
     raise TypeError(f"{type(value).__name__} is not JSON serializable")
 
 
-def _bind(name: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
+encode = json.JSONEncoder(
+    ensure_ascii=False, allow_nan=False, default=_serialize, separators=(",", ":")
+).encode
+
+
+def _bind(name: str, buffers: int = 1) -> Any:
     function = getattr(_engine, name)
-    function.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+    function.argtypes = [ctypes.c_char_p, ctypes.c_size_t] * buffers
     # c_char_p would copy the string and lose the pointer we need to free.
     function.restype = ctypes.c_void_p
-
-    def call(request: dict[str, Any]) -> dict[str, Any]:
-        data = json.dumps(
-            request, ensure_ascii=False, allow_nan=False, default=_serialize
-        ).encode()
-        pointer = function(data, len(data))
-        try:
-            response = ctypes.string_at(pointer)
-        finally:
-            _engine.piq_free(pointer)
-        result: dict[str, Any] = json.loads(response)
-        if "error" in result:
-            raise QueryError(**result["error"])
-        return result
-
-    return call
+    return function
 
 
-query = _bind("piq_query")
-prepare_records = _bind("piq_prepare_records")
-query_records = _bind("piq_query_records")
+_query = _bind("piq_query")
+_prepare = _bind("piq_prepare_records")
+_run = _bind("piq_run_records", 2)
+
+
+def _call(function: Any, request: dict[str, Any], *args: Any) -> dict[str, Any]:
+    data = encode(request).encode()
+    pointer = function(data, len(data), *args)
+    try:
+        response = ctypes.string_at(pointer)
+    finally:
+        _engine.piq_free(pointer)
+    result: dict[str, Any] = json.loads(response)
+    if "error" in result:
+        raise QueryError(**result["error"])
+    return result
+
+
+def query(request: dict[str, Any]) -> dict[str, Any]:
+    return _call(_query, request)
+
+
+def prepare_records(request: dict[str, Any]) -> dict[str, Any]:
+    return _call(_prepare, request)
+
+
+def query_records(request: dict[str, Any], records: bytearray) -> dict[str, Any]:
+    # Borrow the completed JSON array for the duration of this call.
+    buffer = (ctypes.c_char * len(records)).from_buffer(records)
+    return _call(_run, request, buffer, len(records))
