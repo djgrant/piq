@@ -1,9 +1,11 @@
 import unittest
+from collections import UserDict
 from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import get_ident
+from types import MappingProxyType
 
 from piqit import (
     Collection,
@@ -208,6 +210,35 @@ class Records(unittest.IsolatedAsyncioTestCase):
             if fn is not blocking:
                 with self.assertRaisesRegex(TypeError, "aio"):
                     q.all()
+
+    async def test_generator_limits(self):
+        def records(request):
+            for i in range(3):
+                yield UserDict(params=MappingProxyType({"id": str(i)}))
+            self.fail("Fetched beyond the offset and limit")
+
+        async def stream(request):
+            for row in records(request):
+                yield row
+
+        q = Resolver(["params.id"], records).select("params.id")
+        self.assertEqual(q.offset(2).first(), {"id": "2"})
+        with self.assertRaises(MultipleRowsError):
+            q.offset(1).one()
+        for fn in (stream, records):
+            q = Resolver(["params.id"], fn).select("params.id")
+            self.assertEqual(await q.offset(2).aio.first(), {"id": "2"})
+            with self.assertRaises(MultipleRowsError):
+                await q.offset(1).aio.one()
+
+    async def test_later_records_can_match(self):
+        async def stream(request):
+            for i in range(3):
+                yield {"params": {"id": str(i)}}
+
+        q = Resolver(["params.id"], stream).select("params.id")
+        self.assertEqual(await q.sort("-params.id").aio.first(), {"id": "2"})
+        self.assertEqual(await q.scan(id="2").aio.first(), {"id": "2"})
 
     def test_preparation(self):
         requests = []

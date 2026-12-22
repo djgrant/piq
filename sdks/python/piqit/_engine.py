@@ -1,8 +1,9 @@
 import ctypes
 import json
 import sys
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 
 class QueryError(ValueError):
@@ -20,6 +21,12 @@ _engine.piq_free.argtypes = [ctypes.c_void_p]
 _engine.piq_free.restype = None
 
 
+def _serialize(value: object) -> dict[Any, Any]:
+    if isinstance(value, Mapping):
+        return dict(value)
+    raise TypeError(f"{type(value).__name__} is not JSON serializable")
+
+
 def _bind(name: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     function = getattr(_engine, name)
     function.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
@@ -27,7 +34,9 @@ def _bind(name: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
     function.restype = ctypes.c_void_p
 
     def call(request: dict[str, Any]) -> dict[str, Any]:
-        data = json.dumps(request, ensure_ascii=False, allow_nan=False).encode()
+        data = json.dumps(
+            request, ensure_ascii=False, allow_nan=False, default=_serialize
+        ).encode()
         pointer = function(data, len(data))
         try:
             response = ctypes.string_at(pointer)
