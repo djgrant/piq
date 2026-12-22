@@ -1,5 +1,11 @@
 # piqit
 
+## 2.1.0
+
+### Minor Changes
+
+- db8aa01: Query collections from Python and share them with the CLI through `piq.config.py`.
+
 ## 2.0.0
 
 ### Major Changes
