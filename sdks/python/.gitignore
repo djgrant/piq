@@ -1,0 +1,10 @@
+.venv/
+build/
+*.egg-info/
+piqit/libpiq.dylib
+piqit/libpiq.so
+piqit/piq.dll
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
