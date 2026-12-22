@@ -1,7 +1,5 @@
 # piq
 
-[![Experimental](https://img.shields.io/badge/status-experimental-orange.svg)](https://github.com/djgrant/piq)
-
 A document-based, cost-aware query interface, with a Rust core and a TypeScript SDK.
 
 ## What is piq?
