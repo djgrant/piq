@@ -211,6 +211,21 @@ class Records(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(TypeError, "aio"):
                     q.all()
 
+    async def test_generator_cleanup(self):
+        threads = []
+
+        def resolve(request):
+            threads.append(get_ident())
+            try:
+                yield {"params": {"id": "a"}}
+            finally:
+                threads.append(get_ident())
+
+        users = Resolver(["params.id"], resolve)
+        await users.select("params.id").aio.first()
+        self.assertNotEqual(threads[0], get_ident())
+        self.assertEqual(threads, [threads[0], threads[0]])
+
     async def test_generator_limits(self):
         def records(request):
             for i in range(3):
