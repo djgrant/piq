@@ -8,6 +8,9 @@ import sys
 import tempfile
 import time
 import unittest
+import venv
+
+import piqit
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECTS = ROOT / "spec/projects"
@@ -61,6 +64,25 @@ config = define_config(users=Resolver(fields=["params.id", "frontmatter.name"], 
         )
         self.assertEqual(json.loads(output), {"key": 2, "name": "Alice"})
         self.assertEqual(json.loads(self.piq("users", "--count")), {"count": 3})
+
+    def test_interpreter_precedence(self) -> None:
+        self.config.write_text("""
+from pathlib import Path
+import sys
+from piqit import Collection, define_config
+
+config = define_config(notes=Collection(base=".", path="{slug}.md", fields=[Path(sys.prefix).name]))
+""")
+        self.env["PYTHONPATH"] = str(Path(piqit.__file__).parent.parent)
+        self.env.pop("PIQ_PYTHON")
+        self.env.pop("VIRTUAL_ENV", None)
+        venv.create(self.root / ".venv", symlinks=os.name != "nt")
+        venv.create(self.root / "active", symlinks=os.name != "nt")
+        self.assertIn(".venv", self.piq("notes", "--schema"))
+        self.env["VIRTUAL_ENV"] = str(self.root / "active")
+        self.assertIn("active", self.piq("notes", "--schema"))
+        self.env["PIQ_PYTHON"] = sys.executable
+        self.assertIn(Path(sys.prefix).name, self.piq("notes", "--schema"))
 
     def test_cache(self) -> None:
         self.config.write_text("""
