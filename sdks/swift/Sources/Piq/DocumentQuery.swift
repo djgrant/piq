@@ -98,7 +98,7 @@ public struct DocumentQuery: Sendable {
 
     private func rejecting(_ reason: String) -> Self {
         var copy = self
-        copy.invalid = reason
+        copy.invalid = copy.invalid ?? reason
         return copy
     }
 

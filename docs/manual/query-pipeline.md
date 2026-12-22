@@ -411,7 +411,7 @@ Each row contains `from_address`, `count`, `first` and `last`. Without aliases, 
 - Sort by a group path or an aggregate output name. Group paths in ascending order break ties and give the default order. Offset and limit apply to the resulting summaries.
 - Leave out `select` and `limitBy`. Use [per-group limits](#per-group-limits) when you want the original documents.
 
-A summary examines all matches even with a limit. Counting by path opens no files when every field comes from the path and the query has no filter or search. piq updates a running result for each group.
+A summary examines all matches even with a positive limit. With `--limit 0`, the filesystem engine validates the query and returns no rows without reading documents. Counting by path opens no files when every field comes from the path and the query has no filter or search. piq updates a running result for each group.
 
 ## Per-group limits
 

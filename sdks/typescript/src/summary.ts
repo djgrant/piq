@@ -1,5 +1,5 @@
 import { conditionNames, isPlainObject } from "./conditions.js"
-import { readField } from "./record.js"
+import { compileField } from "./record.js"
 import { compileFilter } from "./resolvers/filter.js"
 import { compareValues } from "./sort.js"
 import type { QuerySpec } from "./types.js"
@@ -11,8 +11,8 @@ type Group = { keys: unknown[]; states: State[] }
 
 // A finite binary64 number is an integer multiple of 2^-1074. Summing those
 // units gives the same answer for every ordering of the records.
+const view = new DataView(new ArrayBuffer(8))
 function units(value: number): bigint {
-  const view = new DataView(new ArrayBuffer(8))
   view.setFloat64(0, Math.abs(value))
   const bits = view.getBigUint64(0)
   const exponent = bits >> 52n
@@ -23,7 +23,7 @@ function units(value: number): bigint {
 
 /** Rounds once, after division, with ties going to the even significand. */
 function rounded(total: bigint, divisor: bigint): number {
-  if (total < 0n) return -rounded(-total, divisor)
+  if (total < 0n) return -rounded(-total, divisor) || 0
   const shift = Math.max(0, (total / divisor).toString(2).length - 53)
   const scale = divisor << BigInt(shift)
   let n = total / scale
@@ -35,11 +35,13 @@ function rounded(total: bigint, divisor: bigint): number {
 }
 
 function canonical(value: unknown): unknown {
+  if (value == null) return null
   if (value === 0) return 0
-  if (Array.isArray(value)) return value.map(canonical)
+  if (Array.isArray(value)) return Array.from(value, canonical)
   if (isPlainObject(value)) {
     return Object.fromEntries(
       Object.entries(value)
+        .filter(([, item]) => item !== undefined)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, v]) => [k, canonical(v)]),
     )
@@ -48,6 +50,7 @@ function canonical(value: unknown): unknown {
 }
 
 function field(input: string, prefix = "") {
+  if (typeof input !== "string") throw new Error("Expected a summary field path")
   const separator = /^[^.]*=/.test(input) ? input.indexOf("=") : -1
   const path = input.slice(separator + 1)
   if (!/^(params|frontmatter|body|file)\..+/.test(path) || path.endsWith(".*")) {
@@ -65,16 +68,21 @@ export function compileSummary(spec: Spec) {
     if (having !== undefined) throw new Error("having requires an aggregate")
     return
   }
-  if (spec.limitBy !== undefined || spec.select.length)
+  if (spec.limitBy !== undefined || spec.select?.length)
     throw new Error("Cannot combine a summary with select or limitBy")
   const keys = groupBy.map((input) => field(input))
   const ops = aggregates.map((a) => {
     if (a === "count") return { op: a, name: a, path: "" }
-    const [[op, input]] = Object.entries(a)
-    if (Object.keys(a).length !== 1 || !["min", "max", "sum", "avg"].includes(op)) {
+    if (!isPlainObject(a)) throw new Error("Invalid aggregate")
+    const entries = Object.entries(a)
+    if (entries.length !== 1) throw new Error("Invalid aggregate")
+    const [[op, input]] = entries
+    if (!["min", "max", "sum", "avg"].includes(op)) {
       throw new Error("Invalid aggregate")
     }
     const column = field(input, op + "_")
+    if (column.path === "body.headings" && (op === "min" || op === "max"))
+      throw new Error(`${op} requires a scalar field`)
     if (
       (op === "sum" || op === "avg") &&
       ["file.path", "body.raw", "body.html", "body.headings"].includes(column.path)
@@ -87,7 +95,7 @@ export function compileSummary(spec: Spec) {
   if (names.some((n) => !n || n.includes(".")) || new Set(names).size !== names.length) {
     throw new Error("Duplicate or invalid output name")
   }
-  const accepts = compileFilter(having)
+  const accepts = compileFilter(having, "having")
   if (
     having !== undefined &&
     (!ops.length || conditionNames(having).some((n) => !ops.some((a) => a.name === n)))
@@ -101,24 +109,34 @@ export function compileSummary(spec: Spec) {
   })
   for (const { name } of keys) order.push({ name, direction: "asc" })
 
+  const paths = [...new Set([...keys, ...ops].map((c) => c.path).filter(Boolean))]
+  const readers = paths.map(compileField)
+  const keyIndexes = keys.map((k) => paths.indexOf(k.path))
+  const inputs = ops.map((o) => paths.indexOf(o.path))
   function run(records: readonly object[], matches: (row: object) => boolean) {
+    if (limit === 0) return []
     const groups = new Map<string, Group>()
+    const values: unknown[] = []
     function group(values: unknown[]) {
       const id = identify(values)
       let current = groups.get(id)
       if (!current) {
-        current = { keys: values, states: ops.map(() => ({ count: 0, total: 0n, extreme: null })) }
+        current = {
+          keys: values.map(canonical),
+          states: ops.map(() => ({ count: 0, total: 0n, extreme: null })),
+        }
         groups.set(id, current)
       }
       return current
     }
-    if (!keys.length) group([])
+    const global = keys.length ? undefined : group([])
     for (const record of records) {
       if (!matches(record)) continue
-      const { states } = group(keys.map(({ path }) => canonical(readField(record, path) ?? null)))
+      for (let i = 0; i < readers.length; i++) values[i] = readers[i](record)
+      const { states } = global ?? group(keyIndexes.map((i) => values[i]))
       ops.forEach(({ op, path }, i) => {
         const state = states[i]
-        const value = op === "count" ? 1 : readField(record, path)
+        const value = op === "count" ? 1 : values[inputs[i]]
         if (value == null) return
         state.count++
         if (op === "count") return
@@ -127,8 +145,13 @@ export function compileSummary(spec: Spec) {
             throw new Error(`${op} requires numeric values for ${path}`)
           state.total += units(value)
         } else {
-          if (typeof value === "object" && !(value instanceof Date))
-            throw new Error(`${op} requires scalar values`)
+          if (!(
+            typeof value === "string" ||
+            typeof value === "boolean" ||
+            Number.isFinite(value) ||
+            (value instanceof Date && Number.isFinite(value.getTime()))
+          ))
+            throw new Error(`${op} requires scalar values for ${path}`)
           const cmp = compareValues(value, state.extreme, op === "min" ? "asc" : "desc")
           if (cmp < 0 || (cmp === 0 && identify(value) < identify(state.extreme)))
             state.extreme = value === 0 ? 0 : value
@@ -162,5 +185,5 @@ export function compileSummary(spec: Spec) {
     })
     return rows.slice(offset, limit === undefined ? undefined : offset + limit).map(({ row }) => row)
   }
-  return { run, paths: [...keys, ...ops].map(({ path }) => path).filter(Boolean) }
+  return { run, paths }
 }

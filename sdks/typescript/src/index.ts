@@ -30,6 +30,7 @@ export type {
   ValidateSelect,
 
   // Query types
+  Aggregate,
   QuerySpec,
   QueryResult,
   SortDirection,

@@ -242,7 +242,7 @@ It is a part of the query beside `scan` and `filter`. A document has to match al
 }
 ```
 
-A nonempty `groupBy` or `aggregates` requests a summary. Reject nonempty `select` and any `limitBy`. Apply scan, filter and search, group and aggregate all matches, apply `having`, sort, then apply offset and limit. Return flat rows for either key mode. The example has fields `sender`, `count`, `first` and `max_date`.
+A nonempty `groupBy` or `aggregates` requests a summary. Reject nonempty `select` and any `limitBy`. Apply scan, filter and search, group and aggregate all matches, apply `having`, sort, then apply offset and limit. Return flat rows for either key mode. With a zero limit, engines may skip reading records after validating the query. The example has fields `sender`, `count`, `first` and `max_date`.
 
 - Group by the exact combination of field values using the equality rules below. A missing value becomes null. Without aggregates return distinct combinations. Without grouping start with a single group even for empty input.
 - `count` includes every document. Field aggregates skip missing and null values. `min` and `max` compare scalars in sort order. Reject lists and objects. Break scalar ties by ascending JSON text. `sum` and `avg` accept only finite numbers. Add the exact binary values and round once to binary64 after any division. Overflow is an error. With no values `count` and `sum` return zero, the rest null.

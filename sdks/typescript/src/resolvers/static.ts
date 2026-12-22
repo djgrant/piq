@@ -103,7 +103,7 @@ export function staticContent<T extends object>(
     },
 
     resolve: runsWholeQuery(async (spec) => {
-      const {run,source} = compileQuery(spec)
+      const { run, source } = compileQuery(spec)
       checkDocumentFields(spec.limitBy?.fields)
       if (spec.groupBy?.length || spec.aggregates?.length) checkDocumentFields(source.select, "summary")
       return run(data) as Partial<T>[]

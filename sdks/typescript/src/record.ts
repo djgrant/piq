@@ -19,6 +19,12 @@ export function readNamespace(record: object, namespace: string): Record<string,
   return values && typeof values === "object" ? (values as Record<string, unknown>) : {}
 }
 
+/** Splits a query path once for repeated reads across records. */
+export function compileField(path:string) {
+  const [namespace,name]=splitPath(path)
+  return (record:object)=>readValue(readNamespace(record,namespace),name)
+}
+
 /** Reads the value at a path, which is undefined when the record lacks it. */
 export function readField(record: object, path: string): unknown {
   const [namespace, name] = splitPath(path)

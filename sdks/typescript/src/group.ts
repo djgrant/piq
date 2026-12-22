@@ -1,5 +1,5 @@
 import { isPlainObject } from "./conditions.js"
-import { readField, splitPath } from "./record.js"
+import { compileField, splitPath } from "./record.js"
 import type { SortKey } from "./types.js"
 
 export function compileLimitBy(
@@ -21,10 +21,14 @@ export function compileLimitBy(
       throw new Error("limitBy needs the path of a field")
     }
   }
+  const readers = limitBy.fields.map(compileField)
   return (records) => {
     const counts = new Map<string, number>()
     return records.filter((record) => {
-      const key = identify(limitBy.fields.map((path) => readField(record, path)))
+      const key = identify(
+        readers.map((read) => read(record)),
+        "limitBy",
+      )
       const count = counts.get(key) ?? 0
       if (count >= limitBy.limit) return false
       counts.set(key, count + 1)
@@ -60,26 +64,26 @@ export function checkDocumentFields(fields: readonly string[] = [], operation = 
  *
  * @throws Error for an object whose text does not show what it contains
  */
-export function identify(value: unknown): string {
+export function identify(value: unknown, operation = "groupBy"): string {
   if (value === null || value === undefined) return "null"
   if (typeof value === "string") return JSON.stringify(value)
   // The text of negative zero is also "0"
   if (typeof value === "number" || typeof value === "boolean") return String(value)
   if (typeof value === "bigint") return `${value}n`
   // Unlike map(), this includes the empty items of a sparse list
-  if (Array.isArray(value)) return `[${Array.from(value, identify).join()}]`
+  if (Array.isArray(value)) return `[${Array.from(value, (item) => identify(item, operation)).join()}]`
   if (value instanceof Date) return `Date(${value.getTime()})`
   if (isPlainObject(value)) {
     const fields = Object.entries(value)
       .filter(([, item]) => item !== undefined)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([name, item]) => `${JSON.stringify(name)}:${identify(item)}`)
+      .map(([name, item]) => `${JSON.stringify(name)}:${identify(item, operation)}`)
     return `{${fields.join()}}`
   }
   const text = String(value)
   // The default text, such as "[object Map]", is the same for different values
   if (text === Object.prototype.toString.call(value)) {
-    throw new Error(`limitBy cannot compare values of the type '${text.slice(8, -1)}'`)
+    throw new Error(`${operation} cannot compare values of the type '${text.slice(8, -1)}'`)
   }
   return `Object(${JSON.stringify(text)})`
 }
