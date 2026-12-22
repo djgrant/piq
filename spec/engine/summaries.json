@@ -381,5 +381,77 @@
       ]
     },
     "error": {}
+  },
+  {
+    "name": "countAs names the count for having and sorting",
+    "collection": {
+      "path": "{team}/{id}.md"
+    },
+    "files": {
+      "a/1.md": "",
+      "a/2.md": "",
+      "b/1.md": "",
+      "c/1.md": "",
+      "c/2.md": "",
+      "c/3.md": ""
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "params.team"
+      ],
+      "aggregates": [
+        {
+          "countAs": "members"
+        }
+      ],
+      "having": {
+        "members": {
+          "gte": 2
+        }
+      },
+      "sort": [
+        {
+          "path": "members",
+          "direction": "desc"
+        }
+      ]
+    },
+    "rows": [
+      {
+        "team": "c",
+        "members": 3
+      },
+      {
+        "team": "a",
+        "members": 2
+      }
+    ]
+  },
+  {
+    "name": "countAs cannot reuse a group name",
+    "collection": {
+      "path": "{team}/{id}.md"
+    },
+    "files": {
+      "a/1.md": "",
+      "a/2.md": "",
+      "b/1.md": "",
+      "c/1.md": "",
+      "c/2.md": "",
+      "c/3.md": ""
+    },
+    "query": {
+      "select": [],
+      "groupBy": [
+        "params.team"
+      ],
+      "aggregates": [
+        {
+          "countAs": "team"
+        }
+      ]
+    },
+    "error": {}
   }
 ]
