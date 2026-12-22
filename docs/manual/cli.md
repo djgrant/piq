@@ -356,7 +356,7 @@ An unknown operator is an error that lists the valid operators. `--filter title~
 
 ## Output
 
-Select, sort and limit-by paths are validated against the collection's schema when the resolver exposes it; an unknown path errors and lists the valid paths.
+When a resolver exposes its schema, piq checks paths in selections, sorts, per-group limits, group keys and aggregates. For an unknown path, the error lists the valid paths.
 
 Warnings from a [custom resolver](./resolvers.md#warnings-and-errors) print to stderr, apart from the rows.
 
@@ -392,7 +392,7 @@ piq posts --scan year=2024 --select file.path --raw0 | xargs -0 grep -l "TODO"
 
 Both flags follow the same rules:
 
-- `--select` must contain exactly one path, such as `file.path`. Raw output has no field names, so two values in one row could not be told apart. A wildcard path that expands to several values is an error too.
+- Return exactly one column. For documents, select a single path such as `file.path`. For summaries, use a single group key or aggregate such as `--count`. Raw output has no field names, so two values in one row could not be told apart. A wildcard path that expands to several values is an error too.
 - The value must be a string, a number, or a boolean. An object or array is an error; use `--json` for those.
 - `null` prints as an empty value.
 - `--raw`, `--raw0`, `--json`, and `--table` cannot be combined.

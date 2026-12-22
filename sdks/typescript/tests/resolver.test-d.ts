@@ -154,6 +154,17 @@ export async function testSummary() {
   assertType<AssertEqual<Row["min_id"], string | null>>()
   assertType<AssertEqual<Row["mean"], number | null>>()
   assertType<AssertEqual<Row["sum_priority"], number>>()
+  from(mail).sort("params.folder").count().groupBy("params.folder").exec()
+  // @ts-expect-error - sort key is absent from the final summary
+  from(mail).sort("params.folder").count().groupBy("params.id").exec()
+  // @ts-expect-error - grouping keys must be distinct
+  from(mail).groupBy("params.id", "params.id")
+  // @ts-expect-error - group aliases must name a field
+  from(mail).groupBy({})
+  // @ts-expect-error - aggregate aliases must name a field
+  from(mail).min({})
+  // @ts-expect-error - per-group limits must have a key
+  from(mail).limitBy([], 1)
   // @ts-expect-error - duplicate aggregate name
   query.count()
   // @ts-expect-error - the group already has this name

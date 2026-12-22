@@ -195,7 +195,7 @@ interface Conditions {
   isConstrained: boolean
 }
 
-type Stage = "scan" | "filter"
+type Stage = "scan" | "filter" | "having"
 
 /** Compiles an object of fields or a group. */
 function compileConditions(conditions: unknown, stage: Stage): Conditions {
@@ -205,7 +205,7 @@ function compileConditions(conditions: unknown, stage: Stage): Conditions {
     throw fail("Expected a plain object of fields, or a group with `any` or `all`")
   }
   if (!isGroup(conditions)) {
-    const matchers = stage === "scan" ? scanMatchers(conditions) : filterMatchers(conditions)
+    const matchers = stage === "scan" ? scanMatchers(conditions) : filterMatchers(conditions,stage)
     return { matches: matchAll(matchers), isConstrained: matchers.length > 0 }
   }
 
@@ -235,10 +235,10 @@ function matchAll(matchers: NamedMatcher[]): Predicate {
   return (record) => matchers.every(([name, matches]) => matches(readValue(record, name)))
 }
 
-function filterMatchers(filter: object): NamedMatcher[] {
+function filterMatchers(filter: object,stage:Stage): NamedMatcher[] {
   return Object.entries(filter).map(([name, constraint]) => {
     // Ignoring it would return documents that the filter should exclude
-    if (constraint === undefined) throw new Error(`The filter for '${name}' is undefined`)
+    if (constraint === undefined) throw new Error(`The ${stage} for '${name}' is undefined`)
     return [name, compileNamed(name, constraint, FIELD)]
   })
 }
@@ -268,8 +268,8 @@ function scanMatchers(scan: object): NamedMatcher[] {
  *
  * @throws Error when a constraint is invalid or undefined, or a group is invalid
  */
-export function compileFilter(filter: object | undefined): Predicate {
-  return compileConditions(filter === undefined ? {} : filter, "filter").matches
+export function compileFilter(filter: object | undefined,stage:"filter"|"having"="filter"): Predicate {
+  return compileConditions(filter === undefined ? {} : filter, stage).matches
 }
 
 /**

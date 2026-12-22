@@ -158,6 +158,7 @@ const query = fc.record({
   // With unique fields and no sort, every resolver has to give an error
   perGroup: fc.integer({min:1,max:4}),
   summary: fc.boolean(),
+  numeric: fc.boolean(),
   limitBy: fc.oneof(
     fc.constant([]),
     fc.array(fc.constantFrom(...paths, "frontmatter.missing"), { minLength: 1, maxLength: 2 })
@@ -219,7 +220,7 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
           body: { raw: true },
         })
 
-        for (const { scans, filters, searches, select, sort, limitBy, perGroup, summary, offset, limit } of queries) {
+        for (const { scans, filters, searches, select, sort, limitBy, perGroup, summary, numeric, offset, limit } of queries) {
           // The queries are plain data, so the builder's static types do not apply
           const run = async (resolver: any) => {
             let builder = from(resolver) as any
@@ -228,7 +229,9 @@ test("staticContent and a custom resolver return the same rows as fileMarkdown",
             for (const search of searches) builder = builder.search(search)
             if (summary) {
               if (limitBy.length) builder = builder.groupBy(...limitBy)
-              builder = builder.count().sort("count", "desc")
+              builder = builder.count().min("params.slug").max("params.slug")
+              if (numeric) builder = builder.sum("frontmatter.n").avg("frontmatter.n")
+              builder = builder.having({ count: { gte: 1 } }).sort("count", "desc")
             } else {
               for (const [path, direction] of sort) builder = builder.sort(path, direction)
               if (limitBy.length > 0) builder = builder.limitBy(limitBy, perGroup)

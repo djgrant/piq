@@ -65,7 +65,7 @@ extension Resolver {
 public struct ResolverQuery: Equatable, Sendable {
     /// The fields that each record needs. The query selects, filters or sorts by
     /// them, or uses them in ``DocumentQuery/limitBy(_:_:)``, or piq searches them,
-    /// such as `body.raw`.
+    /// such as `body.raw`. Summaries request group keys and aggregate inputs.
     public let fields: [String]
     /// Conditions on `params`, which all have to match.
     ///
@@ -81,11 +81,11 @@ public struct ResolverQuery: Equatable, Sendable {
     /// A resolver with ``Resolver/searches`` has to apply this. Any other resolver
     /// can ignore it.
     public let search: String?
-    /// The sort keys. Later ones sort the records that are equal so far.
+    /// The document sort keys. For summaries piq sorts the groups and sends an empty list.
     public let sort: [DocumentQuery.SortKey]
     /// How many records the query needs, including those that its offset leaves
     /// out. Nil when it needs all of them, when piq searches the records, or when the
-    /// query uses ``DocumentQuery/limitBy(_:_:)``.
+    /// query requests a summary or uses ``DocumentQuery/limitBy(_:_:)``.
     ///
     /// Only stop at this limit when you have applied every condition and the sort
     /// exactly as piq does, and your own search if you have one. Otherwise the query

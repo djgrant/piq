@@ -64,6 +64,15 @@ type Available<Mode, Row, Names> = Mode extends "documents"
       ? unknown
       : never
     : unknown
+type NonEmpty<I> = keyof I extends never ? never : unknown
+type Distinct<I> = I extends [infer Head, ...infer Tail]
+  ? Head extends Tail[number]
+    ? never
+    : Distinct<Tail>
+  : unknown
+// A document sort may precede groupBy. Every such path must become a group
+// key before the summary runs.
+type Ready<Mode, Pending> = Mode extends "summary" ? ([Pending] extends [never] ? unknown : never) : unknown
 type Input<P extends string> = P | Record<string, P>
 type Paths<I> = I extends string ? I : I[keyof I] & string
 type Output<R, I, Op extends string> = I extends string
@@ -87,8 +96,12 @@ type GroupOutput<R, I> = I extends readonly string[]
 
 function namedFields(input: string | Record<string, string>): string[] {
   if (typeof input === "string") return [input]
+  if (!isPlainObject(input)) throw new Error("Expected a path or aliases")
   const entries = Object.entries(input)
-  if (!entries.length || entries.some(([name]) => !name || /[.=]/.test(name)))
+  if (
+    !entries.length ||
+    entries.some(([name, path]) => typeof path !== "string" || !name || /[.=]/.test(name))
+  )
     throw new Error("Invalid summary alias")
   return entries.map(([name, path]) => name + "=" + path)
 }
@@ -123,6 +136,7 @@ export class QueryBuilder<
   Mode extends "open" | "documents" | "summary" = "open",
   Keys extends string = never,
   Metrics extends object = {},
+  Pending extends string = never,
 > {
   private resolver: TResolver
   /** What each call of `scan()` received */
@@ -162,7 +176,7 @@ export class QueryBuilder<
    */
   scan(
     conditions: ScanConditions<ResolverScan<TResolver>>,
-  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
     return this.with((query) => (query._scans = [...this._scans, copy(conditions)]))
   }
 
@@ -195,7 +209,7 @@ export class QueryBuilder<
    */
   filter(
     conditions: FilterConditions<ResolverFilter<TResolver>>,
-  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
     return this.with((query) => (query._filters = [...this._filters, copy(conditions)]))
   }
 
@@ -228,7 +242,7 @@ export class QueryBuilder<
    * @example
    * query.filter({ from: { contains: 'acme' } }).search('"door code" office')
    */
-  search(text: string): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  search(text: string): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
     return this.with((query) => (query._searches = [...this._searches, text]))
   }
 
@@ -247,22 +261,22 @@ export class QueryBuilder<
    * @example
    * query.sort('params.date', 'desc').sort('frontmatter.title')
    */
-  sort(
-    path: Mode extends "summary" ? Keys | (keyof Metrics & string) : SingleFieldPaths<TResolver>,
+  sort<P extends (Mode extends "summary" ? Keys | (keyof Metrics & string) : SingleFieldPaths<TResolver>)>(
+    path: P,
     direction: SortDirection = "asc",
-  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Mode extends "open" ? Pending | P : Pending> {
     const key = { path: path as string, direction }
-    return this.with((query) => (query._sortKeys = [...(this._sortKeys || []), key]))
+    return this.with((query) => (query._sortKeys = [...(this._sortKeys || []), key])) as any
   }
 
   /** Keeps at most n documents for each combination of values, in sort order. */
-  limitBy(
-    fields: Mode extends "summary"
-      ? never
-      : SingleFieldPaths<TResolver> | readonly SingleFieldPaths<TResolver>[],
+  limitBy<const F extends SingleFieldPaths<TResolver> | readonly SingleFieldPaths<TResolver>[]>(
+    fields: F & (Mode extends "summary" ? never : F extends readonly [] ? never : unknown),
     limit: number,
   ): QueryBuilder<TResolver, TResult, "documents"> {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("limitBy requires a positive integer")
+    if (typeof fields !== "string" && (!Array.isArray(fields) || fields.length === 0))
+      throw new Error("limitBy requires a path or nonempty array of paths")
     if (this._limitBy) throw new Error("Use limitBy once with an array of fields")
     return this.with((q) => {
       q._limitBy = { fields: typeof fields === "string" ? [fields] : [...fields], limit }
@@ -276,6 +290,8 @@ export class QueryBuilder<
       | [Record<string, SingleFieldPaths<TResolver>>],
   >(
     ...fields: I &
+      Distinct<I> &
+      NonEmpty<I[0]> &
       Available<Mode, TResult, keyof GroupOutput<TResolver, I extends [object] ? I[0] : I>> &
       (I extends string[]
         ? HasCollision<I, ResolverResult<TResolver>> extends true
@@ -287,7 +303,8 @@ export class QueryBuilder<
     (Mode extends "summary" ? TResult : {}) & GroupOutput<TResolver, I extends [object] ? I[0] : I>,
     "summary",
     Keys | Paths<I[number]>,
-    Metrics
+    Metrics,
+    Exclude<Pending, Paths<I[number]>>
   > {
     if (!fields.length) throw new Error("groupBy requires a field")
     return this.with((q) => {
@@ -300,32 +317,39 @@ export class QueryBuilder<
   }
 
   min<const I extends Input<OfType<TResolver, number | string | boolean | Date>>>(
-    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "min_">>,
+    input: I & NonEmpty<I> & Available<Mode, TResult, keyof Output<TResolver, I, "min_">>,
   ) {
     return this.aggregate<Output<TResolver, I, "min_">>(namedFields(input).map((path) => ({ min: path })))
   }
 
   max<const I extends Input<OfType<TResolver, number | string | boolean | Date>>>(
-    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "max_">>,
+    input: I & NonEmpty<I> & Available<Mode, TResult, keyof Output<TResolver, I, "max_">>,
   ) {
     return this.aggregate<Output<TResolver, I, "max_">>(namedFields(input).map((path) => ({ max: path })))
   }
 
   sum<const I extends Input<OfType<TResolver, number>>>(
-    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "sum_">>,
+    input: I & NonEmpty<I> & Available<Mode, TResult, keyof Output<TResolver, I, "sum_">>,
   ) {
     return this.aggregate<Output<TResolver, I, "sum_">>(namedFields(input).map((path) => ({ sum: path })))
   }
 
   avg<const I extends Input<OfType<TResolver, number>>>(
-    input: I & Available<Mode, TResult, keyof Output<TResolver, I, "avg_">>,
+    input: I & NonEmpty<I> & Available<Mode, TResult, keyof Output<TResolver, I, "avg_">>,
   ) {
     return this.aggregate<Output<TResolver, I, "avg_">>(namedFields(input).map((path) => ({ avg: path })))
   }
 
   private aggregate<A extends object>(
     ops: Aggregate[],
-  ): QueryBuilder<TResolver, (Mode extends "summary" ? TResult : {}) & A, "summary", Keys, Metrics & A> {
+  ): QueryBuilder<
+    TResolver,
+    (Mode extends "summary" ? TResult : {}) & A,
+    "summary",
+    Keys,
+    Metrics & A,
+    Pending
+  > {
     return this.with((q) => {
       q._aggregates = [...q._aggregates, ...ops]
     }) as any
@@ -333,7 +357,7 @@ export class QueryBuilder<
 
   having(
     conditions: keyof Metrics extends never ? never : FilterConditions<Metrics>,
-  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
     return this.with((q) => {
       q._having = [...q._having, copy(conditions)]
     })
@@ -349,7 +373,7 @@ export class QueryBuilder<
    * @example
    * query.sort('params.date', 'desc').offset(50).limit(50)
    */
-  offset(count: number): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  offset(count: number): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
     if (!Number.isInteger(count) || count < 0) {
       throw new Error(`offset() requires a non-negative integer, got ${count}`)
     }
@@ -362,7 +386,7 @@ export class QueryBuilder<
    * @param count - Maximum number of rows to return
    * @returns A new builder
    */
-  limit(count: number): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
+  limit(count: number): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
     if (!Number.isInteger(count) || count < 0) {
       throw new Error(`limit() requires a non-negative integer, got ${count}`)
     }
@@ -423,7 +447,7 @@ export class QueryBuilder<
    *
    * @returns Promise resolving to array of typed results
    */
-  async exec(): Promise<TResult[]> {
+  async exec(this: this & Ready<Mode, Pending>): Promise<TResult[]> {
     return (await this.result()).rows
   }
 
@@ -434,7 +458,7 @@ export class QueryBuilder<
    * @example
    * const { rows, warnings } = await query.select('params.slug').result()
    */
-  async result(): Promise<QueryResult<TResult>> {
+  async result(this: this & Ready<Mode, Pending>): Promise<QueryResult<TResult>> {
     const summary = this._groupBy.length > 0 || this._aggregates.length > 0
     if (summary && (this._selectPaths || this._selectAliases)) throw new Error("Cannot select in a summary")
     if (!summary && !this._selectPaths && !this._selectAliases) {
@@ -469,7 +493,7 @@ export class QueryBuilder<
    *
    * @returns A SingleQueryBuilder for accessing the first result after the offset
    */
-  single(): SingleQueryBuilder<TResult> {
+  single(this: this & Ready<Mode, Pending>): SingleQueryBuilder<TResult> {
     return new SingleQueryBuilder(this.limit(Math.min(this._limit ?? 1, 1)))
   }
 
@@ -478,7 +502,7 @@ export class QueryBuilder<
    *
    * @returns AsyncGenerator yielding typed results one at a time
    */
-  async *stream(): AsyncGenerator<TResult, void, unknown> {
+  async *stream(this: this & Ready<Mode, Pending>): AsyncGenerator<TResult, void, unknown> {
     const results = await this.exec()
     for (const result of results) {
       yield result
@@ -494,9 +518,9 @@ export class QueryBuilder<
    * builder, so `change` has to replace a list and not add to it.
    */
   private with(
-    change: (query: QueryBuilder<TResolver, TResult, Mode, Keys, Metrics>) => void,
-  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics> {
-    const query = new QueryBuilder<TResolver, TResult, Mode, Keys, Metrics>(this.resolver)
+    change: (query: QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending>) => void,
+  ): QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending> {
+    const query = new QueryBuilder<TResolver, TResult, Mode, Keys, Metrics, Pending>(this.resolver)
     Object.assign(query, this)
     change(query)
     return query

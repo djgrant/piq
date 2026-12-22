@@ -11,7 +11,7 @@ import { parseSearch } from "./search.js"
 import type { BuiltInResolver, CollectionDescription, Infer, StandardSchema } from "../types.js"
 import type { BodyOptions, BodyResult, Heading } from "./markdown.js"
 import { createParamsSchema, type PathParams } from "./path-params.js"
-import { checkConstraints } from "./filter.js"
+import { checkConstraints,compileFilter } from "./filter.js"
 import { describeFields } from "./fields.js"
 
 // =============================================================================
@@ -218,7 +218,7 @@ export function fileMarkdown<
       // The engine cannot find these mistakes, as it receives JSON, which drops
       // undefined values, and turns NaN into null and dates into text
       checkConstraints(spec.scan, spec.filter)
-      if (spec.having !== undefined) checkConstraints(undefined, spec.having)
+      if (spec.having !== undefined) compileFilter(spec.having,"having")
       if (spec.search !== undefined) parseSearch(spec.search)
 
       const rows = await engine.query(root, collection, {
