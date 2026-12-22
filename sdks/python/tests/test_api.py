@@ -261,7 +261,41 @@ class Records(unittest.IsolatedAsyncioTestCase):
         query = Resolver(fields, records).select(*fields)
         self.assertEqual(query.all(), expected)
         self.assertEqual(await query.aio.all(), expected)
-        self.assertEqual(await Resolver(fields, stream).select(*fields).aio.all(), expected)
+        self.assertEqual(
+            await Resolver(fields, stream).select(*fields).aio.all(), expected
+        )
+
+    async def test_projection_across_batches(self):
+        fields = ["params.id", "frontmatter.name", "frontmatter.extra", "body.raw"]
+        records = [
+            {
+                "params": {"id": i},
+                "frontmatter": {"name": "Café", "extra": object()},
+                "body": {"raw": object()},
+            }
+            for i in range(600)
+        ]
+
+        async def stream(request):
+            for row in records:
+                yield row
+
+        for resolve in (lambda _: records, lambda _: iter(records), stream):
+            q = Resolver(fields, resolve).filter(name="Café").select("params.id")
+            self.assertEqual(await q.aio.all(), [{"id": i} for i in range(600)])
+        self.assertIn("extra", records[0]["frontmatter"])
+        self.assertIn("body", records[0])
+        q = Resolver(fields, lambda _: records).select("params.id")
+        self.assertEqual(q.offset(512).first(), {"id": 512})
+        self.assertEqual(q.limit(0).all(), [])
+        self.assertEqual(
+            Resolver(fields, lambda _: records).aggregate(count()).one(), {"count": 600}
+        )
+
+    def test_invalid_unselected_namespace(self):
+        users = Resolver(["params.id", "body.raw"], lambda _: [{"body": 42}])
+        with self.assertRaisesRegex(QueryError, "expected a map"):
+            users.select("params.id").all()
 
     async def test_generator_cleanup(self):
         threads = []
