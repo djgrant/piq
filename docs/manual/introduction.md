@@ -28,7 +28,11 @@ The API is intentionally layered as `scan()`, `filter()`, `select()`, and `exec(
 - Result rows are flat and typed, with compile-time collision detection for conflicting keys.
 - Resolvers own the I/O strategy. `piq` types and executes the query spec, but it does not plan joins or hide waterfall costs.
 
-## Package
+## SDKs
+
+Use the [Python](../packages/python), [Swift](../packages/swift) or [TypeScript](../packages/piqit) SDK to query the same files. The examples below use TypeScript.
+
+## TypeScript package
 
 | Import | Role |
 | --- | --- |

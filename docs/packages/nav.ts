@@ -9,6 +9,7 @@ export const packages: DocCategory = {
       icon: "terminal",
       links: [
         { label: "piqit", slug: "packages/piqit" },
+        { label: "Python", slug: "packages/python" },
         { label: "Swift", slug: "packages/swift" },
       ],
     },
