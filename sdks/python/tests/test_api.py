@@ -240,6 +240,23 @@ class Records(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await q.sort("-params.id").aio.first(), {"id": "2"})
         self.assertEqual(await q.scan(id="2").aio.first(), {"id": "2"})
 
+    async def test_validate_before_resolving(self):
+        def fail(request):
+            self.fail("An invalid query must not call the resolver")
+
+        users = Resolver(["frontmatter.a.b", "frontmatter.b"], fail)
+        with self.assertRaises(QueryError):
+            users.select("frontmatter.*", "frontmatter.a.b").all()
+        with self.assertRaises(TypeError):
+            users.first(dict, decode=str)
+        with self.assertRaises(TypeError):
+            await users.aio.all(dict, decode=str)
+
+    def test_empty_conditions(self):
+        users = Resolver(["params.id"], lambda r: [{"params": {"id": "a"}}])
+        query = users.scan(**{}).filter(**{}).select("params.id")
+        self.assertEqual(query.one(), {"id": "a"})
+
     def test_preparation(self):
         requests = []
 

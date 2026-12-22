@@ -218,6 +218,7 @@ mod tests {
             r#"["params.slug","frontmatter.*"]"#,
             r#"["frontmatter.*","params.slug"]"#,
             r#"["params.*","frontmatter.*"]"#,
+            r#"["frontmatter.*","frontmatter.a.b"]"#,
         ] {
             assert!(query(select).contains("can have the same name"), "{select}");
         }

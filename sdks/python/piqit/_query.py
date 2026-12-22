@@ -48,21 +48,22 @@ class Request:
     limit: int | None
 
 
-def _decode(
-    rows: list[Row], model: type[T] | None, decode: Callable[[Row], T] | None
-) -> list[Any]:
-    if model is not None and decode is not None:
-        raise TypeError("Choose either a model or decode")
-    if model is not None:
-        return [model(**row) for row in rows]
+def _decoder(
+    model: type[T] | None, decode: Callable[[Row], T] | None
+) -> Callable[[Row], T] | None:
+    if model is None:
+        return decode
     if decode is not None:
-        return [decode(row) for row in rows]
-    return rows
+        raise TypeError("Choose either a model or decode")
+    return lambda row: model(**row)
+
+
+def _decode(rows: list[Row], decode: Callable[[Row], T] | None) -> list[Any]:
+    return rows if decode is None else [decode(row) for row in rows]
 
 
 def _single(
     rows: list[Row],
-    model: type[T] | None,
     decode: Callable[[Row], T] | None,
     required: bool,
 ) -> Any:
@@ -72,7 +73,7 @@ def _single(
         return None
     if len(rows) > 1:
         raise MultipleRowsError("Expected exactly one row, got multiple rows")
-    return _decode(rows, model, decode)[0]
+    return rows[0] if decode is None else decode(rows[0])
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -212,8 +213,9 @@ class Query(ABC):
     def all(
         self, model: type[T] | None = None, *, decode: Callable[[Row], T] | None = None
     ) -> Any:
+        convert = _decoder(model, decode)
         rows = self._rows()
-        return _decode(rows, model, decode)
+        return _decode(rows, convert)
 
     @overload
     def first(self) -> Row | None: ...
@@ -225,8 +227,9 @@ class Query(ABC):
     def first(
         self, model: type[T] | None = None, *, decode: Callable[[Row], T] | None = None
     ) -> Any:
+        convert = _decoder(model, decode)
         rows = self._cap(1)._rows()
-        return _single(rows, model, decode, False)
+        return _single(rows, convert, False)
 
     @overload
     def one(self) -> Row: ...
@@ -238,8 +241,9 @@ class Query(ABC):
     def one(
         self, model: type[T] | None = None, *, decode: Callable[[Row], T] | None = None
     ) -> Any:
+        convert = _decoder(model, decode)
         rows = self._cap(2)._rows()
-        return _single(rows, model, decode, True)
+        return _single(rows, convert, True)
 
 
 @dataclass(frozen=True)
@@ -256,8 +260,9 @@ class AsyncQuery:
     async def all(
         self, model: type[T] | None = None, *, decode: Callable[[Row], T] | None = None
     ) -> Any:
+        convert = _decoder(model, decode)
         rows = await self._query._arows()
-        return await asyncio.to_thread(_decode, rows, model, decode)
+        return await asyncio.to_thread(_decode, rows, convert)
 
     @overload
     async def first(self) -> Row | None: ...
@@ -269,8 +274,9 @@ class AsyncQuery:
     async def first(
         self, model: type[T] | None = None, *, decode: Callable[[Row], T] | None = None
     ) -> Any:
+        convert = _decoder(model, decode)
         rows = await self._query._cap(1)._arows()
-        return await asyncio.to_thread(_single, rows, model, decode, False)
+        return await asyncio.to_thread(_single, rows, convert, False)
 
     @overload
     async def one(self) -> Row: ...
@@ -282,8 +288,9 @@ class AsyncQuery:
     async def one(
         self, model: type[T] | None = None, *, decode: Callable[[Row], T] | None = None
     ) -> Any:
+        convert = _decoder(model, decode)
         rows = await self._query._cap(2)._arows()
-        return await asyncio.to_thread(_single, rows, model, decode, True)
+        return await asyncio.to_thread(_single, rows, convert, True)
 
 
 @dataclass(frozen=True)
