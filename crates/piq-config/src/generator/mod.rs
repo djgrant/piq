@@ -179,7 +179,7 @@ impl Generator {
             std::env::temp_dir().join(format!("piq-output-{}-{run}.json", std::process::id()));
         let mut command = match &self.language {
             Language::JavaScript => javascript::command(&self.config)?,
-            Language::Python => python::command(&self.config, &output),
+            Language::Python => python::command(&self.config),
             Language::Swift => swift::command(&self.config, cache_dir)?,
             Language::Other { command } => {
                 let mut program = Command::new(&command[0]);

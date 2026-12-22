@@ -70,6 +70,9 @@ async def _answer(config: _Config, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
+    # Keep cached imports for the SDK and standard library. User modules
+    # can change within a second without changing size, so read their source.
+    sys.pycache_prefix = os.environ["PIQ_OUTPUT"]
     config = runpy.run_path(os.environ["PIQ_CONFIG"]).get("config")
     if not isinstance(config, _Config):
         raise TypeError("Expected config = define_config(...) in " + os.environ["PIQ_CONFIG"])
