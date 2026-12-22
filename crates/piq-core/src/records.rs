@@ -9,7 +9,7 @@ use crate::search::Search;
 use crate::unicode::compose;
 use crate::value::compare;
 use crate::{Direction, Error, Query, Rows, Value};
-use serde::{de::IgnoredAny, Deserialize};
+use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, Visitor};
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -79,14 +79,15 @@ type Values = Vec<Option<Value>>;
 
 // Decode each record directly into the accumulator. A count over a large
 // resolver response should not allocate a second copy of the entire input.
-struct Records<'a, F>(F, &'a mut Option<Error>);
-impl<'de, F: FnMut(Record) -> Result<(), Error>> serde::de::Visitor<'de> for Records<'_, F> {
+struct Records<'a, F>(F, &'a mut Option<Error>, &'a [String]);
+impl<'de, F: FnMut(Values) -> Result<(), Error>> serde::de::Visitor<'de> for Records<'_, F> {
     type Value = ();
     fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("a sequence of records")
     }
     fn visit_seq<A: serde::de::SeqAccess<'de>>(mut self, mut seq: A) -> Result<(), A::Error> {
-        while let Some(record) = seq.next_element()? {
+        let projection = Projection::new(self.2);
+        while let Some(record) = seq.next_element_seed(&projection)? {
             if let Err(error) = (self.0)(record) {
                 *self.1 = Some(error);
                 return Err(serde::de::Error::custom("query failed"));
@@ -232,8 +233,7 @@ impl RecordPlan {
         let mut found: Vec<Values> = vec![];
         let mut query_error = None;
         let visit = Records(
-            |mut record: Record| {
-                let values = self.fields.iter().map(|path| record.take(path)).collect();
+            |values: Values| {
                 if self.matches(&values) && self.contains_search(&values)? {
                     if let Some(groups) = &mut groups {
                         groups.push(|i| self.value(&self.select[i], &values))?;
@@ -244,6 +244,7 @@ impl RecordPlan {
                 Ok(())
             },
             &mut query_error,
+            &self.fields,
         );
         serde::Deserializer::deserialize_seq(&mut input, visit)
             .and_then(|_| input.end())
@@ -366,31 +367,101 @@ fn param_text(value: Option<&Value>) -> Option<Cow<'_, str>> {
     }
 }
 
-type Fields = HashMap<String, Value>;
-
-/// The namespaces of a record. Each can be missing, or null, when it has no values.
-#[derive(Deserialize)]
-#[serde(expecting = "a record, which is an object of namespaces")]
-struct Record {
-    params: Option<Fields>,
-    frontmatter: Option<Fields>,
-    body: Option<Fields>,
-    file: Option<Fields>,
-    // Without a flattened field, serde also accepts a list of the four namespaces
-    #[serde(flatten)]
-    _unknown: IgnoredAny,
+// Resolve names once per query. Each record goes straight into the slots
+// used by the plan, without building maps for the record or its namespaces.
+struct Projection<'a> {
+    namespaces: [HashMap<&'a str, usize>; NAMESPACES.len()],
+    width: usize,
 }
 
-impl Record {
-    fn take(&mut self, path: &str) -> Option<Value> {
-        let (namespace, name) = path.split_once('.')?;
-        let fields = match namespace {
-            "params" => &mut self.params,
-            "frontmatter" => &mut self.frontmatter,
-            "body" => &mut self.body,
-            _ => &mut self.file,
-        };
-        fields.as_mut()?.remove(name)
+// Borrow plain keys from the input. Escaped names need an owned string.
+#[derive(serde::Deserialize)]
+struct Name<'a>(#[serde(borrow)] Cow<'a, str>);
+
+impl<'a> Projection<'a> {
+    fn new(fields: &'a [String]) -> Self {
+        let mut namespaces = std::array::from_fn(|_| HashMap::new());
+        for (slot, path) in fields.iter().enumerate() {
+            let (namespace, name) = path.split_once('.').unwrap();
+            let i = NAMESPACES.iter().position(|n| *n == namespace).unwrap();
+            namespaces[i].insert(name, slot);
+        }
+        Self {
+            namespaces,
+            width: fields.len(),
+        }
+    }
+}
+
+impl<'de> DeserializeSeed<'de> for &Projection<'_> {
+    type Value = Values;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Values, D::Error> {
+        d.deserialize_map(self)
+    }
+}
+
+impl<'de> Visitor<'de> for &Projection<'_> {
+    type Value = Values;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a record, which is an object of namespaces")
+    }
+
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Values, M::Error> {
+        let mut values = vec![None; self.width];
+        let mut seen = [false; NAMESPACES.len()];
+        while let Some(Name(name)) = map.next_key()? {
+            let Some(i) = NAMESPACES.iter().position(|n| *n == name) else {
+                map.next_value::<IgnoredAny>()?;
+                continue;
+            };
+            if seen[i] {
+                return Err(de::Error::duplicate_field(NAMESPACES[i]));
+            }
+            seen[i] = true;
+            map.next_value_seed(Namespace {
+                slots: &self.namespaces[i],
+                values: &mut values,
+            })?;
+        }
+        Ok(values)
+    }
+}
+
+struct Namespace<'a> {
+    slots: &'a HashMap<&'a str, usize>,
+    values: &'a mut Values,
+}
+
+impl<'de> DeserializeSeed<'de> for Namespace<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_any(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Namespace<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a map or null")
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<(), M::Error> {
+        while let Some(Name(name)) = map.next_key()? {
+            if let Some(&slot) = self.slots.get(name.as_ref()) {
+                self.values[slot] = Some(map.next_value()?);
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -424,6 +495,13 @@ mod tests {
     }
 
     #[test]
+    fn reads_escaped_keys_and_skips_unselected_values() {
+        let plan = plan(r#"{ "select": ["params.id"] }"#);
+        let rows = plan.run(r#"[{"par\u0061ms":{"\u0069d":"a","other":[{"x":1}]},"body":{"raw":"ignored"}},{"params":{"id":null}},{}]"#).unwrap();
+        assert_eq!(rows.to_json(Keys::Name), r#"[{"id":"a"},{"id":null},{}]"#);
+    }
+
+    #[test]
     fn malformed_records_are_errors() {
         let plan = plan(r#"{ "select": ["params.id"] }"#);
         for (records, expected) in [
@@ -432,6 +510,8 @@ mod tests {
             ("[[{},{},{},{}]]", "expected a record"),
             (r#"[{"params":"a"}]"#, "expected a map"),
             (r#"[{"params":[]}]"#, "expected a map"),
+            (r#"[{"body":42}]"#, "expected a map"),
+            (r#"[{"params":null,"params":{}}]"#, "duplicate field"),
             ("[] 1", "trailing characters"),
             ("[{}", "EOF"),
         ] {

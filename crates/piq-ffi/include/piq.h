@@ -89,6 +89,14 @@ char *piq_prepare_records(const uint8_t *request, size_t length);
  */
 char *piq_query_records(const uint8_t *request, size_t length);
 
+/*
+ * Runs a prepared resolver query when its JSON array is in a separate buffer.
+ * Pass the same request as piq_prepare_records. The engine can read the array
+ * once without scanning it to find the end of the enclosing request.
+ */
+char *piq_run_records(const uint8_t *request, size_t length,
+                      const uint8_t *records, size_t records_length);
+
 void piq_free(char *response);
 
 #endif
