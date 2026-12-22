@@ -1,44 +1,66 @@
 # Python binding comparison
 
-Use `ctypes` with the existing `piq-ffi` library. On macOS arm64 the timings
-were close across all workloads. With PyO3 we used 1.6–2.7 MiB less peak
-memory per process. For that saving we'd have to maintain a Rust extension
-and its Python ABI and build dependencies. With ctypes we can reuse the
-same request parsing, error handling and result encoding as Swift. We must
-declare the C signatures and free every response, including errors, in
-`piqit/_engine.py`. We ship a platform wheel independent of CPython's ABI.
+The SDK ships `ctypes` over `piq-ffi`. This lets Python and Swift share the
+engine's request parser, error handling and result encoding. We maintain
+the C signatures and free each response in `piqit/_engine.py`. The wheel
+does not depend on a particular CPython ABI.
 
-| Workload | ctypes ms | PyO3 ms | ctypes MiB | PyO3 MiB |
+There is a measurable cost to JSON for large resolver inputs. In this run,
+the native PyO3 prototype took about 40% of the time and used 5.4 MiB less
+peak process memory for 10,000 records. The difference was smaller for files.
+
+| Workload | ctypes + JSON (ms) | Native PyO3 (ms) | ctypes peak (MiB) | Native peak (MiB) |
 | --- | ---: | ---: | ---: | ---: |
-| 3 paths | 0.0384 | 0.0388 | 22.0 | 20.2 |
-| 10,000 paths | 10.14 | 10.78 | 30.7 | 29.1 |
-| 10,000 resolver records | 15.31 | 15.13 | 41.1 | 38.4 |
+| 3 paths | 0.0420 | 0.0368 | 24.48 | 23.05 |
+| 10,000 paths | 10.05 | 9.33 | 33.08 | 31.28 |
+| 10,000 resolver records | 15.05 | 6.04 | 42.38 | 36.98 |
 
-## Measurement
+## What the comparison covers
 
-I used CPython 3.13.11 on Apple Silicon. I built both Rust libraries in
-release mode with fat LTO and a single codegen unit. In a temporary PyO3
-0.27.2 extension built with maturin 1.16.0 and abi3 for Python 3.11,
-I passed a Python bytes object as `&[u8]`, released the GIL with
-`Python::detach`, ran the same `respond` and handlers from `piq-ffi`, and
-returned a Rust String. I disabled stripping for that extension after a
-macOS loader error with the stripped build.
+Both paths start with Python inputs and return Python lists of dictionaries.
+Each includes Rust planning, execution and conversion in both directions.
+The benchmark checks that both paths return identical rows in the same order.
 
-Each timed call started with a Python request dictionary and ended with
-a list of Python row dictionaries. Both included JSON encoding with
-`ensure_ascii=False, allow_nan=False`, UTF-8 conversion, planning, execution
-and JSON decoding. This compares bindings for the same engine interface.
-It doesn't measure direct conversion from Rust rows to Python objects.
+- The shipped binding encodes requests and records as UTF-8 JSON, calls
+  the C interface and decodes JSON responses.
+- The prototype extracts query arguments and selected string fields from
+  Python objects through PyO3. It passes Rust values directly to a temporary
+  copy of the engine, releases the GIL during execution and constructs
+  Python dictionaries from Rust row entries. The [benchmark patch](../../bench/python/records.patch)
+  replaces JSON record parsing only in that copy.
 
-- For files, create empty numbered Markdown files in a flat directory.
-  Select `params.slug` from `{slug}.md` with no limit.
-- For records, prepare a query selecting `params.id` and `frontmatter.title`
-  and run it against a prebuilt list of nested dictionaries with string
-  IDs and titles such as `Café 42`. Include preparation and record
-  conversion in every call.
+The prototype supports the measured projections with present string values.
+It skips unselected data and assumes valid inputs. A production binding
+would need to handle the full query and value types, missing fields,
+validation and Python exceptions, and maintain another native build.
+We kept the existing binding for that coverage and shared maintenance.
+These measurements justify revisiting native conversion for record-heavy
+workloads. They do not predict performance for a complete PyO3 SDK.
 
-Run each combination in a separate process. Check the result length once
-to warm up, then take the median time per call over five batches using
-`timeit.repeat`. Use 500 calls per batch for the small query and 10 for
-the others. Measure whole-process peak RSS with `resource.getrusage`
-after the last batch, including interpreter, imports and input data.
+In an earlier experiment both bindings sent JSON. The 10,000-record times
+were 15.31 ms with ctypes and 15.13 ms with PyO3. That measured the cost
+of changing the call interface while retaining JSON. It did not measure
+the benefit of removing JSON.
+
+## Reproduce
+
+From the repository root, with Rust, `patch`, Python and maturin on PATH, run
+
+```sh
+sh bench/python/run.sh
+```
+
+The table uses CPython 3.13.11 on Apple Silicon, PyO3 0.27.2 with abi3 for
+Python 3.11, and maturin 1.16.0. Both builds used release mode, fat LTO and
+a single codegen unit. The prototype disabled stripping.
+
+File queries select `params.slug` from empty numbered Markdown files matching
+`{slug}.md`. Resolver queries include preparation and selection of `params.id`
+and `frontmatter.title` from a prebuilt list with titles such as `Café 42`.
+The measurements exclude fixture creation, user callbacks, generator
+snapshots and model decoding.
+
+Each combination runs in a separate process. After a warm-up call, the
+script takes the median time per call over five batches of 500 small queries
+or 10 large queries. Peak RSS includes the interpreter, imports and inputs.
+The script compares result hashes after measuring time and memory.

@@ -1,0 +1,42 @@
+--- records.rs
++++ records.rs
+@@ -225,3 +225,3 @@
+     /// filter but has no body is an error.
+-    pub fn run(&self, records: &str) -> Result<Rows, Error> {
++    pub fn run_native(&self, records: Vec<Vec<Option<Value>>>) -> Result<Rows, Error> {
+         if let Some(summary) = self.summary.as_ref().filter(|s| s.zero_limit()) {
+@@ -229,26 +229,13 @@
+         }
+-        let mut input = serde_json::Deserializer::from_str(records);
+         let mut groups = self.summary.as_ref().map(|s| s.groups());
+         let mut found: Vec<Values> = vec![];
+-        let mut query_error = None;
+-        let visit = Records(
+-            |mut record: Record| {
+-                let values = self.fields.iter().map(|path| record.take(path)).collect();
+-                if self.matches(&values) && self.contains_search(&values)? {
+-                    if let Some(groups) = &mut groups {
+-                        groups.push(|i| self.value(&self.select[i], &values))?;
+-                    } else {
+-                        found.push(values);
+-                    }
++        for values in records {
++            if self.matches(&values) && self.contains_search(&values)? {
++                if let Some(groups) = &mut groups {
++                    groups.push(|i| self.value(&self.select[i], &values))?;
++                } else {
++                    found.push(values);
+                 }
+-                Ok(())
+-            },
+-            &mut query_error,
+-        );
+-        serde::Deserializer::deserialize_seq(&mut input, visit)
+-            .and_then(|_| input.end())
+-            .map_err(|e| {
+-                query_error.unwrap_or_else(|| Error::new(format!("Invalid records: {e}")))
+-            })?;
+-
++            }
++        }
+         if let Some(groups) = groups {

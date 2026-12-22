@@ -29,6 +29,11 @@ swift run -c release --package-path bench/swift ResolverBench [records] [runs] [
 
 The query and directory suites generate their mail archives once, in the system's temporary directory. Files are read from the operating system's cache, so the results do not show disk speed. The query suite needs `rg` on the path.
 
+## Python bindings
+
+Run `sh bench/python/run.sh` to compare ctypes and native PyO3 conversion.
+See the [workloads, prerequisites and limitations](../sdks/python/bindings.md).
+
 ## Speed check
 
 `pok bench compare` compares this code with `main` on the same machine. It times queries on files and the start of the `piq` command, and warns about each case that takes at least 1.5 times as long. It builds everything it needs.
