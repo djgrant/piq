@@ -1,8 +1,37 @@
 # Quick Start
 
-This guide shows you how to define a Markdown resolver, runs a query, and shows how `scan()`, `filter()`, and `select()` shape the result.
+## Python
 
-## Define a resolver
+Save this Markdown file as `content/posts/2026/hello.md`.
+
+```md
+---
+title: Hello
+status: published
+---
+
+Welcome to the blog.
+```
+
+Run this code from the directory containing `content`.
+
+```python
+from piqit import Collection
+
+posts = Collection(base="content/posts", path="{year}/{slug}.md")
+published = posts.scan(year=2026).filter(status="published")
+rows = published.select("params.slug", "frontmatter.title").all()
+assert rows == [{"slug": "hello", "title": "Hello"}]
+```
+
+With `scan`, piq skips other years before opening files. With `filter`, it reads the status from each matching file. For a list of slugs in any status, use `posts.scan(year=2026).select("params.slug").all()`. This query only needs file paths.
+
+See the [Python reference](../packages/python) for typed results, async queries and resolvers. To reuse `posts` from the terminal, put the definition in a [Python config](cli#setup-python-configs).
+
+## TypeScript
+
+
+### Define a resolver
 
 ```typescript
 import { fileMarkdown } from "piqit/resolvers";
@@ -20,14 +49,14 @@ export const posts = fileMarkdown({
 });
 ```
 
-### Resolver options
+#### Resolver options
 
 - `base`: base directory for content files.
 - `path`: path pattern used for scan constraints and `params.*` extraction.
 - `frontmatter`: StandardSchema-compatible schema (Zod works out of the box).
 - `body`: optional body fields such as `raw`, `html`, and `headings`.
 
-## Run a query
+### Run a query
 
 ```typescript
 import { piq } from "piqit";
@@ -45,7 +74,7 @@ const results = await piq
 
 Note that query results are flattened, so a select with `params.slug` and `frontmatter.title` produces an output of `{ slug, title }`.
 
-## Query steps
+### Query steps
 
 - `scan()` narrows by path parameters.
 - `filter()` narrows by loaded fields such as frontmatter.
@@ -53,7 +82,7 @@ Note that query results are flattened, so a select with `params.slug` and `front
 - `select()` declares returned fields and the resolver work needed to produce them.
 - `exec()` runs query and returns all rows.
 
-## Common variants
+### Common variants
 
 ```typescript
 // Alias output keys

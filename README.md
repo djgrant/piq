@@ -1,6 +1,6 @@
 # piq
 
-A document-based, cost-aware query interface, with a Rust core and a TypeScript SDK.
+A document-based, cost-aware query interface, with a Rust core and SDKs for Python, Swift and TypeScript.
 
 ## What is piq?
 
@@ -12,7 +12,7 @@ A document-based, cost-aware query interface, with a Rust core and a TypeScript 
 
 **Query interface:** Read-only. No storage engine, no writes, no indexes. Queries run against a source of truth that something else manages.
 
-**One engine:** A Rust core lists, reads, filters and sorts your files. You can use it from TypeScript with the `piqit` SDK, or from a terminal with the `piq` command.
+**One engine:** A Rust core lists, reads, filters and sorts your files. You can use it from Python, Swift or TypeScript, or from a terminal with the `piq` command.
 
 ## Installation
 
@@ -22,9 +22,19 @@ For TypeScript, install the SDK. It includes the engine, so you don't need Rust:
 npm install piqit
 ```
 
-To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup). It's a native program, and it reads collections from a `piq.config.ts`, `piq.config.swift` or `piq.json`.
+For Python 3.11 or later, install the [Python wheel](docs/manual/installation.md#python). To try a query from the repository root, run this example with the sample notes.
 
-Both run on macOS, Linux (glibc) and 64-bit Windows.
+```python
+from piqit import Collection
+
+notes = Collection(base="spec/projects/content", path="{year}/{slug}.md")
+titles = notes.scan(year=2024).filter(status="published").select("frontmatter.title")
+assert titles.all() == [{"title": "First Note"}]
+```
+
+To query from a terminal, [install the `piq` command](docs/manual/cli.md#setup). It's a native program, and it reads collections from a `piq.config.ts`, `piq.config.swift`, `piq.config.py` or `piq.json`.
+
+The command and Python and TypeScript SDKs run on macOS, Linux (glibc) and 64-bit Windows.
 
 ## Documentation
 
@@ -43,10 +53,12 @@ The docs are organized into two sections that match the docs site structure.
 ### Packages
 
 - [`piqit`](docs/packages/piqit.md)
+- [Python](docs/packages/python.md)
 - [Swift](docs/packages/swift.md)
 
 ### Contributing
 
+- [Building and testing Python wheels](sdks/python/README.md)
 - [The Rust crates](crates/README.md)
 - [The spec that every language shares](spec/README.md)
 

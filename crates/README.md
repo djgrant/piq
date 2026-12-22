@@ -3,9 +3,10 @@
 ```text
 piq.json ───────────────────────┐
 piq.config.ts ──── Bun or Node ─┼─▶ piq-config ─▶ piq-cli ──┐
+piq.config.py ──── Python ──────┤
 piq.config.swift ─ Swift ───────┘    (cache)                ▼
                                   JavaScript ─▶ piq-node ─▶ piq-core ─▶ rows
-                                       Swift ─▶ piq-ffi ────┘
+                              Python + Swift ─▶ piq-ffi ────┘
 ```
 
 | Crate | Responsibility | Does not know about |
@@ -28,7 +29,7 @@ Inside `piq-core`, a query passes through these modules:
 
 For the records of a custom resolver, `records` replaces steps 2 to 5. It uses the same code to test and compare values.
 
-`piqit` runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases. `Piq` in `sdks/swift` runs `piq-ffi`, which `pok build swift` packs for SwiftPM. On Linux it packs a build for glibc, and a build for musl that apps built with Swift's Static Linux SDK use.
+The [Python SDK](../sdks/python/README.md) loads `piq-ffi` from its wheel with ctypes. The TypeScript SDK runs `piq-node`, which has an npm package for each platform in `sdks/typescript/platforms`. `piq-cli` is published as a download on GitHub Releases. `Piq` in `sdks/swift` runs `piq-ffi`, which `pok build swift` packs for SwiftPM. On Linux it packs a build for glibc, and a build for musl that apps built with Swift's Static Linux SDK use.
 
 `Package.swift` uses the engine in `dist/swift` if there is one, even when it is older than the Rust code. `pok test swift` builds it again first.
 
@@ -45,6 +46,7 @@ To release a version from `main`:
 ```bash
 pok version   # the engine for Swift, then the new version and its tag
 pok publish   # the npm packages, then the command on GitHub Releases
+pok python release   # the tested wheels on PyPI
 ```
 
 When the last step of `pok publish` fails, run `pok post:publish` to try it again.
