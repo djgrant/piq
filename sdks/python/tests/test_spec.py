@@ -1,12 +1,12 @@
 """Run the shared engine cases through the installed Python package."""
 
 import base64
-from functools import reduce
 import json
 import operator
+import unittest
+from functools import reduce
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 import piqit
 from piqit import Collection, QueryError, Request, Resolver

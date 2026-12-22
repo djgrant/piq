@@ -2,13 +2,13 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import venv
+from pathlib import Path
 
 import piqit
 
@@ -32,6 +32,7 @@ class CliTests(unittest.TestCase):
             env=self.env,
             text=True,
             capture_output=True,
+            check=False,
         )
         self.stderr = result.stderr
         self.assertEqual(result.returncode, 0, result.stderr)
