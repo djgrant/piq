@@ -1,6 +1,7 @@
 //! Programs that describe a project's collections.
 
 mod javascript;
+mod python;
 mod swift;
 
 use crate::manifest::{CollectionEntry, Manifest, MANIFEST_VERSION};
@@ -14,10 +15,11 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// Config file names, in order of preference.
-pub(crate) const CONFIG_NAMES: [&str; 4] = [
+pub(crate) const CONFIG_NAMES: [&str; 5] = [
     "piq.config.ts",
     "piq.config.js",
     "piq.config.swift",
+    "piq.config.py",
     "piq.json",
 ];
 
@@ -50,10 +52,11 @@ impl ConfigFile {
         match config.extension().and_then(|e| e.to_str()) {
             Some("json") => Self::read_json(config),
             Some("ts" | "js" | "mts" | "mjs") => Ok(generated(config, Language::JavaScript)),
+            Some("py") => Ok(generated(config, Language::Python)),
             Some("swift") => Ok(generated(config, Language::Swift)),
             _ => Err(Error::file(
                 config,
-                "a config must be a .json, .ts, .js or .swift file",
+                "a config must be a .json, .ts, .js, .py or .swift file",
             )),
         }
     }
@@ -101,6 +104,7 @@ pub struct Generator {
 #[derive(Debug, Clone)]
 enum Language {
     JavaScript,
+    Python,
     Swift,
     /// A command that `piq.json` names
     Other {
@@ -175,6 +179,7 @@ impl Generator {
             std::env::temp_dir().join(format!("piq-output-{}-{run}.json", std::process::id()));
         let mut command = match &self.language {
             Language::JavaScript => javascript::command(&self.config)?,
+            Language::Python => python::command(&self.config, &output),
             Language::Swift => swift::command(&self.config, cache_dir)?,
             Language::Other { command } => {
                 let mut program = Command::new(&command[0]);

@@ -7,7 +7,7 @@ description: Query collections from the command line
 
 `piq` is a command for querying collections from the command line. It exists so that agents and scripts can pull specific fields from a document collection on demand, instead of maintaining index files or improvising extraction scripts.
 
-The command is a native program. It needs Node.js or Bun only to load a TypeScript config, and it saves the result, so later commands do not start either.
+The native command can query files directly. It starts the appropriate runtime to load a config written in TypeScript, JavaScript, Swift or Python, and to query custom resolvers. It caches collection definitions between runs.
 
 Run `piq skill` to print the bundled agent skill. This command does not require a `piq.config.ts`, so the skill can be loaded before working in a configured project.
 
@@ -79,6 +79,31 @@ export default defineConfig({
 - `file(path)` is the text of a file, relative to the config.
 - A config that reads `process.env` directly still works, but it is loaded for every command.
 - `--no-cache` loads the config again.
+
+### Python Configs
+
+Install the Python SDK in your project's environment. In `piq.config.py`, assign the collections to `config`.
+
+```python
+import os
+
+from piqit import Collection, define_config, env
+
+posts = Collection(
+    base=os.getenv("POSTS_DIR", "content/posts"),
+    path="{year}/{slug}.md",
+    fields=["title", "status"],
+)
+config = define_config(posts=posts, inputs=[env("POSTS_DIR")])
+```
+
+Run `piq posts --select params.slug,frontmatter.title` from the project. Relative paths start at the config's directory. You can also register a `Resolver` with `define_config`. Each query against that resolver starts Python.
+
+The CLI searches upwards for the nearest config. Within a directory it checks `piq.config.ts`, `piq.config.js`, `piq.config.swift`, `piq.config.py`, then `piq.json`. Use `--config path/to/piq.config.py` to choose explicitly.
+
+Set `PIQ_PYTHON` to an interpreter path to override automatic selection. Otherwise the CLI uses the active `VIRTUAL_ENV`, then `.venv` beside the config, then `python3` on PATH (`python.exe` on Windows).
+
+The CLI tracks the config and imported modules under the project directory. Declare other dependencies with `inputs`. Import `env` and `file` from `piqit` and pass entries such as `env("POSTS_DIR")` or `file("settings.toml")`. Read the values yourself in the config. If you leave out a dependency, the CLI may reuse stale settings. Use `--no-cache` to force a fresh load.
 
 ### Other Config Languages
 
