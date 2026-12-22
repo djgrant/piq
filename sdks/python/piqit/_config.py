@@ -31,4 +31,7 @@ def define_config(
     *, inputs: Sequence[_Input] = (), **collections: Collection | Resolver
 ) -> _Config:
     """Names collections for the CLI and declares additional cache inputs."""
+    for name, source in collections.items():
+        if not isinstance(source, (Collection, Resolver)) or source._data:
+            raise TypeError(f"Register {name!r} as a Collection or Resolver before building a query")
     return _Config(collections, inputs)
