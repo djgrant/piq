@@ -15,6 +15,9 @@ struct Request {
     query: Query,
     #[serde(default)]
     keys: Keys,
+    /// Python can check wildcard names after the files have been read.
+    #[serde(default, rename = "dynamicNames")]
+    dynamic_names: bool,
 }
 
 #[derive(Deserialize)]
@@ -55,9 +58,18 @@ fn query(request: &[u8]) -> Result<String, Error> {
         collection,
         query,
         keys,
+        dynamic_names,
     } = parse(request)?;
-    query.check_selection(keys)?;
+    let expand = dynamic_names && keys == Keys::Name;
+    if expand {
+        query.check_explicit_names()?;
+    } else {
+        query.check_selection(keys)?;
+    }
     let rows = Plan::new(&root, &collection, &query)?.run()?;
+    if expand {
+        rows.check_expanded_names()?;
+    }
     Ok(format!("{{\"rows\":{}}}", rows.to_json(keys)))
 }
 
