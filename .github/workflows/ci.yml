@@ -52,6 +52,11 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.11'
+
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
 
@@ -78,6 +83,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec pok test rust
 
+      - name: Build and test the installed Python wheel
+        if: ${{ !cancelled() }}
+        run: pnpm exec pok test python
+
       - name: Run Swift tests
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: pnpm exec pok test swift
@@ -95,6 +104,13 @@ jobs:
         with:
           name: native-${{ matrix.platform }}
           path: sdks/typescript/platforms/${{ matrix.platform }}/piq.node
+          if-no-files-found: error
+
+      - name: Upload the Python wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-${{ matrix.platform }}
+          path: dist/python/*.whl
           if-no-files-found: error
 
       - name: Upload the Swift library
