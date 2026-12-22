@@ -6,9 +6,11 @@ import { root, version } from "./lib/native"
 export const wheelDir = path.join(root, "dist/python")
 
 export function wheelIn(dir: string) {
+  // setuptools converts prereleases such as 1.0.0-rc.3 to 1.0.0rc3.
+  const expected = version().replace(/-rc\./, "rc").replace(/-alpha\./, "a").replace(/-beta\./, "b")
   const wheels = readdirSync(dir).filter((file) => file.endsWith(".whl"))
-  if (wheels.length !== 1 || !wheels[0]!.startsWith(`piqit-${version()}-`)) {
-    throw new Error(`Expected a piqit ${version()} wheel in ${dir}, found ${wheels.join(", ")}`)
+  if (wheels.length !== 1 || !wheels[0]!.startsWith(`piqit-${expected}-`)) {
+    throw new Error(`Expected a piqit ${expected} wheel in ${dir}, found ${wheels.join(", ")}`)
   }
   return path.join(dir, wheels[0]!)
 }
