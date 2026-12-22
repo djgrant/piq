@@ -143,6 +143,10 @@ assert users.filter(name="Alice").select("params.id").all() == [{"id": "42"}]
 
 List concrete paths in `fields`. Return or yield records grouped by namespace. Use `.aio` for async functions and async generators. Synchronous calls with async resolvers raise `TypeError`.
 
+For a synchronous resolver returning a synchronous iterator, `.aio` calls the resolver, reads the iterator and closes it on the same worker thread. This lets you open a SQLite cursor in the callback. If you use an async callback, keep thread-bound resources inside the code that consumes them.
+
+You can reuse a dictionary in a generator. piq copies nested record values before requesting the next item. It buffers the records for Rust to process.
+
 piq validates a query before calling your resolver. Use `request.fields` to fetch the required values. You can inspect `request.scan`, `request.filter`, `request.sort` and `request.search` to narrow the results. Return every possible match. Rust applies the final filters, ordering and pagination.
 
 Only stop at `request.limit` if it is set and you applied every condition and sort exactly. It includes the offset. For summaries, per-group limits and searches handled by piq, expect `None`.
