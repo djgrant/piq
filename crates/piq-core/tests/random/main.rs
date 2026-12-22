@@ -182,3 +182,35 @@ proptest! {
         }
     }
 }
+
+proptest! {
+    #![proptest_config(config(50))]
+    #[test]
+    fn filesystem_summaries_page_fractional_results(
+        input in prop::collection::vec((0..6u8, -1000..1000i32), 0..32),
+        offset in 0..6usize,
+        limit in 0..7usize,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut groups = std::collections::BTreeMap::<u8, Vec<f64>>::new();
+        for (i, &(key, eighths)) in input.iter().enumerate() {
+            let n = f64::from(eighths) / 8.0;
+            groups.entry(key).or_default().push(n);
+            std::fs::write(dir.path().join(format!("{key}-{i}.md")), format!("---\nn: {n}\n---\n")).unwrap();
+        }
+        let query = json!({
+            "groupBy": ["params.key"],
+            "aggregates": [{"min":"frontmatter.n"}, {"max":"frontmatter.n"},
+                           {"sum":"frontmatter.n"}, {"avg":"frontmatter.n"}],
+            "offset": offset, "limit": limit,
+        });
+        let actual = run(dir.path(), "{key}-{i}.md", &query, 2).unwrap();
+        let expected: Vec<_> = groups.into_iter().skip(offset).take(limit).map(|(key, mut values)| {
+            values.sort_by(f64::total_cmp);
+            let sum = values.iter().sum::<f64>();
+            json!({"key": key.to_string(), "min_n": values.first(), "max_n": values.last(),
+                   "sum_n": sum, "avg_n": sum / values.len() as f64})
+        }).collect();
+        prop_assert_eq!(json!(actual), json!(expected));
+    }
+}
