@@ -364,9 +364,14 @@ class Resolver(Query):
         return self.resolve(request), limit
 
     def _finish(self, records: Iterable[Record], limit: int | None) -> list[Row]:
-        if limit is not None:
-            records = islice(records, limit)
-        response = _engine.query_records({**self._payload(), "records": list(records)})
+        try:
+            batch = list(islice(records, limit))
+        finally:
+            # An early limit can leave a generator suspended. Run its cleanup
+            # on the same worker that iterated it, away from the event loop.
+            if inspect.isgenerator(records):
+                records.close()
+        response = _engine.query_records({**self._payload(), "records": batch})
         rows: list[Row] = response["rows"]
         return rows
 
