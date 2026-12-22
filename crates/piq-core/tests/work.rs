@@ -494,4 +494,19 @@ fn summaries_read_only_the_fields_they_need() {
         json!({"sort":[{"path":"params.id"}],"limitBy":{"fields":["params.year"],"limit":3},"select":["frontmatter.n"]}),
     );
     assert_eq!((rows, stats.opened), (3 * YEARS, 3 * YEARS));
+    let (rows, stats) = run(
+        &dir,
+        json!({
+            "filter":{"n":{"gte":0}},
+            "sort":[{"path":"params.id"}],
+            "limitBy":{"fields":["params.year"],"limit":3},
+            "select":["params.id"]
+        }),
+    );
+    assert_eq!((rows, stats.opened), (3 * YEARS, 3 * YEARS));
+    let (rows, stats) = run(
+        &dir,
+        json!({"aggregates":[{"sum":"frontmatter.n"}],"limit":0}),
+    );
+    assert_eq!((rows, stats.opened, stats.listed), (0, 0, 0));
 }

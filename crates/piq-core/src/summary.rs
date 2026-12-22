@@ -1,5 +1,5 @@
 use crate::conditions::Stage;
-use crate::group::group_key;
+use crate::group::write_group_key;
 use crate::plan::{flatten, Condition};
 use crate::rows::Column;
 use crate::value::{compare, compare_str};
@@ -37,7 +37,7 @@ pub struct Summary {
     pub paths: Vec<String>,
     pub names: Vec<String>,
     keys: usize,
-    aggregates: Vec<(Aggregate, usize)>,
+    aggregates: Vec<State>,
     having: Vec<Condition>,
     sort: Vec<(usize, Direction)>,
     offset: usize,
@@ -61,7 +61,7 @@ impl Summary {
         let mut paths = vec![];
         let mut names = vec![];
         let mut add = |op: &str, input: Option<&str>| {
-            let index = paths.len();
+            let mut index = paths.len();
             let name = if let Some(input) = input {
                 let (alias, path) = crate::split_alias(input);
                 let Some((namespace, field)) = path.split_once('.') else {
@@ -86,7 +86,20 @@ impl Summary {
                         "{op} requires a numeric field, got '{path}'"
                     )));
                 }
-                paths.push(path.to_owned());
+                if matches!(op, "min" | "max") && path == "body.headings" {
+                    return Err(Error::new(format!(
+                        "{op} requires a scalar field, got '{path}'"
+                    )));
+                }
+                if let Some(i) = paths
+                    .iter()
+                    .position(|p| p == path)
+                    .filter(|_| !op.is_empty())
+                {
+                    index = i;
+                } else {
+                    paths.push(path.to_owned());
+                }
                 let last = field.rsplit('.').next().unwrap();
                 match alias {
                     Some(a) => a.to_owned(),
@@ -111,7 +124,7 @@ impl Summary {
         let mut aggregates = vec![];
         for agg in &q.aggregates {
             let (op, path) = agg.parts();
-            aggregates.push((agg.clone(), add(op, path)?));
+            aggregates.push(State::new(agg, add(op, path)?));
         }
         let aggregate_index =
             |name: &str| names.iter().position(|n| n == name).filter(|i| *i >= keys);
@@ -158,14 +171,16 @@ impl Summary {
         }
     }
     pub(crate) fn groups(&self) -> Groups<'_> {
-        let mut groups = Groups {
+        Groups {
             plan: self,
+            global: (self.keys == 0).then(|| self.aggregates.clone()),
             states: HashMap::new(),
-        };
-        if self.keys == 0 {
-            groups.state(vec![]);
+            values: Vec::with_capacity(self.paths.len()),
+            key: String::new(),
         }
-        groups
+    }
+    pub(crate) fn zero_limit(&self) -> bool {
+        self.limit == 0
     }
     pub fn from_rows(&self, rows: &[serde_json::Value]) -> Result<Rows, Error> {
         if self.keys == 0
@@ -205,77 +220,141 @@ impl Summary {
     }
 }
 
-#[derive(Default)]
-struct State {
-    count: usize,
-    extreme: Option<Value>,
-    total: BigInt,
+// Every i64 input fits in the running i128 total, even for usize::MAX
+// records. Only fractional and larger inputs need arbitrary precision.
+#[derive(Debug, Clone, Default)]
+struct Total {
+    integers: i128,
+    units: BigInt,
+}
+impl Total {
+    fn add(&mut self, n: f64) {
+        if n.fract() == 0.0 && n.abs() < i64::MAX as f64 {
+            self.integers += n as i128;
+            return;
+        }
+        // Count units of 2^-1074, the smallest positive binary64 value.
+        let (mantissa, exp, sign) = num_traits::Float::integer_decode(n);
+        self.units += (BigInt::from(mantissa) * sign) << (exp + 1074).max(0) as usize
+            >> (-1074 - exp).max(0) as usize;
+    }
+    fn finish(self, divisor: usize) -> Result<Value, Error> {
+        if self.units == BigInt::default() && divisor == 1 {
+            return Ok(Value::Number(self.integers as f64));
+        }
+        let total = self.units + (BigInt::from(self.integers) << 1074usize);
+        BigRational::new_raw(total, BigInt::from(divisor) << 1074usize)
+            .to_f64()
+            .filter(|n| n.is_finite())
+            .map(|n| Value::Number(if n == 0.0 { 0.0 } else { n }))
+            .ok_or_else(|| Error::new("Aggregate overflow"))
+    }
+}
+
+#[derive(Debug, Clone)]
+enum State {
+    Count(usize),
+    Extreme {
+        index: usize,
+        direction: Direction,
+        best: Option<Value>,
+    },
+    Numeric {
+        index: usize,
+        total: Total,
+        divisor: Option<usize>,
+    },
 }
 impl State {
-    fn update(&mut self, op: &Aggregate, value: Value) -> Result<(), Error> {
-        if value == Value::Null {
-            return Ok(());
-        }
-        let (function, input) = op.parts();
-        let path = crate::split_alias(input.unwrap_or_default()).1;
-        self.count += 1;
+    fn new(op: &Aggregate, index: usize) -> Self {
         match op {
-            Aggregate::Min(_) | Aggregate::Max(_) => {
-                if matches!(value, Value::Object(_) | Value::Array(_)) {
-                    return Err(Error::new(format!(
-                        "{function} of '{path}' requires scalar values"
-                    )));
-                }
-                let direction = if matches!(op, Aggregate::Min(_)) {
+            Aggregate::Count => Self::Count(0),
+            Aggregate::Min(_) | Aggregate::Max(_) => Self::Extreme {
+                index,
+                direction: if matches!(op, Aggregate::Min(_)) {
                     Direction::Asc
                 } else {
                     Direction::Desc
-                };
-                if compare(Some(&value), self.extreme.as_ref(), direction)
-                    .then_with(|| {
-                        compare_str(&value.to_json(), &self.extreme.as_ref().unwrap().to_json())
-                    })
-                    .is_lt()
+                },
+                best: None,
+            },
+            Aggregate::Sum(_) | Aggregate::Avg(_) => Self::Numeric {
+                index,
+                total: Total::default(),
+                divisor: matches!(op, Aggregate::Avg(_)).then_some(0),
+            },
+        }
+    }
+    fn update(&mut self, values: &[Value], paths: &[String]) -> Result<(), Error> {
+        match self {
+            Self::Count(count) => *count += 1,
+            Self::Extreme {
+                index,
+                direction,
+                best,
+            } => {
+                let value = &values[*index];
+                if value == &Value::Null {
+                    return Ok(());
+                }
+                if matches!(value, Value::Object(_) | Value::Array(_))
+                    || matches!(value,Value::Number(n) if !n.is_finite())
                 {
-                    self.extreme = Some(value)
-                }
-            }
-            Aggregate::Avg(_) | Aggregate::Sum(_) => {
-                let Value::Number(n) = value else {
+                    let op = if *direction == Direction::Asc {
+                        "min"
+                    } else {
+                        "max"
+                    };
                     return Err(Error::new(format!(
-                        "{function} of '{path}' requires numeric values"
+                        "{op} of '{}' requires scalar values",
+                        paths[*index]
                     )));
-                };
-                if !n.is_finite() {
-                    return Err(Error::new("Expected a finite number"));
                 }
-                // Count units of the smallest subnormal (2^-1074). Integer addition is
-                // exact even if parallel reads complete in a different order.
-                let (mantissa, exp, sign) = num_traits::Float::integer_decode(n);
-                self.total += (BigInt::from(mantissa) * sign) << (exp + 1074).max(0) as usize
-                    >> (-1074 - exp).max(0) as usize;
+                if best.as_ref().is_none_or(|old| {
+                    compare(Some(value), Some(old), *direction)
+                        .then_with(|| {
+                            if value == old {
+                                std::cmp::Ordering::Equal
+                            } else {
+                                compare_str(&value.to_json(), &old.to_json())
+                            }
+                        })
+                        .is_lt()
+                }) {
+                    *best = Some(canonical(value.clone()));
+                }
             }
-            Aggregate::Count => {}
+            Self::Numeric {
+                index,
+                total,
+                divisor,
+            } => {
+                match &values[*index] {
+                    Value::Null => return Ok(()),
+                    Value::Number(n) if n.is_finite() => total.add(*n),
+                    _ => {
+                        let op = if divisor.is_some() { "avg" } else { "sum" };
+                        return Err(Error::new(format!(
+                            "{op} of '{}' requires numeric values",
+                            paths[*index]
+                        )));
+                    }
+                }
+                if let Some(n) = divisor {
+                    *n += 1;
+                }
+            }
         }
         Ok(())
     }
-    fn finish(self, op: &Aggregate) -> Result<Value, Error> {
-        match op {
-            Aggregate::Count => Ok(Value::Number(self.count as f64)),
-            Aggregate::Min(_) | Aggregate::Max(_) => Ok(self.extreme.unwrap_or(Value::Null)),
-            Aggregate::Avg(_) if self.count == 0 => Ok(Value::Null),
-            _ => {
-                let divisor = if matches!(op, Aggregate::Avg(_)) {
-                    self.count
-                } else {
-                    1
-                };
-                let n =
-                    BigRational::new_raw(self.total, BigInt::from(divisor) << 1074usize).to_f64();
-                n.filter(|n| n.is_finite())
-                    .map(Value::Number)
-                    .ok_or_else(|| Error::new("Aggregate overflow"))
-            }
+    fn finish(self) -> Result<Value, Error> {
+        match self {
+            Self::Count(n) => Ok(Value::Number(n as f64)),
+            Self::Extreme { best, .. } => Ok(best.unwrap_or(Value::Null)),
+            Self::Numeric {
+                divisor: Some(0), ..
+            } => Ok(Value::Null),
+            Self::Numeric { total, divisor, .. } => total.finish(divisor.unwrap_or(1)),
         }
     }
 }
@@ -303,37 +382,51 @@ type Row = Vec<Option<Value>>;
 pub(crate) struct Groups<'a> {
     plan: &'a Summary,
     states: HashMap<String, (Row, Vec<State>)>,
+    global: Option<Vec<State>>,
+    values: Vec<Value>,
+    key: String,
 }
+
 impl Groups<'_> {
-    fn state(&mut self, keys: Row) -> &mut Vec<State> {
-        let key = group_key(keys.iter().map(Option::as_ref));
-        let count = self.plan.aggregates.len();
-        &mut self
-            .states
-            .entry(key)
-            .or_insert_with(|| (keys, (0..count).map(|_| State::default()).collect()))
-            .1
+    pub fn global_count(&mut self) -> Option<&mut usize> {
+        match self.global.as_deref_mut() {
+            Some([State::Count(count)]) => Some(count),
+            _ => None,
+        }
     }
     pub fn push(&mut self, value: impl Fn(usize) -> Option<Value>) -> Result<(), Error> {
         let plan = self.plan;
-        let keys = (0..plan.keys)
-            .map(|i| Some(canonical(value(i).unwrap_or(Value::Null))))
-            .collect();
-        for (state, (op, i)) in self.state(keys).iter_mut().zip(&plan.aggregates) {
-            if matches!(op, Aggregate::Count) {
-                state.count += 1
-            } else if let Some(v) = value(*i) {
-                state.update(op, canonical(v))?
+        self.values.clear();
+        self.values
+            .extend((0..plan.paths.len()).map(|i| value(i).unwrap_or(Value::Null)));
+        let states = if let Some(global) = &mut self.global {
+            global
+        } else {
+            let keys = &self.values[..plan.keys];
+            write_group_key(&mut self.key, keys.iter().map(Some));
+            if let Some((_, states)) = self.states.get_mut(&self.key) {
+                states
+            } else {
+                let row = keys.iter().cloned().map(canonical).map(Some).collect();
+                &mut self
+                    .states
+                    .entry(self.key.clone())
+                    .or_insert((row, plan.aggregates.clone()))
+                    .1
             }
+        };
+        for state in states {
+            state.update(&self.values, &plan.paths)?;
         }
         Ok(())
     }
     pub fn finish(self) -> Result<Rows, Error> {
         let plan = self.plan;
         let mut rows = vec![];
-        for (key, (mut row, states)) in self.states {
-            for (state, (op, _)) in states.into_iter().zip(&plan.aggregates) {
-                row.push(Some(state.finish(op)?));
+        let global = self.global.map(|states| (String::new(), (vec![], states)));
+        for (key, (mut row, states)) in self.states.into_iter().chain(global) {
+            for state in states {
+                row.push(Some(state.finish()?));
             }
             if plan
                 .having

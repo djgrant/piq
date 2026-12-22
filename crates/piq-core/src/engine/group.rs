@@ -44,8 +44,7 @@ impl Plan {
 
     /// Like [`Plan::read_documents`], for queries that are limited by path.
     ///
-    /// Without filters the paths tell us exactly which files to read. Otherwise
-    /// start with one file per group and grow batches for groups below the limit.
+    /// Start with the requested number per group and grow batches when filters reject files.
     pub(super) fn read_firsts(
         &self,
         candidates: &mut [Candidate],
@@ -73,14 +72,16 @@ impl Plan {
             batch_size = batch_size.max(FIRST_BATCH);
             skipped = 0;
         }
-        let mut files_per_value = 1;
+        let mut files_per_value = self.per_group;
         loop {
             // Candidates are in the order of the sort, so a lower index is an earlier
             // row. Once there are enough rows, only files that sort before the last
             // of them can still change the result
-            let mut firsts = found.firsts.clone();
-            firsts.sort_unstable();
-            let last = firsts.get(needed - 1).copied().unwrap_or(usize::MAX);
+            let last = if found.firsts.len() >= needed {
+                *found.firsts.select_nth_unstable(needed - 1).1
+            } else {
+                usize::MAX
+            };
             unread.retain(|(i, key)| {
                 *i < last && found.seen.get(key).copied().unwrap_or(0) < self.per_group
             });
@@ -91,7 +92,10 @@ impl Plan {
                 if batch.len() == batch_size {
                     return true;
                 }
-                let count = picked.entry(key.clone()).or_default();
+                let count = match picked.get_mut(key) {
+                    Some(count) => count,
+                    None => picked.entry(key.clone()).or_default(),
+                };
                 *count += 1;
                 let remaining = self.per_group - found.seen.get(key).copied().unwrap_or(0);
                 let is_picked = *count
@@ -123,7 +127,7 @@ impl Plan {
             self.read_batch(&batch[read_from..], candidates, &mut found.documents, stats)?;
             self.find_firsts(new, candidates, found);
             batch_size = batch_size.saturating_mul(4);
-            files_per_value *= 4;
+            files_per_value = files_per_value.saturating_mul(4);
         }
     }
 }

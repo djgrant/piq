@@ -18,17 +18,16 @@ pub fn admit(counts: &mut HashMap<String, usize>, key: String, limit: usize) -> 
 /// equal. A missing value is the same as null.
 pub fn group_key(values: impl Iterator<Item = Option<impl Borrow<Value>>>) -> String {
     let mut key = String::new();
-    write_json_list(
-        &mut key,
-        None,
-        ['[', ']'],
-        values,
-        |value, out, _| match value {
-            Some(value) => value.borrow().write_identity(out),
-            None => Value::Null.write_identity(out),
-        },
-    );
+    write_group_key(&mut key, values);
     key
+}
+
+pub fn write_group_key(key: &mut String, values: impl Iterator<Item = Option<impl Borrow<Value>>>) {
+    key.clear();
+    write_json_list(key, None, ['[', ']'], values, |value, out, _| match value {
+        Some(value) => value.borrow().write_identity(out),
+        None => Value::Null.write_identity(out),
+    });
 }
 
 #[cfg(test)]

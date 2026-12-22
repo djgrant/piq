@@ -115,6 +115,9 @@ impl Plan {
         let mut candidates: Vec<Candidate> = vec![];
         let mut found = Found::default();
         let mut listing = self.start_listing(&mut stats)?;
+        if let Some(summary) = self.summary.as_ref().filter(|s| s.zero_limit()) {
+            return Ok(Some((summary.groups().finish()?, stats)));
+        }
         let mut groups = self.summary.as_ref().map(|s| s.groups());
         let mut batch = 1;
         while !listing.dirs.is_empty() {
@@ -124,6 +127,14 @@ impl Plan {
             stats.dirs_listed += listed.dirs;
             stats.list_time += lap();
 
+            if let Some(count) = groups.as_mut().and_then(|g| g.global_count()) {
+                if !self.reads_files() {
+                    *count += paths.into_iter().filter_map(|p| self.match_path(p)).count();
+                    stats.match_time += lap();
+                    batch *= 4;
+                    continue;
+                }
+            }
             let start = candidates.len();
             candidates.extend(paths.into_iter().filter_map(|path| self.match_path(path)));
             stats.match_time += lap();
@@ -131,6 +142,11 @@ impl Plan {
             if let Some(groups) = &mut groups {
                 for chunk in candidates.chunks_mut(512) {
                     self.read_documents(chunk, 0, &mut found, &mut stats)?;
+                    if let Some(count) = groups.global_count() {
+                        *count += found.documents.len();
+                        found.documents.clear();
+                        continue;
+                    }
                     for doc in found.documents.drain(..) {
                         groups
                             .push(|i| {

@@ -224,6 +224,9 @@ impl RecordPlan {
     /// are ignored. When piq searches, a record that passes the scan and the
     /// filter but has no body is an error.
     pub fn run(&self, records: &str) -> Result<Rows, Error> {
+        if let Some(summary) = self.summary.as_ref().filter(|s| s.zero_limit()) {
+            return summary.groups().finish();
+        }
         let mut input = serde_json::Deserializer::from_str(records);
         let mut groups = self.summary.as_ref().map(|s| s.groups());
         let mut found: Vec<Values> = vec![];

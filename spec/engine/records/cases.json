@@ -3544,5 +3544,323 @@
         "count": 2
       }
     ]
+  },
+  {
+    "name": "sum overflow is an error",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "sum": "frontmatter.v"
+        }
+      ]
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": 1e+308
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 1e+308
+        }
+      }
+    ],
+    "error": {}
+  },
+  {
+    "name": "average rounds after division",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "avg": "frontmatter.v"
+        }
+      ]
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": 1e+308
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 1e+308
+        }
+      }
+    ],
+    "rows": [
+      {
+        "avg_v": 1e+308
+      }
+    ],
+    "resolver": {
+      "fields": [
+        "frontmatter.v"
+      ],
+      "limit": null
+    }
+  },
+  {
+    "name": "combine integer and fractional values exactly",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "sum": "frontmatter.v"
+        },
+        {
+          "avg": "frontmatter.v"
+        }
+      ]
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": 1e+16
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 0.25
+        }
+      },
+      {
+        "frontmatter": {
+          "v": -1e+16
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 2.75
+        }
+      }
+    ],
+    "rows": [
+      {
+        "sum_v": 3,
+        "avg_v": 0.75
+      }
+    ],
+    "resolver": {
+      "fields": [
+        "frontmatter.v"
+      ],
+      "limit": null
+    }
+  },
+  {
+    "name": "having on an absent minimum",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "min": "frontmatter.v"
+        }
+      ],
+      "having": {
+        "min_v": {
+          "exists": false
+        }
+      }
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": null
+        }
+      }
+    ],
+    "rows": [
+      {
+        "min_v": null
+      }
+    ],
+    "resolver": {
+      "fields": [
+        "frontmatter.v"
+      ],
+      "limit": null
+    }
+  },
+  {
+    "name": "group and aggregate the same input",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [],
+      "groupBy": [
+        "frontmatter.v"
+      ],
+      "aggregates": [
+        {
+          "sum": "frontmatter.v"
+        },
+        {
+          "max": "frontmatter.v"
+        }
+      ]
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": 1
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 1
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 2
+        }
+      }
+    ],
+    "rows": [
+      {
+        "v": 1,
+        "sum_v": 2,
+        "max_v": 1
+      },
+      {
+        "v": 2,
+        "sum_v": 2,
+        "max_v": 2
+      }
+    ],
+    "resolver": {
+      "fields": [
+        "frontmatter.v"
+      ],
+      "limit": null
+    }
+  },
+  {
+    "name": "summary limit zero skips input evaluation",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [],
+      "limit": 0,
+      "aggregates": [
+        {
+          "avg": "frontmatter.v"
+        }
+      ]
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": "text"
+        }
+      }
+    ],
+    "rows": []
+  },
+  {
+    "name": "filter before per-group limit then paginate",
+    "fields": [
+      "frontmatter.v"
+    ],
+    "query": {
+      "select": [
+        "frontmatter.v"
+      ],
+      "filter": {
+        "v": {
+          "gt": 0
+        }
+      },
+      "limitBy": {
+        "fields": [
+          "frontmatter.v"
+        ],
+        "limit": 2
+      },
+      "sort": [
+        {
+          "path": "frontmatter.v"
+        }
+      ],
+      "offset": 1,
+      "limit": 3
+    },
+    "records": [
+      {
+        "frontmatter": {
+          "v": 0
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 1
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 1
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 1
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 2
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 2
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 2
+        }
+      },
+      {
+        "frontmatter": {
+          "v": 3
+        }
+      }
+    ],
+    "rows": [
+      {
+        "frontmatter.v": 1
+      },
+      {
+        "frontmatter.v": 2
+      },
+      {
+        "frontmatter.v": 2
+      }
+    ],
+    "resolver": {
+      "fields": [
+        "frontmatter.v"
+      ],
+      "limit": null
+    }
   }
 ]
