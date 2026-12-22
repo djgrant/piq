@@ -1,5 +1,5 @@
 import Foundation
-import Piq
+@testable import Piq
 import XCTest
 
 /// Runs the shared cases in `spec/engine` through the Swift API.
@@ -220,6 +220,8 @@ private struct Query: Decodable {
             guard case .object(let fields) = item, let (op, value) = fields.first,
                 case .string(let path) = value else { return nil }
             switch op {
+            // The Swift builder only exposes count() without an alias.
+            case "countAs": query.options.aggregates = (query.options.aggregates ?? []) + [item]
             case "min": query = query.min(path)
             case "max": query = query.max(path)
             case "sum": query = query.sum(path)

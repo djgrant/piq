@@ -6,6 +6,7 @@
  * See spec/README.md for the case format.
  */
 
+import { runSpec } from "../src/run.js"
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -81,6 +82,10 @@ async function runQuery(
   resolver: any,
   { keys, query }: Pick<EngineCase, "keys" | "query">
 ): Promise<unknown[]> {
+  // The TypeScript builder only exposes count() without an alias.
+  if (query.aggregates?.some((op) => typeof op === "object" && "countAs" in op)) {
+    return (await runSpec(resolver, query as Parameters<typeof runSpec>[1])).rows
+  }
   // The cases are plain data, so the builder's static types do not apply
   let builder = from(resolver) as any
   if (query.scan) builder = builder.scan(query.scan)

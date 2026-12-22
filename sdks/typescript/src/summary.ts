@@ -77,6 +77,10 @@ export function compileSummary(spec: Spec) {
     const entries = Object.entries(a)
     if (entries.length !== 1) throw new Error("Invalid aggregate")
     const [[op, input]] = entries
+    if (op === "countAs") {
+      if (typeof input !== "string" || input.includes("=")) throw new Error("Invalid count alias")
+      return { op: "count", name: input, path: "" }
+    }
     if (!["min", "max", "sum", "avg"].includes(op)) {
       throw new Error("Invalid aggregate")
     }

@@ -3862,5 +3862,74 @@
       ],
       "limit": null
     }
+  },
+  {
+    "name": "an aliased count asks for no fields and counts empty input",
+    "fields": [
+      "params.id"
+    ],
+    "records": [],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "countAs": "members"
+        }
+      ]
+    },
+    "resolver": {
+      "fields": [],
+      "limit": null
+    },
+    "rows": [
+      {
+        "members": 0
+      }
+    ]
+  },
+  {
+    "name": "countAs cannot contain an equals sign",
+    "fields": [
+      "params.id"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "countAs": "a=b"
+        }
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "countAs cannot contain a dot",
+    "fields": [
+      "params.id"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "countAs": "a.b"
+        }
+      ]
+    },
+    "error": {}
+  },
+  {
+    "name": "countAs cannot be empty",
+    "fields": [
+      "params.id"
+    ],
+    "query": {
+      "select": [],
+      "aggregates": [
+        {
+          "countAs": ""
+        }
+      ]
+    },
+    "error": {}
   }
 ]
