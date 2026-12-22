@@ -78,7 +78,8 @@ impl Query {
         self.validate_names(keys, true)
     }
 
-    /// The CLI checks wildcard names when it has the expanded rows.
+    /// Callers must check wildcard names with [`crate::Rows::check_expanded_names`]
+    /// before returning rows keyed by name.
     pub fn check_explicit_names(&self) -> Result<(), crate::Error> {
         self.validate_names(crate::Keys::Name, false)
     }
