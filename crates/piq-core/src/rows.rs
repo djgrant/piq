@@ -91,6 +91,42 @@ impl Rows {
         self.rows.is_empty()
     }
 
+    /// Checks actual wildcard fields before flattening CLI rows.
+    pub fn check_expanded_names(&self) -> Result<(), crate::Error> {
+        if !self.columns.iter().any(|c| c.spread) {
+            return Ok(());
+        }
+        let mut sources = std::collections::HashMap::new();
+        let mut check = |name: String, source: String| {
+            if let Some(previous) = sources.insert(name.clone(), source.clone()) {
+                if previous != source {
+                    return Err(crate::Error::new(format!(
+                        "Duplicate output name '{name}' from '{previous}' and '{source}'"
+                    )));
+                }
+            }
+            Ok(())
+        };
+        for (i, column) in self.columns.iter().enumerate() {
+            if let Some(namespace) = column.path.strip_suffix(".*") {
+                for row in &self.rows {
+                    if let Some(Value::Object(fields)) = &row[i] {
+                        for (name, _) in fields {
+                            check(name.clone(), format!("{namespace}.{name}"))?;
+                        }
+                    }
+                }
+            } else {
+                let name = column
+                    .alias
+                    .as_deref()
+                    .unwrap_or_else(|| column.path.rsplit('.').next().unwrap());
+                check(name.to_owned(), column.path.clone())?;
+            }
+        }
+        Ok(())
+    }
+
     /// Returns the named values of each row, with wildcards expanded.
     pub fn entries(&self, keys: Keys) -> impl Iterator<Item = Vec<Entry<'_>>> {
         self.rows.iter().map(move |row| {
@@ -146,7 +182,10 @@ impl Rows {
             let field = (i, name, column.spread);
             match namespaces.iter_mut().find(|(n, _)| *n == namespace) {
                 // A wildcard already includes the other fields
-                Some((_, fields)) if fields.iter().any(|(.., spread)| *spread) => {}
+                Some((_, fields))
+                    if fields
+                        .iter()
+                        .any(|(_, existing, spread)| *spread || *existing == name) => {}
                 Some((_, fields)) if column.spread => *fields = vec![field],
                 Some((_, fields)) => fields.push(field),
                 None => namespaces.push((namespace, vec![field])),

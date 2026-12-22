@@ -25,6 +25,7 @@ pub enum Conditions {
 pub(crate) enum Stage {
     Scan,
     Filter,
+    Having,
 }
 
 impl Stage {
@@ -32,6 +33,7 @@ impl Stage {
         match self {
             Self::Scan => "scan",
             Self::Filter => "filter",
+            Self::Having => "having",
         }
     }
 }
@@ -93,7 +95,7 @@ impl Conditions {
     fn has_constraint(&self, stage: Stage) -> bool {
         match self {
             Self::Fields(fields) => {
-                let is_constraint = |c: &Constraint| stage == Stage::Filter || !c.is_null();
+                let is_constraint = |c: &Constraint| stage != Stage::Scan || !c.is_null();
                 fields.values().any(is_constraint)
             }
             // `check` makes sure that each item has a constraint

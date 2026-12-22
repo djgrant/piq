@@ -111,3 +111,43 @@ fn aliases_only_rename_the_flat_result() {
         assert!(RecordPlan::new(&fields, &Query::select(paths), false).is_err());
     }
 }
+
+#[test]
+fn repeated_selections_and_wildcards_are_order_independent() {
+    use piq_core::{Keys, Rows};
+    for paths in [
+        ["params.id", "params.id", "x=frontmatter.title"],
+        ["x=frontmatter.title", "params.id", "params.id"],
+    ] {
+        let query = Query::select(paths);
+        query.check_selection(Keys::Path).unwrap();
+        query.check_selection(Keys::Name).unwrap();
+    }
+    assert!(Query::select(["x=a=params.id"])
+        .check_selection(Keys::Path)
+        .is_err());
+    let query = Query::select(["x=params.id", "frontmatter.*"]);
+    query.check_selection(Keys::Path).unwrap();
+    let docs = [serde_json::json!({"params":{"id":"a"},"frontmatter":{"x":2}})];
+    assert!(Rows::from_documents(&query.select, &docs)
+        .check_expanded_names()
+        .is_err());
+    let aliases = Query::select(["x=params.id", "y=params.id"]);
+    let rows = Rows::from_documents(&aliases.select, &docs);
+    assert_eq!(rows.to_json_documents(), r#"[{"params":{"id":"a"}}]"#);
+    assert_eq!(rows.to_json(Keys::Name), r#"[{"x":"a","y":"a"}]"#);
+}
+
+#[test]
+fn record_errors_distinguish_data_from_syntax() {
+    use piq_core::RecordPlan;
+    let query = serde_json::from_str(r#"{"aggregates":[{"avg":"params.n"}]}"#).unwrap();
+    let plan = RecordPlan::new(&["params.n".into()], &query, false).unwrap();
+    let error = plan.run(r#"[{"params":{"n":"1"}}]"#).unwrap_err();
+    assert_eq!(error.message, "avg of 'params.n' requires numeric values");
+    assert!(plan
+        .run("[")
+        .unwrap_err()
+        .message
+        .starts_with("Invalid records:"));
+}

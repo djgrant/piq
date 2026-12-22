@@ -174,7 +174,7 @@ impl Args {
             if query.select.is_empty() {
                 return Err("--select requires at least one path".into());
             }
-            query.check_selection(true)?;
+            query.check_explicit_names()?;
         } else if !query.is_summary() {
             return Err(format!(
                 "--select is required. Run 'piq {collection} --schema' to see selectable paths."
@@ -190,6 +190,11 @@ impl Args {
             .pop()
             .map_or(Format::JsonLines, |(_, format)| format);
         if let Format::Raw { flag, .. } = format {
+            if width != 1 && query.is_summary() {
+                return Err(
+                    format!("{flag} expects exactly one summary column, got {width}").into(),
+                );
+            }
             if width != 1 {
                 return Err(format!(
                     "{flag} expects exactly one --select path, got {}. Raw output has no field \
