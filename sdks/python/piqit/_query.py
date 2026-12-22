@@ -13,6 +13,7 @@ from collections.abc import (
 )
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
+from itertools import islice
 from pathlib import Path
 from typing import Any, Literal, Self, TypeVar, overload
 
@@ -337,40 +338,55 @@ class Resolver(Query):
             "query": self._data,
         }
 
-    def _start(self) -> Records | Awaitable[Records]:
+    def _start(self) -> tuple[Records | Awaitable[Records], int | None]:
         prepared = _engine.prepare_records(self._payload())
         data = deepcopy(self._data)
         summary = data.get("groupBy") or data.get("aggregates")
-        return self.resolve(
-            Request(
-                fields=tuple(prepared["fields"]),
-                scan=data.get("scan", {}),
-                filter=data.get("filter", {}),
-                search=data.get("search"),
-                sort=() if summary else tuple(data.get("sort", [])),
-                limit=prepared["limit"],
-            )
+        request = Request(
+            fields=tuple(prepared["fields"]),
+            scan=data.get("scan", {}),
+            filter=data.get("filter", {}),
+            search=data.get("search"),
+            sort=() if summary else tuple(data.get("sort", [])),
+            limit=prepared["limit"],
         )
+        # A later record can still match or sort ahead of the current rows.
+        limit = request.limit
+        if limit and (request.scan or request.filter or request.sort):
+            limit = None
+        return self.resolve(request), limit
 
-    def _finish(self, records: Iterable[Record]) -> list[Row]:
+    def _finish(self, records: Iterable[Record], limit: int | None) -> list[Row]:
+        if limit is not None:
+            records = islice(records, limit)
         response = _engine.query_records({**self._payload(), "records": list(records)})
         rows: list[Row] = response["rows"]
         return rows
 
     def _rows(self) -> list[Row]:
-        records = self._start()
+        records, limit = self._start()
         if isinstance(records, (AsyncIterable, Awaitable)):
             if inspect.iscoroutine(records):
                 records.close()
             raise TypeError(
                 "Use await query.aio.all(), first() or one() with an async resolver"
             )
-        return self._finish(records)
+        return self._finish(records, limit)
 
     async def _arows(self) -> list[Row]:
-        records = await asyncio.to_thread(self._start)
+        records, limit = await asyncio.to_thread(self._start)
         if isinstance(records, Awaitable):
             records = await records
         if isinstance(records, AsyncIterable):
-            records = [record async for record in records]
-        return await asyncio.to_thread(self._finish, records)
+            batch: list[Record] = []
+            try:
+                if limit != 0:
+                    async for record in records:
+                        batch.append(record)
+                        if len(batch) == limit:
+                            break
+            finally:
+                if inspect.isasyncgen(records):
+                    await records.aclose()
+            return await asyncio.to_thread(self._finish, batch, None)
+        return await asyncio.to_thread(self._finish, records, limit)
