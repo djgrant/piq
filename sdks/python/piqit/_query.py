@@ -351,7 +351,9 @@ class Resolver(Query):
             "query": self._data,
         }
 
-    def _start(self) -> tuple[Records | Awaitable[Records], int | None]:
+    def _start(
+        self,
+    ) -> tuple[list[Record] | AsyncIterable[Record] | Awaitable[Records], int | None]:
         prepared = _engine.prepare_records(self._payload())
         data = deepcopy(self._data)
         summary = data.get("groupBy") or data.get("aggregates")
@@ -367,44 +369,67 @@ class Resolver(Query):
         limit = request.limit
         if limit and (request.scan or request.filter or request.sort):
             limit = None
-        return self.resolve(request), limit
+        records = self.resolve(request)
+        if isinstance(records, (AsyncIterable, Awaitable)):
+            return records, limit
+        # A cursor can be tied to the thread that called the resolver.
+        return _collect(records, limit), limit
 
-    def _finish(self, records: Iterable[Record], limit: int | None) -> list[Row]:
-        try:
-            batch = list(islice(records, limit))
-        finally:
-            # An early limit can leave a generator suspended. Run its cleanup
-            # on the same worker that iterated it, away from the event loop.
-            if inspect.isgenerator(records):
-                records.close()
+    def _finish(self, batch: list[Record]) -> list[Row]:
         response = _engine.query_records({**self._payload(), "records": batch})
         rows: list[Row] = response["rows"]
         return rows
 
     def _rows(self) -> list[Row]:
-        records, limit = self._start()
+        records, _ = self._start()
         if isinstance(records, (AsyncIterable, Awaitable)):
             if inspect.iscoroutine(records):
                 records.close()
             raise TypeError(
                 "Use await query.aio.all(), first() or one() with an async resolver"
             )
-        return self._finish(records, limit)
+        return self._finish(records)
 
     async def _arows(self) -> list[Row]:
         records, limit = await asyncio.to_thread(self._start)
         if isinstance(records, Awaitable):
-            records = await records
+            resolved = await records
+            if isinstance(resolved, AsyncIterable):
+                records = resolved
+            else:
+                records = await asyncio.to_thread(_collect, resolved, limit)
         if isinstance(records, AsyncIterable):
             batch: list[Record] = []
+            iterator = aiter(records)
             try:
                 if limit != 0:
-                    async for record in records:
-                        batch.append(record)
+                    async for record in iterator:
+                        batch.append(_snapshot(record))
                         if len(batch) == limit:
                             break
             finally:
-                if inspect.isasyncgen(records):
-                    await records.aclose()
-            return await asyncio.to_thread(self._finish, batch, None)
-        return await asyncio.to_thread(self._finish, records, limit)
+                if close := getattr(iterator, "aclose", None):
+                    await close()
+            records = batch
+        return await asyncio.to_thread(self._finish, records)
+
+
+def _collect(records: Iterable[Record], limit: int | None) -> list[Record]:
+    if isinstance(records, (list, tuple)):
+        return list(islice(records, limit))
+    iterator = iter(records)
+    try:
+        return [_snapshot(record) for record in islice(iterator, limit)]
+    finally:
+        if close := getattr(iterator, "close", None):
+            close()
+
+
+def _snapshot(value: Any) -> Any:
+    # The next yield can mutate any nested container, including a read-only
+    # view of a mutable mapping.
+    if isinstance(value, Mapping):
+        return {key: _snapshot(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_snapshot(item) for item in value]
+    return value
