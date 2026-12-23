@@ -1,0 +1,49 @@
+namespace piq
+
+test "a block is found wherever the reads split it" {
+    let cases: Vec<(str, Option<str>)> = [
+        ("---\na: 1\n---\nbody", .Some("a: 1")),
+        ("---\r\na: 1\r\n---\r\nbody", .Some("a: 1")),
+        ("\u{feff}--- \t\na: 1\n---\n", .Some("a: 1")),
+        ("\u{feff}---  \r\na: 1\r\n---", .Some("a: 1")),
+        ("---\n---\nbody", .Some("")),
+        ("--- \r\n---\r\n", .Some("")),
+        ("---\n\n---\n", .Some("")),
+        ("---\na: 1\n--\n", .None),
+    ]
+    for (text, expected) in cases {
+        let whole = find_fence(text, 0)
+        let block: Option<str> = match whole {
+            .Closed { start, end, body } => {
+                assert text[..body].ends_with("\n---")
+                .Some(text[start..end].clone())
+            },
+            _ => .None,
+        }
+        assert block == expected
+        let bytes: [u8] = text
+        for split in 7..bytes.len() {
+            let first = find_fence(bytes[..split], 0)
+            if first is .Open {
+                assert find_fence(bytes, split) == whole
+            } else {
+                assert first == whole
+            }
+        }
+    }
+}
+
+fn parsed(yaml: str) -> str {
+    let keys: Vec<PlanKey> = []
+    let fields = Fields.new(keys, true)
+    parse_fields(yaml, mut fields)
+    Value.Object(fields.all.clone()).to_json()
+}
+
+test "reads frontmatter values" {
+    assert parsed("a: 1\nb: [x, \"y\", 2]\nc:\n  - d: 1\n    e: 2\n  - f") ==
+        "{\"a\":1,\"b\":[\"x\",\"y\",2],\"c\":[{\"d\":1,\"e\":2},\"f\"]}"
+    assert parsed("t: |\n  a\n   b\n\n  c\nu: >-\n  a\n  b\n\n  c") == "{\"t\":\"a\\n b\\n\\nc\\n\",\"u\":\"a b\\nc\"}"
+    assert parsed("a: 'it''s'\nb: \"\\u00e9\\n\"\nc: 'it's'\nd: x # y\ne: {a: 1, b}") ==
+        "{\"a\":\"it's\",\"b\":\"é\\n\",\"c\":\"it's\",\"d\":\"x\",\"e\":{\"a\":1,\"b\":null}}"
+}

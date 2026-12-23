@@ -1,0 +1,120 @@
+namespace piq
+
+/// The constraints in a query's `scan` or `filter`, which groups can combine.
+///
+/// In JSON, a group is an object with a list under `any` or `all`. Every other
+/// object is [`Conditions.Fields`].
+pub enum Conditions {
+    /// Constraints by the name of their param or field. All of them have to
+    /// match
+    Fields(Vec<Named>)
+    /// At least one item has to match
+    Any(Vec<Conditions>)
+    /// Every item has to match
+    All(Vec<Conditions>)
+}
+
+pub struct Named {
+    pub name: str
+    pub constraint: Constraint
+}
+
+/// The part of a query that conditions belong to.
+@derive(Copy, Eq)
+pub enum Stage {
+    Scan
+    Filter
+    Having
+}
+
+priv fn Stage.name(stage: Stage) -> str {
+    match stage {
+        .Scan => "scan",
+        .Filter => "filter",
+        .Having => "having",
+    }
+}
+
+/// Checks the rules that the types do not enforce.
+pub fn Conditions.check(c: Conditions, stage: Stage) fails { Error } {
+    let name = stage.name()
+    let is_any = c is .Any(_)
+    match c {
+        .Fields(fields) => {
+            for field in fields {
+                if field.constraint.problem() is .Some(problem) {
+                    fail Error.new("Invalid $name for '${field.name}'. $problem.")
+                }
+            }
+        },
+        .Any(items) | .All(items) => {
+            if items.is_empty() {
+                let group = if is_any { "any" } else { "all" }
+                fail Error.new("Invalid $name. `$group` needs at least one item.")
+            }
+            for item in items {
+                // An item without a constraint matches everything, so the whole
+                // group would too
+                if is_any && !has_constraint(item, stage) {
+                    fail Error.new("Invalid $name. An item of `any` has no constraint.")
+                }
+            }
+            for item in items {
+                item.check(stage)?
+            }
+        },
+    }
+}
+
+priv fn has_constraint(c: Conditions, stage: Stage) -> bool {
+    match c {
+        .Fields(fields) => {
+            for field in fields {
+                if stage != .Scan || !field.constraint.is_null() {
+                    return true
+                }
+            }
+            false
+        },
+        // `check` makes sure that each item has a constraint
+        .Any(_) => true,
+        .All(items) => {
+            for item in items {
+                if has_constraint(item, stage) {
+                    return true
+                }
+            }
+            false
+        },
+    }
+}
+
+pub fn Conditions.from_json(json: std.json.Value) -> Conditions fails { Error } {
+    let .Object { keys, values } = json else {
+        fail Error.new("Expected an object of fields, or a group with `any` or `all`, got ${json.encode()}")
+    }
+    let groups: Vec<str> = ["any", "all"]
+    for group in groups {
+        for i in 0..keys.len() {
+            if keys.get(i) != group {
+                continue
+            }
+            // A constraint is never a list, so a list is always a group. Any
+            // other value is a constraint on a field with this name
+            let .List(list) = values.get(i) else { continue }
+            if keys.len() > 1 {
+                fail Error.new("A group with `$group` cannot have other keys")
+            }
+            let items: Vec<Conditions> = []
+            for j in 0..list.len() {
+                items.push(Conditions.from_json(list.get(j))?)
+            }
+            return if group == "any" { .Any(move items) } else { .All(move items) }
+        }
+    }
+    let fields: Vec<Named> = []
+    for i in 0..keys.len() {
+        fields.push(Named { name: keys.get(i).clone(), constraint: Constraint.from_json(values.get(i))? })
+    }
+    .Fields(move fields)
+}

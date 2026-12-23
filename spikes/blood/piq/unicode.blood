@@ -1,0 +1,277 @@
+/// Accented letters in file names, and word boundaries.
+///
+/// `é` can be one character, or an `e` and an accent. Programs on macOS often
+/// save names in the second form, while people type the first. Both look the
+/// same, so paths are matched in the first (NFC) form.
+///
+/// Blood's `std` has no normalisation, so `piq/tables.blood` has the data.
+namespace piq
+
+/// Finds a character in a sorted table whose rows have `width` numbers, and
+/// returns the start of the last row that does not start after it.
+priv fn find_row(table: [u32], width: u64, c: u32) -> Option<u64> {
+    let low: u64 = 0
+    let high: u64 = table.len() / width
+    while low < high {
+        let middle = (low + high) / 2
+        if table[middle * width] <= c {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    if low == 0 { .None } else { .Some((low - 1) * width) }
+}
+
+priv fn in_ranges(table: [u32], c: u32) -> bool {
+    let .Some(row) = find_row(table, 2, c) else { return false }
+    c <= table[row + 1]
+}
+
+priv fn combining_class(c: u32) -> u32 {
+    if c < 0x300 {
+        return 0
+    }
+    let .Some(row) = find_row(piq.tables.CLASSES, 3, c) else { return 0 }
+    if c <= piq.tables.CLASSES[row + 1] { piq.tables.CLASSES[row + 2] } else { 0 }
+}
+
+const HANGUL: u32 = 0xac00
+const HANGUL_L: u32 = 0x1100
+const HANGUL_V: u32 = 0x1161
+const HANGUL_T: u32 = 0x11a7
+const HANGUL_COUNT: u32 = 11172
+
+priv fn decompose(c: u32, mut out: Vec<u32>) {
+    if c >= HANGUL && c < HANGUL + HANGUL_COUNT {
+        let index = c - HANGUL
+        out.push(HANGUL_L + index / 588)
+        out.push(HANGUL_V + index % 588 / 28)
+        if index % 28 != 0 {
+            out.push(HANGUL_T + index % 28)
+        }
+        return
+    }
+    if find_row(piq.tables.DECOMPOSED, 3, c) is .Some(row) {
+        if piq.tables.DECOMPOSED[row] == c {
+            let start = piq.tables.DECOMPOSED[row + 1].to_u64()
+            for i in start..start + piq.tables.DECOMPOSED[row + 2].to_u64() {
+                out.push(piq.tables.DECOMPOSED_TEXT[i])
+            }
+            return
+        }
+    }
+    out.push(c)
+}
+
+priv fn compose_pair(a: u32, b: u32) -> Option<u32> {
+    if a >= HANGUL_L && a < HANGUL_L + 19 && b >= HANGUL_V && b < HANGUL_V + 21 {
+        return .Some(HANGUL + ((a - HANGUL_L) * 21 + (b - HANGUL_V)) * 28)
+    }
+    if a >= HANGUL && a < HANGUL + HANGUL_COUNT && (a - HANGUL) % 28 == 0 {
+        if b > HANGUL_T && b < HANGUL_T + 28 {
+            return .Some(a + (b - HANGUL_T))
+        }
+    }
+    let table: [u32] = piq.tables.COMPOSED
+    let low: u64 = 0
+    let high: u64 = table.len() / 3
+    while low < high {
+        let middle = (low + high) / 2
+        let row = middle * 3
+        if table[row] < a || (table[row] == a && table[row + 1] < b) {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+    let row = low * 3
+    if row < table.len() && table[row] == a && table[row + 1] == b {
+        return .Some(table[row + 2])
+    }
+    .None
+}
+
+/// Returns the composed form of a text, or `.None` when it is composed already.
+pub fn compose(text: str) -> Option<str> {
+    if std.text.is_ascii(text) {
+        return .None
+    }
+    let chars: Vec<u32> = Vec.with_capacity(text.len())
+    for c in text.chars() {
+        decompose(c, mut chars)
+    }
+    // Puts each run of marks in the order of their classes
+    let i: u64 = 1
+    while i < chars.len() {
+        let class = combining_class(chars[i])
+        let at = i
+        while class != 0 && at > 0 && combining_class(chars[at - 1]) > class {
+            chars.swap(at, at - 1)
+            at -= 1
+        }
+        i += 1
+    }
+    let out: Vec<u32> = Vec.with_capacity(chars.len())
+    let starter: Option<u64> = .None
+    let last_class: u32 = 0
+    for c in chars {
+        let class = combining_class(c)
+        if starter is .Some(at) {
+            let is_next = at + 1 == out.len()
+            // A mark of the same class in between blocks the composition
+            if is_next || (last_class != 0 && last_class < class) {
+                if compose_pair(out[at], c) is .Some(composed) {
+                    out[at] = composed
+                    continue
+                }
+            }
+        }
+        if class == 0 {
+            starter = .Some(out.len())
+        }
+        last_class = class
+        out.push(c)
+    }
+    let composed = ""
+    for c in out {
+        std.text.push_char(mut composed, std.text.Char(c))
+    }
+    if composed == text { .None } else { .Some(move composed) }
+}
+
+pub fn is_composed(text: str) -> bool {
+    compose(text) is .None
+}
+
+pub fn compose_owned(text: str) -> str {
+    match move compose(text) {
+        .Some(composed) => composed,
+        .None => text.clone(),
+    }
+}
+
+/// Lower case with the special rules that Rust and JavaScript apply, for `İ`
+/// and for a sigma at the end of a word.
+pub fn to_lowercase(text: str) -> str {
+    if std.text.is_ascii(text) {
+        return std.text.ascii_lower_str(text)
+    }
+    let out = std.bytes.Bytes.with_capacity(text.len() + 8)
+    let at: u64 = 0
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        if c.c == 0x130 {
+            out.push_scalar('i')
+            out.push_scalar(0x307)
+        } else if c.c == 0x3a3 {
+            out.push_scalar(if ends_word(text, at, at + c.len) { 0x3c2 } else { 0x3c3 })
+        } else {
+            out.push_scalar(std.text.lower_char(c.c))
+        }
+        at += c.len
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// Reports whether there is a cased letter before a character and none after
+/// it, leaving out characters such as marks and apostrophes.
+priv fn ends_word(text: str, start: u64, end: u64) -> bool {
+    let has_before = false
+    let at = start
+    while at > 0 {
+        at = std.text.char_start_before(text, at)
+        let c = std.text.decode_char(text, at).c
+        if !is_case_ignorable(c) {
+            has_before = is_cased(c)
+            break
+        }
+    }
+    if !has_before {
+        return false
+    }
+    at = end
+    while at < text.len() {
+        let c = std.text.decode_char(text, at)
+        if !is_case_ignorable(c.c) {
+            return !is_cased(c.c)
+        }
+        at += c.len
+    }
+    true
+}
+
+priv fn is_cased(c: u32) -> bool {
+    if c < 128 {
+        let lower = c | 32
+        return lower >= 'a' && lower <= 'z'
+    }
+    in_ranges(piq.tables.CASED, c)
+}
+
+priv fn is_case_ignorable(c: u32) -> bool {
+    if c < 128 {
+        return c == '\'' || c == '.' || c == ':' || c == '^' || c == '`'
+    }
+    in_ranges(piq.tables.CASE_IGNORABLE, c)
+}
+
+/// Reports whether the text contains a word or phrase that does not start or
+/// end inside another word.
+pub fn contains_word(text: str, word: str) -> bool {
+    if word.is_empty() {
+        return false
+    }
+    let bytes: [u8] = text
+    let first = std.text.decode_char(word, 0).len
+    let from: u64 = 0
+    while from < text.len() {
+        let start = std.bytes.find(bytes, from, bytes.len(), word)
+        if start == bytes.len() {
+            return false
+        }
+        if is_word_boundary(text, start) && is_word_boundary(text, start + word.len()) {
+            return true
+        }
+        // The next occurrence can overlap this one
+        from = start + first
+    }
+    false
+}
+
+priv fn is_word_boundary(text: str, at: u64) -> bool {
+    if at == text.len() {
+        return true
+    }
+    // Marks belong to the character before them, so look past them to find it
+    let base: std.text.Char = ' '
+    let before = at
+    while before > 0 {
+        before = std.text.char_start_before(text, before)
+        let c = std.text.decode_char(text, before).c
+        if !is_mark(c) {
+            base = c
+            break
+        }
+    }
+    let after = std.text.decode_char(text, at).c
+    !(joins_words(base) && (is_mark(after) || joins_words(after)))
+}
+
+/// Reports whether a character changes the one before it, such as an accent.
+@inline
+priv fn is_mark(c: u32) -> bool {
+    c >= 128 && in_ranges(piq.tables.MARKS, c)
+}
+
+/// Reports whether a character joins with its neighbours into a word. Two
+/// characters side by side are in the same word when this is true of both. Han,
+/// Hiragana, Katakana and Thai are written without spaces, so a word can end
+/// anywhere beside them.
+priv fn joins_words(c: u32) -> bool {
+    if c < 128 {
+        let lower = c | 32
+        return (c >= '0' && c <= '9') || (lower >= 'a' && lower <= 'z')
+    }
+    in_ranges(piq.tables.JOINS_WORDS, c)
+}

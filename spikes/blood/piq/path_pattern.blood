@@ -1,0 +1,562 @@
+/// Path patterns such as `{year}/{date}< {time}> - {slug}.md`.
+namespace piq
+
+priv enum Part {
+    Literal(str)
+    Param { index: u64, constraint: Option<str> }
+}
+
+priv struct Chunk {
+    optional: bool
+    parts: Vec<Part>
+}
+
+/// The byte range of a param in a path.
+@derive(Copy, Eq)
+pub struct Span {
+    pub start: u32
+    pub end: u32
+}
+
+/// For params in an optional segment that the path does not have.
+pub const ABSENT: Span = Span { start: 0xffff_ffff, end: 0 }
+
+@inline
+pub fn Span.is_absent(s: Span) -> bool {
+    s.start == 0xffff_ffff
+}
+
+/// One path segment of a pattern, used to test a single directory entry.
+@derive(Eq)
+pub struct Segment {
+    tokens: Vec<Token>
+}
+
+@derive(Eq)
+pub enum Token {
+    /// Text from the pattern
+    Fixed(str)
+    /// The only value that a scan accepts for a param
+    Exact(str)
+    Any
+}
+
+pub struct PathPattern {
+    chunks: Vec<Chunk>
+    pub params: Vec<str>
+    /// Set when a param has its own regex, which the direct matcher cannot run
+    matcher: Option<PatternRegex>
+}
+
+priv struct PatternRegex {
+    matcher: regex.Matcher
+    /// The regex group of each param. Groups inside a param's own regex shift
+    /// these numbers
+    groups: Vec<u64>
+}
+
+pub fn PathPattern.parse(input: str) -> PathPattern fails { Error } {
+    let pattern = compose_owned(input)
+    let params: Vec<str> = []
+    let chunks: Vec<Chunk> = []
+    let at: u64 = 0
+    while at < pattern.len() {
+        let open = pattern.find_from("<", at) ?? pattern.len()
+        if open > at {
+            chunks.push(Chunk { optional: false, parts: parse_parts(pattern[at..open], mut params) })
+        }
+        if open == pattern.len() {
+            break
+        }
+        let close = pattern.find_from(">", open) catch {
+            NotFound => fail Error.new("Unclosed optional segment in pattern: $pattern")
+        }
+        let inner: view str = pattern[open + 1..close]
+        if inner.contains("<") {
+            fail Error.new("Nested optional segments are not supported: $pattern")
+        }
+        chunks.push(Chunk { optional: true, parts: parse_parts(inner, mut params) })
+        at = close + 1
+    }
+    let matcher: Option<PatternRegex> = .None
+    if has_constraint_regex(chunks) {
+        matcher = .Some(compile_chunks(chunks, params.len())?)
+    }
+    PathPattern { chunks, params, matcher }
+}
+
+priv fn has_constraint_regex(chunks: Vec<Chunk>) -> bool {
+    for chunk in chunks {
+        for part in chunk.parts {
+            if part is .Param { constraint, .. } {
+                if constraint is .Some(_) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn compile_regex(pattern: str) -> regex.Matcher fails { Error } {
+    regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) catch {
+        regex.Refused { why, .. } => fail Error.new("Invalid regex $pattern. $why")
+    }
+}
+
+priv fn compile_chunks(chunks: Vec<Chunk>, params: u64) -> PatternRegex fails { Error } {
+    let matcher = compile_regex(to_regex(chunks))?
+    let groups: Vec<u64> = Vec.with_capacity(params)
+    for i in 0..params {
+        groups.push(matcher.capture_index("__param$i") ?? std.u64.MAX)
+    }
+    PatternRegex { matcher, groups }
+}
+
+/// Matches a composed path relative to the base. Adds the span of each param to
+/// `captures`, which has to be empty.
+pub fn PathPattern.captures(p: PathPattern, path: str, mut captures: Vec<Span>) -> bool {
+    if p.matcher is .Some(compiled) {
+        let .Some(found) = compiled.matcher.captures(path) else { return false }
+        for group in compiled.groups {
+            if group != std.u64.MAX && found.group(group) is .Some(range) {
+                captures.push(Span { start: range.0.to_u32(), end: range.1.to_u32() })
+            } else {
+                captures.push(ABSENT)
+            }
+        }
+        return true
+    }
+    for _ in 0..p.params.len() {
+        captures.push(ABSENT)
+    }
+    match_chunk(p.chunks, 0, path, 0, mut captures)
+}
+
+priv fn match_chunk(chunks: [Chunk], chunk: u64, path: [u8], at: u64, mut captures: [Span]) -> bool {
+    if chunk == chunks.len() {
+        return at == path.len()
+    }
+    if match_parts(chunks, chunk, 0, path, at, mut captures) {
+        return true
+    }
+    if !chunks[chunk].optional {
+        return false
+    }
+    for part in chunks[chunk].parts {
+        if part is .Param { index, .. } {
+            captures[index] = ABSENT
+        }
+    }
+    match_chunk(chunks, chunk + 1, path, at, mut captures)
+}
+
+/// Params take the shortest text that lets the rest of the pattern match, like
+/// the non-greedy groups in the equivalent regex.
+priv fn match_parts(
+    chunks: [Chunk],
+    chunk: u64,
+    part: u64,
+    path: [u8],
+    at: u64,
+    mut captures: [Span],
+) -> bool {
+    let parts: [Part] = chunks[chunk].parts
+    if part == parts.len() {
+        return match_chunk(chunks, chunk + 1, path, at, mut captures)
+    }
+    match parts[part] {
+        .Literal(text) => {
+            starts_with_at(path, at, text) && match_parts(chunks, chunk, part + 1, path, at + text.len(), mut captures)
+        },
+        .Param { index, .. } => {
+            let limit = std.bytes.find_byte(path, at, path.len(), '/')
+            if part + 1 < parts.len() && parts[part + 1] is .Literal(next) {
+                // Only positions where the next literal occurs can match
+                let from = at
+                while from <= path.len() {
+                    let end = std.bytes.find(path, from, path.len(), next)
+                    if end > limit || end + next.len() > path.len() {
+                        return false
+                    }
+                    if end > at {
+                        captures[index] = Span { start: at.to_u32(), end: end.to_u32() }
+                        if match_parts(chunks, chunk, part + 1, path, end, mut captures) {
+                            return true
+                        }
+                    }
+                    // `memmem` finds occurrences that do not overlap
+                    from = end + next.len()
+                }
+                return false
+            }
+            for end in at + 1..limit + 1 {
+                // A character can have several bytes, and a param cannot end
+                // inside one
+                if end < path.len() && (path[end] & 0xc0) == 0x80 {
+                    continue
+                }
+                captures[index] = Span { start: at.to_u32(), end: end.to_u32() }
+                if match_parts(chunks, chunk, part + 1, path, end, mut captures) {
+                    return true
+                }
+            }
+            false
+        },
+    }
+}
+
+@inline
+priv fn starts_with_at(bytes: [u8], at: u64, prefix: [u8]) -> bool {
+    bytes.len() - at >= prefix.len() && bytes[at..at + prefix.len()].eq(prefix)
+}
+
+/// Returns the path segments of every way to include or omit the optional
+/// segments. `exact` gives params whose value is already known, and `required`
+/// marks params the path must have.
+pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: Vec<bool>) -> Vec<Vec<Segment>> {
+    let variants: Vec<Vec<Token>> = [[]]
+    for chunk in p.chunks {
+        let tokens: Vec<Token> = []
+        let omittable = chunk.optional
+        for part in chunk.parts {
+            match part {
+                .Literal(text) => tokens.push(.Fixed(text.clone())),
+                .Param { index, .. } => {
+                    tokens.push(if exact[index] is .Some(value) { .Exact(value.clone()) } else { .Any })
+                    omittable = omittable && !required[index]
+                },
+            }
+        }
+        let omitted: Vec<Vec<Token>> = if omittable { variants.clone() } else { [] }
+        for variant in mut variants {
+            variant.append_cloned(tokens)
+        }
+        variants.append_move(move omitted)
+    }
+    let result: Vec<Vec<Segment>> = []
+    for variant in variants {
+        let segments = split_segments(variant)
+        if !result.contains(segments) {
+            result.push(move segments)
+        }
+    }
+    result
+}
+
+/// Returns patterns that match the paths of directories, which end in `/`. The
+/// index is how many segments the path has. In such a path, a param has the same
+/// index and value as in every path below the directory that this pattern
+/// matches.
+///
+/// There is only a pattern for directories whose name has a param in `tested`,
+/// and only up to the first optional segment, because the params after it depend
+/// on whether a path has that segment.
+pub fn PathPattern.directories(p: PathPattern, tested: Vec<bool>) -> Vec<Option<PathPattern>> {
+    let directories: Vec<Option<PathPattern>> = [.None]
+    if p.chunks.is_empty() || p.chunks[0].optional || !names_decide_params(p.chunks) {
+        return directories
+    }
+    let is_tested = false
+    // The parts before the slash that ends a directory's path
+    let before: Vec<Part> = []
+    for part in p.chunks[0].parts {
+        match part {
+            .Param { index, .. } => is_tested = is_tested || tested[index],
+            .Literal(text) => {
+                for slash in 0..text.len() {
+                    if text.byte(slash) != '/' {
+                        continue
+                    }
+                    let directory: Option<PathPattern> = .None
+                    if is_tested {
+                        let parts = before.clone()
+                        parts.push(.Literal(text[..slash + 1].clone()))
+                        directory = with_parts(p, move parts)
+                    }
+                    directories.push(move directory)
+                    is_tested = false
+                }
+            },
+        }
+        before.push(part.clone())
+    }
+    directories
+}
+
+/// Returns a pattern with other parts, which use the same param indexes.
+priv fn with_parts(p: PathPattern, move parts: Vec<Part>) -> Option<PathPattern> {
+    let chunks: Vec<Chunk> = [Chunk { optional: false, parts }]
+    let matcher: Option<PatternRegex> = .None
+    // The regex and the direct matcher can split a name in different ways, so
+    // this has to use the one that matches whole paths
+    if p.matcher is .Some(_) {
+        matcher = .Some(compile_chunks(chunks, p.params.len()) catch { Error { .. } => return .None })
+    }
+    .Some(PathPattern { chunks, params: p.params.clone(), matcher })
+}
+
+/// Reports whether the name of a directory before the first optional segment
+/// always decides the params in it. A param's own regex can prevent this.
+priv fn names_decide_params(chunks: Vec<Chunk>) -> bool {
+    // Paths are only listed as deep as the pattern goes. A param can then only
+    // match a `/` in place of one in an optional segment
+    let optional_slash = false
+    for chunk in chunks {
+        for part in chunk.parts {
+            if chunk.optional && part is .Literal(text) {
+                optional_slash = optional_slash || text.contains("/")
+            }
+        }
+    }
+    for chunk in chunks {
+        for part in chunk.parts {
+            let .Param { constraint, .. } = part else { continue }
+            let .Some(own) = constraint else { continue }
+            // A regex such as `x)|(y` is only valid inside the group of its
+            // param, and changes the meaning of the pattern around it. One such
+            // as `(?x)#` is only valid outside the group
+            if !is_valid_regex(own) || !is_valid_regex("($own)") || (optional_slash && may_match_slash(own)) {
+                return false
+            }
+        }
+    }
+    true
+}
+
+priv fn is_valid_regex(pattern: str) -> bool {
+    try {
+        let _ = regex.parse_runtime(pattern)?
+        true
+    } catch {
+        regex.Refused { .. } => false,
+    }
+}
+
+/// Reports whether a regex may match text that contains `/`.
+///
+/// Rust decides this from the syntax tree, which `pkg/regex` keeps private.
+/// This looks for the few forms that cannot match `/` and accepts all others,
+/// so it can only cause more directories to be listed than Rust lists.
+priv fn may_match_slash(pattern: str) -> bool {
+    let b: [u8] = pattern
+    let in_class = false
+    let negated = false
+    let has_slash = false
+    let i: u64 = 0
+    while i < b.len() {
+        let c = b[i]
+        if c == '\\' {
+            i += 1
+            if i >= b.len() || !(b[i] == 'd' || b[i] == 'w' || b[i] == 's' || b[i] == '.' || b[i] == '-') {
+                return true
+            }
+        } else if in_class {
+            if c == ']' {
+                if negated != has_slash {
+                    return true
+                }
+                in_class = false
+            } else if c == '/' {
+                has_slash = true
+            } else if c == '[' || c == '&' || c == '~' {
+                return true
+            } else if c == '-' && i > 0 && i + 1 < b.len() && b[i - 1] < '/' && b[i + 1] > '/' && b[i + 1] != ']' {
+                has_slash = true
+            }
+        } else if c == '[' {
+            in_class = true
+            has_slash = false
+            negated = i + 1 < b.len() && b[i + 1] == '^'
+            if negated {
+                i += 1
+            }
+        } else if c == '.' || c == '/' {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+@inline
+priv fn is_name_byte(b: u8) -> bool {
+    let lower = b | 32
+    (lower >= 'a' && lower <= 'z') || is_digit(b) || b == '_'
+}
+
+priv struct Placeholder {
+    name: str
+    constraint: Option<str>
+    end: u64
+}
+
+priv fn parse_parts(text: str, mut params: Vec<str>) -> Vec<Part> {
+    let parts: Vec<Part> = []
+    let literal_start: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let open = text.find_from("{", at) ?? text.len()
+        if open == text.len() {
+            break
+        }
+        // Other uses of braces are literal text
+        match move parse_placeholder(text, open) {
+            .None => at = open + 1,
+            .Some(found) => {
+                if open > literal_start {
+                    parts.push(.Literal(text[literal_start..open].clone()))
+                }
+                let Placeholder { name, constraint, end } = move found
+                parts.push(.Param { index: params.len(), constraint })
+                params.push(move name)
+                at = end
+                literal_start = end
+            },
+        }
+    }
+    if literal_start < text.len() {
+        parts.push(.Literal(text[literal_start..].clone()))
+    }
+    parts
+}
+
+/// Parses `{name}` or `{name:constraint}` at `open`.
+priv fn parse_placeholder(text: str, open: u64) -> Option<Placeholder> {
+    let close = text.find_from("}", open) ?? text.len()
+    if close == text.len() {
+        return .None
+    }
+    let inner: view str = text[open + 1..close]
+    let colon = inner.find(":") ?? inner.len()
+    let name: view str = inner[..colon]
+    if name.is_empty() || is_digit(name.byte(0)) {
+        return .None
+    }
+    for i in 0..name.len() {
+        if !is_name_byte(name.byte(i)) {
+            return .None
+        }
+    }
+    let constraint: Option<str> = .None
+    if colon < inner.len() {
+        let own: view str = inner[colon + 1..]
+        if own.is_empty() || own.contains("{") {
+            return .None
+        }
+        constraint = .Some(own.trim())
+    }
+    .Some(Placeholder { name: name.to_owned(), constraint, end: close + 1 })
+}
+
+priv fn to_regex(chunks: Vec<Chunk>) -> str {
+    let out = "^"
+    for chunk in chunks {
+        if chunk.optional {
+            out.push("(?:")
+        }
+        for part in chunk.parts {
+            match part {
+                .Literal(text) => {
+                    for c in text.chars() {
+                        if c < 128 && "\\.+*?()|[]{}^$".contains(char_text(c)) {
+                            out.push("\\")
+                        }
+                        std.text.push_char(mut out, c)
+                    }
+                },
+                .Param { index, constraint } => {
+                    // Param names can repeat, so the groups have other names
+                    out.push("(?<__param$index>")
+                    out.push(if constraint is .Some(own) { own.clone() } else { "[^/]+?" })
+                    out.push(")")
+                },
+            }
+        }
+        if chunk.optional {
+            out.push(")?")
+        }
+    }
+    out.push("$")
+    out
+}
+
+priv fn char_text(c: std.text.Char) -> str {
+    let out = ""
+    std.text.push_char(mut out, c)
+    out
+}
+
+priv fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
+    let segments: Vec<Segment> = []
+    let current: Vec<Token> = []
+    let literal = ""
+    for token in tokens {
+        let .Fixed(text) = token else {
+            if !literal.is_empty() {
+                current.push(.Fixed(std.mem.take(mut literal)))
+            }
+            current.push(token.clone())
+            continue
+        }
+        let pieces = text.split("/")
+        for i in 0..pieces.len() {
+            if i > 0 {
+                if !literal.is_empty() {
+                    current.push(.Fixed(std.mem.take(mut literal)))
+                }
+                segments.push(Segment { tokens: std.mem.take(mut current) })
+            }
+            literal.push(pieces[i])
+        }
+    }
+    if !literal.is_empty() {
+        current.push(.Fixed(move literal))
+    }
+    segments.push(Segment { tokens: move current })
+    segments
+}
+
+/// Reports whether one param makes up the whole segment.
+pub fn Segment.is_any(s: Segment) -> bool {
+    s.tokens.len() == 1 && s.tokens[0] is .Any
+}
+
+/// Returns the name when the pattern has no params here. Leaves out names with
+/// accents, as the file can have another form of them.
+pub fn Segment.literal(s: Segment) -> Option<str> {
+    if s.tokens.len() == 1 && s.tokens[0] is .Fixed(text) {
+        if std.text.is_ascii(text) {
+            return .Some(text.clone())
+        }
+    }
+    .None
+}
+
+/// Reports whether only one name can match.
+pub fn Segment.is_known(s: Segment) -> bool {
+    s.tokens.len() == 1 && !(s.tokens[0] is .Any)
+}
+
+/// Tests a directory entry's composed name. This can accept names the full
+/// pattern rejects, so matching paths still need [`PathPattern.captures`].
+pub fn Segment.may_match(s: Segment, name: str) -> bool {
+    let count = s.tokens.len()
+    // Hidden entries only match when the pattern itself starts with the dot. A
+    // scan for a hidden name must not add rows
+    if name.starts_with(".") && !(count > 0 && s.tokens[0] is .Fixed(_)) {
+        return false
+    }
+    if count == 0 {
+        return true
+    }
+    let first = match s.tokens[0] {
+        .Fixed(text) | .Exact(text) => if count == 1 { name == text } else { name.starts_with(text) },
+        .Any => true,
+    }
+    let last = match s.tokens[count - 1] {
+        .Fixed(text) | .Exact(text) => name.ends_with(text),
+        .Any => true,
+    }
+    first && last
+}

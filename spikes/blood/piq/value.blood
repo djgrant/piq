@@ -1,0 +1,447 @@
+/// Document values, with the conversions and ordering JavaScript gives them.
+namespace piq
+
+pub enum Value {
+    Null
+    Bool(bool)
+    Number(f64)
+    Text(str)
+    List(Vec<Value>)
+    /// Fields in the order they were found
+    Object(Vec<Field>)
+}
+
+pub struct Field {
+    pub name: str
+    pub value: Value
+}
+
+@derive(Copy, Eq)
+pub enum Direction {
+    Asc
+    Desc
+}
+
+pub fn same_value(a: Value, b: Value) -> bool {
+    match a {
+        .Null => b is .Null,
+        .Bool(x) => if b is .Bool(y) { x == y } else { false },
+        .Number(x) => if b is .Number(y) { x == y } else { false },
+        .Text(x) => if b is .Text(y) { x == y } else { false },
+        .List(x) => {
+            let .List(y) = b else { return false }
+            if x.len() != y.len() {
+                return false
+            }
+            for i in 0..x.len() {
+                if !same_value(x[i], y[i]) {
+                    return false
+                }
+            }
+            true
+        },
+        .Object(x) => {
+            let .Object(y) = b else { return false }
+            if x.len() != y.len() {
+                return false
+            }
+            for i in 0..x.len() {
+                if x[i].name != y[i].name || !same_value(x[i].value, y[i].value) {
+                    return false
+                }
+            }
+            true
+        },
+    }
+}
+
+pub fn Value.from_json(json: std.json.Value) -> Value {
+    match json {
+        .Null => .Null,
+        .Bool(value) => .Bool(value),
+        .Number(value) => .Number(std.num.parse_f64(value.text) ?? std.f64.NAN),
+        .Str(value) => .Text(value.clone()),
+        .List(items) => {
+            let out: Vec<Value> = Vec.with_capacity(items.len())
+            for i in 0..items.len() {
+                out.push(Value.from_json(items.get(i)))
+            }
+            .List(move out)
+        },
+        .Object { keys, values } => {
+            let out: Vec<Field> = Vec.with_capacity(keys.len())
+            for i in 0..keys.len() {
+                out.push(Field { name: keys.get(i).clone(), value: Value.from_json(values.get(i)) })
+            }
+            .Object(move out)
+        },
+    }
+}
+
+/// Whitespace as matched by `\s` and `String.prototype.trim` in JavaScript.
+/// Blood differs on U+FEFF and U+0085, as Rust does.
+@inline
+pub fn is_js_space(c: std.text.Char) -> bool {
+    c == 0xfeff || (c != 0x85 && std.text.is_whitespace(c))
+}
+
+pub fn js_trim(s: str) -> view str {
+    let start: u64 = 0
+    while start < s.len() {
+        let c = std.text.decode_char(s, start)
+        if !is_js_space(c.c) {
+            break
+        }
+        start += c.len
+    }
+    let end = s.len()
+    while end > start {
+        let at = std.text.char_start_before(s, end)
+        if !is_js_space(std.text.decode_char(s, at).c) {
+            break
+        }
+        end = at
+    }
+    s[start..end]
+}
+
+/// Converts text the way `Number(text)` does, apart from `Infinity`. Returns
+/// `.None` when it is not a number.
+pub fn js_number(s: [u8]) -> Option<f64> {
+    if s.len() == 0 {
+        return .None
+    }
+    let first = s[0]
+    // Most values are words, so reject them before doing any real work
+    if !(is_digit(first) || first == '+' || first == '-' || first == '.') {
+        return .None
+    }
+    if first == '0' && s.len() > 2 {
+        let radix: u32 = match s[1] {
+            'x' | 'X' => 16,
+            'o' | 'O' => 8,
+            'b' | 'B' => 2,
+            _ => 0,
+        }
+        if radix != 0 {
+            let n: f64 = 0.0
+            for i in 2..s.len() {
+                let digit = hex_value(s[i])
+                if digit >= radix {
+                    return .None
+                }
+                n = n * radix.to_f64() + digit.to_f64()
+            }
+            return .Some(n)
+        }
+    }
+    // Blood also parses "inf" and "nan", which JavaScript does not
+    for b in s {
+        if !(is_digit(b) || b == '+' || b == '-' || b == '.' || b == 'e' || b == 'E') {
+            return .None
+        }
+    }
+    let parsed = std.num.parse_f64_bytes(s) catch { std.Malformed { .. } => return .None }
+    .Some(parsed)
+}
+
+@inline
+pub fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+/// Returns 255 for a byte that is not a hexadecimal digit.
+pub fn hex_value(b: u8) -> u32 {
+    if is_digit(b) {
+        return (b - '0').to_u32()
+    }
+    let lower = b | 32
+    if lower >= 'a' && lower <= 'f' {
+        return (lower - 'a').to_u32() + 10
+    }
+    255
+}
+
+/// Formats a number the way `String(number)` does.
+pub fn js_number_to_string(n: f64) -> str {
+    if n.is_nan() {
+        return "NaN"
+    }
+    if !n.is_finite() {
+        return if n > 0.0 { "Infinity" } else { "-Infinity" }
+    }
+    if n == 0.0 {
+        return "0"
+    }
+    let out = ""
+    if n.abs() < 9e15 && n.trunc() == n {
+        out.push_i64(n.to_i64())
+        return out
+    }
+    // `std` finds the shortest digits. JavaScript only differs in when it uses
+    // an exponent, so take the digits and lay them out again
+    let shortest = ""
+    std.text.push_f64_shortest_compact(mut shortest, n.abs())
+    let digits = ""
+    // The position of the decimal point in the digits
+    let point: i64 = 0
+    let seen_point = false
+    let b: [u8] = shortest
+    let i: u64 = 0
+    while i < b.len() && b[i] != 'e' {
+        if b[i] == '.' {
+            seen_point = true
+        } else {
+            if !(digits.is_empty() && b[i] == '0') {
+                std.text.push_char(mut digits, std.text.Char(b[i].to_u32()))
+            }
+            if !seen_point && !digits.is_empty() {
+                point += 1
+            } else if seen_point && digits.is_empty() {
+                point -= 1
+            }
+        }
+        i += 1
+    }
+    if i < b.len() {
+        point += std.num.parse_i64(shortest[i + 1..]) ?? 0
+    }
+    // Zeros at the end only say where the point is
+    let end = digits.len()
+    while end > 1 && digits.byte(end - 1) == '0' {
+        end -= 1
+    }
+    let kept: view str = digits[..end]
+    if n < 0.0 {
+        out.push("-")
+    }
+    if point > 21 || point < -5 {
+        out.push(kept[..1])
+        if end > 1 {
+            out.push(".")
+            out.push(kept[1..])
+        }
+        out.push(if point > 0 { "e+" } else { "e" })
+        out.push_i64(point - 1)
+    } else if point <= 0 {
+        out.push("0.")
+        for _ in point..0 {
+            out.push("0")
+        }
+        out.push(kept)
+    } else if point.to_u64() >= end {
+        out.push(kept)
+        for _ in end..point.to_u64() {
+            out.push("0")
+        }
+    } else {
+        out.push(kept[..point.to_u64()])
+        out.push(".")
+        out.push(kept[point.to_u64()..])
+    }
+    out
+}
+
+/// Formats the value the way `String(value)` does in JavaScript.
+pub fn Value.to_js_string(v: Value) -> str {
+    match v {
+        .Null => "null",
+        .Bool(b) => if b { "true" } else { "false" },
+        .Number(n) => js_number_to_string(n),
+        .Text(s) => s.clone(),
+        .List(items) => {
+            let out = ""
+            for i in 0..items.len() {
+                if i > 0 {
+                    out.push(",")
+                }
+                if !(items[i] is .Null) {
+                    out.push(items[i].to_js_string())
+                }
+            }
+            out
+        },
+        .Object(_) => "[object Object]",
+    }
+}
+
+/// Writes text that is the same for two values only when they are equal. The
+/// order of an object's fields makes no difference.
+pub fn Value.write_identity(v: Value, mut out: std.bytes.Bytes) {
+    match v {
+        // Negative zero equals zero, but has another JSON form
+        .Number(n) if n == 0.0 => out.push_byte('0'),
+        .List(items) => {
+            out.push_byte('[')
+            for i in 0..items.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                items[i].write_identity(mut out)
+            }
+            out.push_byte(']')
+        },
+        .Object(fields) => {
+            let order: Vec<u64> = [i for i in 0..fields.len()]
+            order.sort_by { a, b => compare_str(fields[a].name, fields[b].name) }
+            out.push_byte('{')
+            for i in 0..order.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                write_json_string(fields[order[i]].name, mut out)
+                out.push_byte(':')
+                fields[order[i]].value.write_identity(mut out)
+            }
+            out.push_byte('}')
+        },
+        _ => v.write_json(mut out),
+    }
+}
+
+pub fn Value.write_json(v: Value, mut out: std.bytes.Bytes) {
+    match v {
+        .Null => out.push_str("null"),
+        .Bool(b) => out.push_str(if b { "true" } else { "false" }),
+        .Number(n) => {
+            if !n.is_nan() && !n.is_finite() {
+                // JSON has no infinity, but parsers overflow this to it
+                out.push_str(if n > 0.0 { "1e999" } else { "-1e999" })
+            } else if n == 0.0 && n.to_bits() != 0 {
+                out.push_str("-0")
+            } else {
+                out.push_str(js_number_to_string(n))
+            }
+        },
+        .Text(s) => write_json_string(s, mut out),
+        .List(items) => {
+            out.push_byte('[')
+            for i in 0..items.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                items[i].write_json(mut out)
+            }
+            out.push_byte(']')
+        },
+        .Object(fields) => {
+            out.push_byte('{')
+            for i in 0..fields.len() {
+                if i > 0 {
+                    out.push_byte(',')
+                }
+                write_json_string(fields[i].name, mut out)
+                out.push_byte(':')
+                fields[i].value.write_json(mut out)
+            }
+            out.push_byte('}')
+        },
+    }
+}
+
+pub fn Value.to_json(v: Value) -> str {
+    let out = std.bytes.Bytes.new()
+    v.write_json(mut out)
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+pub fn write_json_string(s: str, mut out: std.bytes.Bytes) {
+    let bytes: [u8] = s
+    out.push_byte('"')
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b >= 0x20 && b != '"' && b != '\\' {
+            continue
+        }
+        out.push_bytes(bytes[start..i])
+        match b {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => {
+                out.push_str("\\u")
+                out.push_hex(b.to_u64(), 4, .Lower)
+            },
+        }
+        start = i + 1
+    }
+    out.push_bytes(bytes[start..])
+    out.push_byte('"')
+}
+
+/// Orders strings by UTF-16 code unit, as JavaScript does.
+pub fn compare_str(a: [u8], b: [u8]) -> Ordering {
+    let shared = std.num.min(a.len(), b.len())
+    for i in 0..shared {
+        if a[i] != b[i] {
+            return utf16_order(a[i]).cmp(utf16_order(b[i]))
+        }
+    }
+    a.len().cmp(b.len())
+}
+
+/// UTF-8 bytes sort by code point. UTF-16 differs only in that characters above
+/// U+FFFF, which start with F0 to F4, come before U+E000 to U+FFFF, which start
+/// with EE or EF.
+@inline
+priv fn utf16_order(byte: u8) -> u8 {
+    if byte == 0xee || byte == 0xef { byte + 0x10 } else { byte }
+}
+
+/// Orders two sort keys. Missing and null values come last in both directions.
+///
+/// Numbers come before all other values, which compare as text. Comparing a
+/// number with a string as text would allow cycles, such as 9 < 10 < "5a" < 9.
+pub fn compare(a: Option<view Value>, b: Option<view Value>, direction: Direction) -> Ordering {
+    let has_a = if a is .Some(v) { !(v is .Null) } else { false }
+    let has_b = if b is .Some(v) { !(v is .Null) } else { false }
+    let .Some(x) = a else { return compare_missing(has_a, has_b) }
+    let .Some(y) = b else { return compare_missing(has_a, has_b) }
+    if !has_a || !has_b {
+        return compare_missing(has_a, has_b)
+    }
+    direct(compare_values(x, y), direction)
+}
+
+/// Orders two values when at least one of them is missing.
+@inline
+priv fn compare_missing(has_a: bool, has_b: bool) -> Ordering {
+    if has_a == has_b { .Equal } else if has_a { .Less } else { .Greater }
+}
+
+@inline
+pub fn direct(order: Ordering, direction: Direction) -> Ordering {
+    if direction is .Desc { order.reverse() } else { order }
+}
+
+priv fn compare_values(a: Value, b: Value) -> Ordering {
+    if a is .Number(x) {
+        let .Number(y) = b else { return .Less }
+        return compare_f64(x, y) ?? .Equal
+    }
+    if b is .Number(_) {
+        return .Greater
+    }
+    if a is .Text(x) {
+        if b is .Text(y) {
+            return compare_str(x, y)
+        }
+    }
+    compare_str(a.to_js_string(), b.to_js_string())
+}
+
+/// Returns `.None` when either number is NaN.
+pub fn compare_f64(a: f64, b: f64) -> Option<Ordering> {
+    if a < b {
+        .Some(.Less)
+    } else if a > b {
+        .Some(.Greater)
+    } else if a == b {
+        .Some(.Equal)
+    } else {
+        .None
+    }
+}

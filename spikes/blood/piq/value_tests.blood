@@ -1,0 +1,45 @@
+namespace piq
+
+test "numbers are written as JavaScript writes them" {
+    let cases: Vec<(f64, str)> = [
+        (0.1, "0.1"), (1e21, "1e+21"), (123456789012345680000.0, "123456789012345680000"),
+        (1.5e-7, "1.5e-7"), (0.000001, "0.000001"), (0.00001234, "0.00001234"), (100.0, "100"),
+        (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308"), (-1.25, "-1.25"),
+        (1234567.875, "1234567.875"), (9007199254740993.0, "9007199254740992"), (1e20, "100000000000000000000"),
+    ]
+    for (n, expected) in cases {
+        assert js_number_to_string(n) == expected
+    }
+}
+
+test "numbers are read as JavaScript reads them" {
+    let cases: Vec<(str, f64)> = [
+        ("10", 10.0), ("+5", 5.0), (".5", 0.5), ("5.", 5.0), ("1e3", 1000.0), ("0x1F", 31.0), ("0b11", 3.0), ("0o17", 15.0),
+    ]
+    for (text, expected) in cases {
+        assert js_number(text) is .Some(n) && n == expected
+    }
+    let invalid: Vec<str> = ["", "a", ".", "+", "1e", "1-2", "0x1g", "inf", "1 2", "0b2"]
+    for text in invalid {
+        assert js_number(text) is .None
+    }
+}
+
+test "JSON keeps every value" {
+    assert Value.Number(-0.0).to_json() == "-0"
+    assert Value.Number(std.f64.INFINITY).to_json() == "1e999"
+    assert Value.Text("\"\\\n\r\t\u{1}é🎉").to_json() == r#""\"\\\n\r\t\u0001é🎉""#
+}
+
+test "strings sort in UTF-16 order" {
+    assert compare_str("a", "ab") is .Less
+    assert compare_str("\u{10000}", "\u{e000}") is .Less
+    assert compare_str("\u{d7ff}", "\u{10000}") is .Less
+    assert compare_str("日", "é") is .Greater
+}
+
+test "trims JavaScript whitespace" {
+    assert js_trim(" \u{feff}a b\u{a0}\n") == "a b"
+    assert js_trim("\u{85}a") == "\u{85}a"
+    assert js_trim(" \n") == ""
+}

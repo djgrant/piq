@@ -1,0 +1,145 @@
+/// Runs the shared cases in `spec/engine`, like `crates/piq-core/tests/spec.rs`.
+///
+/// Usage: `spec <spec/engine> <directory for files> [one of the files]`
+namespace piq.spec
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks } {
+        try { run_all(std.os.args())? } catch {
+            piq.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 },
+            std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("Cannot use $path"); 1 },
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("A spec file is not UTF-8"); 1 },
+        }
+    }
+}
+
+priv fn run_all(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Stdio, std.os.Libc, std.tasks.Tasks }
+    fails { piq.Error, std.sys.IoError, std.Malformed }
+{
+    if args.len() < 2 {
+        std.sys.Stdio.eprintln("usage: spec <spec/engine> <directory for files> [one of the files]")
+        return 2
+    }
+    let passed: u64 = 0
+    let failed: u64 = 0
+    for entry in std.sys.Fs.list(args[0])? {
+        if !entry.name.ends_with(".json") || (args.len() > 2 && entry.name != args[2]) {
+            continue
+        }
+        let cases = piq.parse_json(std.sys.Fs.read_text("${args[0]}/${entry.name}")?)?
+        let .List(items) = cases else { fail piq.Error.new("${entry.name} is not a list") }
+        let file_passed: u64 = 0
+        for i in 0..items.len() {
+            let case = items.get(i)
+            let name = text_at(case, "name")
+            let base = "${args[1]}/${entry.name}/$i"
+            write_files(base, case)?
+            match check(base, case) {
+                .None => file_passed += 1,
+                .Some(problem) => {
+                    failed += 1
+                    std.sys.Stdio.eprintln("${entry.name}: $name\n     $problem")
+                },
+            }
+        }
+        passed += file_passed
+        std.sys.Stdio.eprintln("${entry.name}: $file_passed of ${items.len()} passed")
+    }
+    std.sys.Stdio.eprintln("$passed passed, $failed failed")
+    if failed > 0 || passed == 0 { 1 } else { 0 }
+}
+
+priv fn text_at(json: std.json.Value, key: str) -> str {
+    if json.get_view(key) is .Some(found) {
+        if found is .Str(text) {
+            return text.clone()
+        }
+    }
+    ""
+}
+
+priv fn is_true(json: std.json.Value, key: str) -> bool {
+    if json.get_view(key) is .Some(found) {
+        return found is .Bool(true)
+    }
+    false
+}
+
+priv fn write_files(base: str, case: std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if is_true(case, "missingBase") {
+        return
+    }
+    std.sys.Fs.make_dir_all(base)?
+    for group in ["files", "filesBase64"] {
+        let .Some(files) = case.get_view(group) else { continue }
+        let .Object { keys, values } = files else { continue }
+        for i in 0..keys.len() {
+            let .Str(text) = values.get(i) else { continue }
+            let path = "$base/${keys.get(i)}"
+            std.sys.Fs.make_dir_all(std.path.parent(path) ?? base)?
+            std.sys.Fs.write(path, if group == "files" { std.bytes.of_str(text) } else { decode_base64(text) })?
+        }
+    }
+}
+
+priv fn decode_base64(text: str) -> Vec<u8> {
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let out: Vec<u8> = []
+    let bits: u32 = 0
+    let count: u32 = 0
+    for i in 0..text.len() {
+        let digit = std.bytes.find_byte(alphabet, 0, alphabet.len(), text.byte(i))
+        if digit == alphabet.len() {
+            continue
+        }
+        bits = ((bits & 0xffff) << 6) | digit.to_u32()
+        count += 6
+        if count >= 8 {
+            count -= 8
+            out.push(((bits >> count) & 0xff).to_u8())
+        }
+    }
+    out
+}
+
+/// Returns a description of the problem when the case fails.
+priv fn check(base: str, case: std.json.Value) -> Option<str> needs { std.os.Libc, std.tasks.Tasks } {
+    let expected_error = case.get_view("error")
+    let result = try run_case(base, case)
+    match move result {
+        .Err(e) => {
+            let .Some(expected) = expected_error else { return .Some("unexpected error: ${e.message}") }
+            let suffix = text_at(expected, "file")
+            let file = e.file ?? ""
+            if file.ends_with(suffix) { .None } else { .Some("expected the error to name $suffix, got '$file'") }
+        },
+        .Ok(actual) => {
+            if expected_error is .Some(_) {
+                return .Some("expected an error, got $actual")
+            }
+            let .Some(rows) = case.get_view("rows") else { return .Some("the case has no rows") }
+            let expected = normalise(rows.encode().replace("$$BASE", base))
+            let got = normalise(actual)
+            if expected == got { .None } else { .Some("expected $expected\n     got      $got") }
+        },
+    }
+}
+
+/// Puts the keys of objects in order and formats numbers the same way.
+priv fn normalise(json: str) -> str {
+    let parsed = piq.parse_json(json) catch { piq.Error { message, .. } => return "invalid JSON: $message" }
+    let out = std.bytes.Bytes.new()
+    piq.Value.from_json(parsed).write_identity(mut out)
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn run_case(base: str, case: std.json.Value) -> str needs { std.os.Libc, std.tasks.Tasks } fails { piq.Error } {
+    let .Some(collection_json) = case.get_view("collection") else { fail piq.Error.new("no collection") }
+    let .Some(query_json) = case.get_view("query") else { fail piq.Error.new("no query") }
+    let collection = piq.Collection.from_json(collection_json)?
+    collection.base = base.clone()
+    let plan = piq.Plan.new("/", collection, piq.Query.from_json(query_json)?)?
+    plan.threads = std.tasks.Tasks.width()
+    plan.run()?.rows.to_json(text_at(case, "keys") == "name")
+}

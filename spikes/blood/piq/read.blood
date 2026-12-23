@@ -1,0 +1,220 @@
+/// Reads the parts of a document that a query needs.
+namespace piq
+
+/// Values read from a document.
+pub struct Contents {
+    /// One value for each of the plan's keys
+    pub values: Vec<Option<Value>> = []
+    /// Every frontmatter field, when the query selects all of them
+    pub all: Vec<Field> = []
+    pub body: str = ""
+}
+
+/// Frontmatter is usually shorter than this, so one read is enough.
+const READ_SIZE: u64 = 8192
+
+priv fn Plan.file_error(p: Plan, candidate: Candidate, message: str) -> Error {
+    Error.in_file(message, p.file_path(candidate))
+}
+
+/// Returns `.None` when the file no longer exists.
+priv fn open_file(p: Plan, candidate: Candidate) -> Option<std.os.Fd> needs { std.os.Libc } fails { Error } {
+    let fd = std.os.open("${p.dir}/${candidate.path}", 0, 0) catch {
+        std.os.Errno { code } => {
+            if is_gone(code) {
+                return .None
+            }
+            fail p.file_error(candidate, std.os.Errno { code }.message())
+        }
+    }
+    .Some(move fd)
+}
+
+/// Appends up to `size` bytes, and returns how many were read.
+priv fn read_more(p: Plan, candidate: Candidate, fd: std.os.Fd, mut buffer: std.bytes.Bytes, size: u64) -> u64
+    needs { std.os.Libc }
+    fails { Error }
+{
+    buffer.read_from_fd_upto(fd, size) catch {
+        std.os.Errno { code } => fail p.file_error(candidate, std.os.Errno { code }.message())
+    }
+}
+
+priv fn read_to_end(p: Plan, candidate: Candidate, fd: std.os.Fd, mut buffer: std.bytes.Bytes)
+    needs { std.os.Libc }
+    fails { Error }
+{
+    while read_more(p, candidate, fd, mut buffer, std.num.max(READ_SIZE, buffer.len()))? > 0 {}
+}
+
+/// Reads one document. Returns `.None` when the filter or the search rejects it,
+/// or when it was deleted after it was listed.
+pub fn Plan.read(p: Plan, needs_of: Needs, candidate: Candidate, mut buffer: std.bytes.Bytes) -> Option<Contents>
+    needs { std.os.Libc }
+    fails { Error }
+{
+    buffer.clear()
+    match move open_file(p, candidate)? {
+        .None => .None,
+        .Some(fd) => {
+            defer std.os.close_quiet(move fd)
+            read_open(p, needs_of, candidate, fd, mut buffer)?
+        },
+    }
+}
+
+priv fn read_open(
+    p: Plan,
+    needs_of: Needs,
+    candidate: Candidate,
+    fd: std.os.Fd,
+    mut buffer: std.bytes.Bytes,
+) -> Option<Contents>
+    needs { std.os.Libc }
+    fails { Error }
+{
+    let contents = Contents {}
+    let missing = p.search.start()
+    if needs_of.reads_frontmatter {
+        let block = read_frontmatter(p, needs_of, candidate, fd, mut buffer)?
+        let yaml = std.text.from_utf8_lossy(buffer.view_of()[block.start..block.end])
+        if !parse_document(p, needs_of, yaml, mut contents) {
+            return .None
+        }
+        search_values(p, needs_of, candidate, yaml, contents.all, mut missing)
+    }
+    let keeps_body = needs_of.selects_body && !needs_of.defers_bodies
+    if keeps_body || !missing.is_empty() {
+        read_to_end(p, candidate, fd, mut buffer)?
+        let body = body_text(buffer.view_of())
+        missing.look_in(body)
+        if !missing.is_empty() {
+            return .None
+        }
+        if keeps_body {
+            contents.body = body
+        }
+    }
+    .Some(move contents)
+}
+
+/// Searches the params and the frontmatter. `all` has every frontmatter field
+/// when the query selects them. Otherwise, this parses them from `yaml`.
+priv fn search_values(
+    p: Plan,
+    needs_of: Needs,
+    candidate: Candidate,
+    yaml: str,
+    all: Vec<Field>,
+    mut missing: Missing,
+) {
+    for i in 0..p.pattern.params.len() {
+        if candidate.param(i) is .Some(param) {
+            missing.look_in_param(param)
+        }
+    }
+    if missing.is_empty() {
+        return
+    }
+    if needs_of.all_frontmatter {
+        for field in all {
+            missing.look_in_value(field.value)
+        }
+        return
+    }
+    let fields = Fields.new(p.keys, true)
+    parse_fields(yaml, mut fields)
+    for field in fields.all {
+        missing.look_in_value(field.value)
+    }
+}
+
+/// Returns the text after the frontmatter, or `.None` when the file no longer
+/// exists.
+pub fn Plan.read_body(p: Plan, candidate: Candidate, mut buffer: std.bytes.Bytes) -> Option<str>
+    needs { std.os.Libc }
+    fails { Error }
+{
+    buffer.clear()
+    match move open_file(p, candidate)? {
+        .None => .None,
+        .Some(fd) => {
+            defer std.os.close_quiet(move fd)
+            read_to_end(p, candidate, fd, mut buffer)?
+            .Some(body_text(buffer.view_of()))
+        },
+    }
+}
+
+/// Sets the values of the plan's keys, and all fields if the query selects them.
+/// Returns false when the filter rejects the document.
+priv fn parse_document(p: Plan, needs_of: Needs, yaml: str, mut contents: Contents) -> bool {
+    let fields = Fields.new(p.keys, needs_of.all_frontmatter)
+    parse_fields(yaml, mut fields)
+    if fields.rejected {
+        return false
+    }
+    if needs_of.all_frontmatter {
+        contents.all = std.mem.take(mut fields.all)
+        for key in p.keys {
+            contents.values.push(find_field(contents.all, key.name))
+        }
+    } else {
+        contents.values = std.mem.take(mut fields.values)
+    }
+    for i in 0..p.keys.len() {
+        if !accepts(p.keys[i].constraints, view_of(contents.values[i])) {
+            return false
+        }
+    }
+    for group in p.filter_groups {
+        let result = group.decide { i, constraint => .Some(constraint.matches(view_of(contents.values[i]))) }
+        if result != .Some(true) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn find_field(fields: Vec<Field>, name: str) -> Option<Value> {
+    for field in fields {
+        if field.name == name {
+            return .Some(field.value.clone())
+        }
+    }
+    .None
+}
+
+/// Reads until the closing fence is in the buffer, and returns the range of the
+/// text between the fences. The range is empty when the document has no
+/// frontmatter and only the search looks in it.
+priv fn read_frontmatter(
+    p: Plan,
+    needs_of: Needs,
+    candidate: Candidate,
+    fd: std.os.Fd,
+    mut buffer: std.bytes.Bytes,
+) -> Slice
+    needs { std.os.Libc }
+    fails { Error }
+{
+    while true {
+        let searched = buffer.len()
+        // Doubling keeps long frontmatter from needing many reads
+        let read = read_more(p, candidate, fd, mut buffer, std.num.max(READ_SIZE, searched))?
+        match find_fence(buffer.view_of(), searched) {
+            .Closed { start, end, .. } => return Slice { start, end },
+            .Open if read > 0 => {},
+            .Open if buffer.len() > 0 => fail p.file_error(candidate, NOT_CLOSED),
+            .Open | .Missing => {
+                if needs_of.needs_frontmatter {
+                    fail p.file_error(candidate, "missing YAML frontmatter block")
+                }
+                // A search also finds documents that have no fields
+                break
+            },
+            .Malformed => fail p.file_error(candidate, MALFORMED),
+        }
+    }
+    Slice { start: 0, end: 0 }
+}
