@@ -42,7 +42,7 @@ Measured on an Apple M1 Pro with macOS, with 10,000 messages of 2,000 bytes in t
 - **The language only affects a small part of the time.** In a query that reads every file, about 90% of the time is spent in system calls, mainly `open`. The difference between the languages is hidden by this.
 - **Other programs were using the machine.** The load average went from 54 to 8 during the measurement. Differences below 10% can be noise, and the times with 8 threads are higher than they would be on an idle machine.
 - **Part of the gain comes from the standard library.** The `floor` row has no query engine in it, and Blood is also 2 to 11% faster there. Listing directories takes about 15% less time in Blood.
-- **The regex result comes from a library.** `pkg/regex` finds the groups of these patterns with a Pike VM, which is a general but slow method. The `regex` crate in Rust uses a faster backtracker for short texts. For a pattern like this one, a single call takes about 16 times as long in Blood.
+- **The regex result comes from a library.** `pkg/regex` finds the groups of these patterns with a Pike VM, which is a general but slow method. The `regex` crate in Rust uses a faster backtracker for short texts. For a pattern like this one, a single call takes about 15 times as long in Blood.
 - **Blood checks integer overflow in release builds, and Rust does not.** In the two search queries that I repeated with these checks in Rust, they cost at most 5% CPU time.
 - **The phrase search uses a different loop.** `join_spaces` scans bytes in the port and characters in Rust. With the same loop, Rust needs about 6% less CPU time for this query, and is then as fast as Blood in CPU time.
 
