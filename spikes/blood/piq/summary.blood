@@ -13,6 +13,7 @@ pub struct Summary {
     limit: u64
 }
 
+@derive(Copy)
 priv struct SummarySort {
     index: u64
     direction: Direction

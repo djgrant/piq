@@ -69,6 +69,7 @@ pub fn Condition.mark_indexes(c: Condition, mut marks: [bool]) {
     }
 }
 
+@derive(Copy)
 pub struct SortBy {
     pub source: Source
     pub direction: Direction

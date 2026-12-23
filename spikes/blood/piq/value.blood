@@ -408,7 +408,7 @@ pub fn compare(a: Option<view Value>, b: Option<view Value>, direction: Directio
 
 /// Orders two values when at least one of them is missing.
 @inline
-pub fn compare_missing(has_a: bool, has_b: bool) -> Ordering {
+priv fn compare_missing(has_a: bool, has_b: bool) -> Ordering {
     if has_a == has_b { .Equal } else if has_a { .Less } else { .Greater }
 }
 
