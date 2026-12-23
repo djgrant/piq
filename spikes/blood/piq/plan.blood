@@ -1,0 +1,347 @@
+/// Turns the names in a query into indexes the engine can use directly.
+namespace piq
+
+/// Where a value comes from.
+@derive(Copy, Eq)
+pub enum Source {
+    /// Index into `PathPattern.params`
+    Param(u64)
+    AllParams
+    /// Index into `Plan.keys`
+    Frontmatter(u64)
+    AllFrontmatter
+    FilePath
+    AllFile
+    Body(BodyPart)
+    AllBody
+    /// A name the collection does not have, which is missing from every row
+    Unknown
+}
+
+/// Returns whether a value is known without opening files.
+@inline
+pub fn Source.is_path_key(source: Source) -> bool {
+    source is .Param(_) | .FilePath | .Unknown
+}
+
+/// [`Conditions`] with indexes instead of names. In a [`Plan`], these are
+/// indexes into `PathPattern.params` in a scan, and into `Plan.keys` in a filter.
+pub enum Condition {
+    Single { index: u64, constraint: Constraint }
+    Any(Vec<Condition>)
+    All(Vec<Condition>)
+}
+
+/// Returns whether the condition matches when only some values are known.
+/// `probe` receives an index and the constraint for its value. It returns `.None`
+/// for a value that is not known, and the result is `.None` when the known values
+/// do not decide it.
+pub fn Condition.decide(c: Condition, probe: (u64, Constraint) -> Option<bool>) -> Option<bool> {
+    let decisive = c is .Any(_)
+    match c {
+        .Single { index, constraint } => probe(index, constraint),
+        .Any(items) | .All(items) => {
+            let decided = true
+            for item in items {
+                match item.decide(probe) {
+                    .Some(result) => {
+                        if result == decisive {
+                            return .Some(decisive)
+                        }
+                    },
+                    .None => decided = false,
+                }
+            }
+            if decided { .Some(!decisive) } else { .None }
+        },
+    }
+}
+
+/// Marks the index of each test, including those in groups.
+pub fn Condition.mark_indexes(c: Condition, mut marks: [bool]) {
+    match c {
+        .Single { index, .. } => marks[index] = true,
+        .Any(items) | .All(items) => {
+            for item in items {
+                item.mark_indexes(mut marks)
+            }
+        },
+    }
+}
+
+pub struct SortBy {
+    pub source: Source
+    pub direction: Direction
+}
+
+/// A query that is ready to run against a collection.
+pub struct Plan {
+    /// The directory to search
+    pub dir: str
+    /// The base as the collection gives it, which starts every `file.path`
+    pub base: str
+    pub pattern: PathPattern
+    /// Conditions on params, which all have to match
+    pub scan: Vec<Condition>
+    /// Frontmatter keys to read, with the tests that always have to match
+    pub keys: Vec<PlanKey>
+    /// The groups in the filter, which also have to match
+    pub filter_groups: Vec<Condition>
+    pub search: Search
+    pub columns: Vec<Column>
+    /// The source of each column
+    pub select: Vec<Source>
+    pub sort: Vec<SortBy>
+    /// Maximum rows per key. Zero when the query has no per-group limit
+    pub per_group: u64
+    pub summary: Option<Summary>
+    pub limit_fields: Vec<Source>
+    pub offset: u64
+    pub limit: Option<u64>
+    /// The body parts the collection exposes
+    pub body: Vec<BodyPart>
+    /// Set when a body part needs it
+    pub markdown: Option<Markdown>
+    /// How many threads may read files
+    pub threads: u64
+}
+
+/// Turns the name in a condition into an index. Filters add names that are new.
+priv fn condition_index(stage: Stage, name: str, mut names: Vec<str>, first: u64) -> u64 fails { Error } {
+    for i in first..names.len() {
+        if names[i] == name {
+            return i
+        }
+    }
+    match stage {
+        // With `not`, a typo in the name would match every file
+        .Scan => fail Error.new("Unknown scan param '$name'. Valid params: ${std.text.join(names, ", ")}"),
+        .Having => fail Error.new("Unknown aggregate '$name' in having"),
+        .Filter => names.push(owned(name)),
+    }
+    names.len() - 1
+}
+
+/// Converts conditions to a list in which every item has to match. A test that
+/// always has to match is an item of this list, and never inside a group.
+///
+/// Conditions can only use the names from index `first` on.
+pub fn flatten(
+    conditions: Conditions,
+    stage: Stage,
+    mut names: Vec<str>,
+    first: u64,
+) -> Vec<Condition> fails { Error } {
+    let found: Vec<Condition> = []
+    match conditions {
+        .Fields(fields) => {
+            for field in fields {
+                let index = condition_index(stage, field.name, mut names, first)?
+                if stage != .Scan || !field.constraint.is_null() {
+                    found.push(.Single { index, constraint: field.constraint.prepare(stage == .Scan) })
+                }
+            }
+        },
+        .All(items) => {
+            for item in items {
+                found.append_move(flatten(item, stage, mut names, first)?)
+            }
+        },
+        .Any(items) => {
+            if items.len() == 1 {
+                return flatten(items[0], stage, mut names, first)?
+            }
+            let group: Vec<Condition> = []
+            for item in items {
+                let all = flatten(item, stage, mut names, first)?
+                if all.len() == 1 {
+                    group.append_move(move all)
+                } else {
+                    group.push(.All(move all))
+                }
+            }
+            found.push(.Any(move group))
+        },
+    }
+    found
+}
+
+/// Returns the parts of a path such as `params.slug`.
+pub fn split_path(path: str) -> (str, str) {
+    let dot = path.find(".") ?? path.len()
+    let space: view str = path[..dot]
+    if dot == path.len() {
+        return (space.to_owned(), "")
+    }
+    let name: view str = path[dot + 1..]
+    (space.to_owned(), name.to_owned())
+}
+
+priv fn resolve(path: str, params: Vec<str>, mut keys: Vec<str>) -> Source fails { Error } {
+    let (space, name) = split_path(path)
+    match space {
+        "params" => {
+            if name == "*" {
+                return .AllParams
+            }
+            for i in 0..params.len() {
+                if params[i] == name {
+                    return .Param(i)
+                }
+            }
+            .Unknown
+        },
+        "frontmatter" => if name == "*" {
+            .AllFrontmatter
+        } else {
+            .Frontmatter(condition_index(.Filter, name, mut keys, 0)?)
+        },
+        "file" => if name == "path" { .FilePath } else if name == "*" { .AllFile } else { .Unknown },
+        "body" => {
+            if name == "*" {
+                return .AllBody
+            }
+            if BodyPart.from_name(name) is .Some(part) { .Body(part) } else { .Unknown }
+        },
+        _ => .Unknown,
+    }
+}
+
+/// Prepares a query. A relative base starts at `root`.
+pub fn Plan.new(root: str, collection: Collection, original: Query) -> Plan fails { Error } {
+    let pattern = PathPattern.parse(collection.path)?
+    let summary = Summary.new(original)?
+    let query = original.clone()
+    if summary is .Some(s) {
+        query = Query {
+            scan: original.scan.clone(),
+            filter: original.filter.clone(),
+            search: original.search.clone(),
+            select: s.paths.clone(),
+        }
+    }
+    query.scan.check(.Scan)?
+    query.filter.check(.Filter)?
+    let search = if query.search is .Some(text) { Search.parse(text)? } else { Search {} }
+    query.check_limit_by()?
+
+    let params = pattern.params.clone()
+    // A single test is cheaper than a group, and can rule out the path first
+    let scan: Vec<Condition> = []
+    let groups: Vec<Condition> = []
+    for condition in move flatten(query.scan, .Scan, mut params, 0)? {
+        if condition is .Single { .. } {
+            scan.push(condition)
+        } else {
+            groups.push(condition)
+        }
+    }
+    scan.append_move(move groups)
+
+    let names: Vec<str> = []
+    let filter = flatten(query.filter, .Filter, mut names, 0)?
+
+    let select: Vec<Source> = []
+    let columns: Vec<Column> = []
+    for path in query.select {
+        let column = Column.new(path)
+        let source = resolve(column.path, params, mut names)?
+        if summary is .Some(_) && source == .Unknown {
+            fail Error.new("Unknown summary path '$path'")
+        }
+        select.push(source)
+        columns.push(move column)
+    }
+    let sort: Vec<SortBy> = []
+    for key in query.sort {
+        if key.path.ends_with(".*") {
+            fail Error.new("Cannot sort by a wildcard: ${key.path}")
+        }
+        sort.push(SortBy { source: resolve(key.path, params, mut names)?, direction: key.direction })
+    }
+    let limit_fields: Vec<Source> = []
+    let per_group: u64 = 0
+    if query.limit_by is .Some(limit_by) {
+        per_group = limit_by.limit
+        for path in limit_by.fields {
+            let source = resolve(path, params, mut names)?
+            if source == .Unknown {
+                // With a typo in the name, every row would have the same value
+                fail Error.new("Unknown limitBy field '$path'")
+            }
+            limit_fields.push(source)
+        }
+    }
+
+    let keys: Vec<PlanKey> = []
+    for name in names {
+        keys.push(PlanKey { name: name.clone(), constraints: [] })
+    }
+    let filter_groups: Vec<Condition> = []
+    for condition in move filter {
+        match move condition {
+            .Single { index, constraint } => keys[index].constraints.push(constraint),
+            .Any(items) => filter_groups.push(.Any(items)),
+            .All(items) => filter_groups.push(.All(items)),
+        }
+    }
+
+    let markdown: Option<Markdown> = .None
+    if uses_markdown(select, sort, limit_fields, collection.body) {
+        markdown = .Some(Markdown.new()?)
+    }
+    Plan {
+        dir: std.path.join(root, collection.base),
+        base: collection.base.clone(),
+        pattern,
+        scan,
+        keys,
+        filter_groups,
+        search,
+        columns,
+        select,
+        sort,
+        per_group,
+        summary,
+        limit_fields,
+        offset: query.offset,
+        limit: query.limit,
+        body: collection.body.clone(),
+        markdown,
+        threads: 1,
+    }
+}
+
+priv fn uses_markdown(select: Vec<Source>, sort: Vec<SortBy>, fields: Vec<Source>, body: Vec<BodyPart>) -> bool {
+    let sources = select.clone()
+    for key in sort {
+        sources.push(key.source)
+    }
+    sources.append_copy(fields)
+    for source in sources {
+        if source is .Body(part) && part != .Raw {
+            return true
+        }
+        if source is .AllBody && (body.contains(.Html) || body.contains(.Headings)) {
+            return true
+        }
+    }
+    false
+}
+
+/// Checks the group fields of a query, apart from whether the names exist.
+priv fn Query.check_limit_by(q: Query) fails { Error } {
+    let .Some(limit_by) = q.limit_by else { return }
+    if limit_by.fields.is_empty() || limit_by.limit == 0 {
+        fail Error.new("limitBy requires fields and a positive integer")
+    }
+    if q.sort.is_empty() {
+        fail Error.new("limitBy needs a sort to decide which documents to keep")
+    }
+    for path in limit_by.fields {
+        let (_, name) = split_path(path)
+        if name.is_empty() || path.ends_with(".*") {
+            fail Error.new("limitBy needs the path of a field, such as 'params.slug', got: '$path'")
+        }
+    }
+}

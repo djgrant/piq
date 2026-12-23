@@ -1,0 +1,956 @@
+/// Query execution. The order of the work and the rules for skipping files are
+/// those of `crates/piq-core/src/engine/mod.rs`, which explains them.
+namespace piq
+
+/// A file whose path matches the pattern and the scan.
+pub struct Candidate {
+    /// Relative to the collection's base
+    pub path: str
+    /// The path that the pattern matched, when its accents are in another form
+    composed: Option<str>
+    captures: Vec<Span>
+}
+
+@inline
+pub fn Candidate.param(c: Candidate, index: u64) -> Option<view str> from { c } {
+    let span = c.captures[index]
+    if span.is_absent() {
+        return .None
+    }
+    if c.composed is .Some(composed) {
+        return .Some(composed[span.start.to_u64()..span.end.to_u64()])
+    }
+    .Some(c.path[span.start.to_u64()..span.end.to_u64()])
+}
+
+/// Orders by a value that comes from the path. Other values are equal.
+priv fn compare_candidates(a: Candidate, b: Candidate, by: SortBy) -> Ordering {
+    match by.source {
+        .Param(index) => {
+            let x = a.param(index)
+            let y = b.param(index)
+            let .Some(p) = x else { return compare_missing(false, y is .Some(_)) }
+            let .Some(q) = y else { return .Less }
+            direct(compare_str(p, q), by.direction)
+        },
+        .FilePath => direct(compare_str(a.path, b.path), by.direction),
+        _ => .Equal,
+    }
+}
+
+/// Work done and time taken by a query.
+@derive(Copy)
+pub struct Stats {
+    /// Files whose names the pattern may match, in the directories that were
+    /// listed
+    pub listed: u64 = 0
+    /// Times the entries of a directory were read
+    pub dirs_listed: u64 = 0
+    /// Times a file was opened
+    pub opened: u64 = 0
+    pub bytes_read: u64 = 0
+    pub list_ns: u64 = 0
+    pub match_ns: u64 = 0
+    pub read_ns: u64 = 0
+    /// Time spent sorting, loading deferred bodies and building rows
+    pub finish_ns: u64 = 0
+}
+
+pub struct Outcome {
+    pub rows: Rows
+    pub stats: Stats
+}
+
+/// A document that passed the filter and the search.
+priv struct Document {
+    /// Index into the candidates
+    candidate: u64
+    contents: Contents
+}
+
+/// The documents that a query has found so far.
+priv struct Found {
+    documents: Vec<Document> = []
+    /// How many of the documents in `firsts` have each key
+    seen: Map<str, u64> = Map.new()
+    /// The candidates kept so far for each group, in the order they were found.
+    /// Stays empty when the query has no group fields, or when every file has to
+    /// be read to know the first rows
+    firsts: Vec<u64> = []
+}
+
+/// Directories that are still to be listed.
+priv struct Listing {
+    /// In reverse order
+    dirs: Vec<Dir>
+    /// How many pattern segments the directories match
+    depth: u64
+    rules: Rules
+}
+
+/// What a plan has to read. Rust works this out each time it needs it.
+@derive(Copy)
+pub struct Needs {
+    pub all_frontmatter: bool
+    /// Whether the filter, the sort, the group fields or the selection use
+    /// frontmatter
+    pub needs_frontmatter: bool
+    pub reads_frontmatter: bool
+    pub selects_body: bool
+    /// Whether bodies are read after the other values
+    pub defers_bodies: bool
+    pub reads_files: bool
+    /// Whether a file has to be read to know that it matches
+    pub can_reject: bool
+    /// The leading sort keys that are known without opening files
+    pub path_keys: u64
+    /// Whether the paths are enough to group the files by their group values, and
+    /// to put each group in order
+    pub limits_by_path: bool
+}
+
+/// The fewest files to read before checking whether the limit is met.
+const FIRST_BATCH: u64 = 16
+
+/// How many files a thread claims at a time.
+const READ_BATCH: u64 = 16
+const BODY_BATCH: u64 = 8
+
+priv fn Plan.needs_of(p: Plan, may_defer_bodies: bool) -> Needs {
+    let path_keys: u64 = 0
+    while path_keys < p.sort.len() && p.sort[path_keys].source.is_path_key() {
+        path_keys += 1
+    }
+    let limits_by_path = !p.limit_fields.is_empty() && path_keys == p.sort.len()
+    // Whether the sort or the group fields need a body
+    let compares_body = false
+    let selects_body = false
+    for source in p.limit_fields {
+        limits_by_path = limits_by_path && source.is_path_key()
+        compares_body = compares_body || source is .Body(_)
+        selects_body = selects_body || source is .Body(_) | .AllBody
+    }
+    for by in p.sort {
+        compares_body = compares_body || by.source is .Body(_)
+        selects_body = selects_body || by.source is .Body(_) | .AllBody
+    }
+    for source in p.select {
+        selects_body = selects_body || source is .Body(_) | .AllBody
+    }
+    let can_reject = !p.search.is_empty() || !p.filter_groups.is_empty()
+    for key in p.keys {
+        can_reject = can_reject || !key.constraints.is_empty()
+    }
+    // With a limit or group fields, most documents that are read may be dropped,
+    // so bodies wait until the final rows are known. Reading each file once is
+    // cheaper when most of the documents that are read become rows
+    let drops_documents = if limits_by_path {
+        // Without a filter or a search, `read_firsts` only opens files of rows
+        p.limit is .Some(_) && can_reject
+    } else {
+        p.limit is .Some(_) || !p.limit_fields.is_empty()
+    }
+    let defers_bodies = may_defer_bodies && drops_documents && selects_body && !compares_body
+    let all_frontmatter = p.select.contains(.AllFrontmatter)
+    let needs_frontmatter = all_frontmatter || !p.keys.is_empty()
+    let reads_frontmatter = needs_frontmatter || !p.search.is_empty()
+    Needs {
+        all_frontmatter,
+        needs_frontmatter,
+        reads_frontmatter,
+        selects_body,
+        defers_bodies,
+        reads_files: reads_frontmatter || (selects_body && !defers_bodies),
+        can_reject,
+        path_keys,
+        limits_by_path,
+    }
+}
+
+/// Returns how many rows to find before the result is complete. This includes the
+/// rows that the offset leaves out. `.None` means every row.
+priv fn Plan.needed(p: Plan) -> Option<u64> {
+    let .Some(limit) = p.limit else { return .None }
+    if limit == 0 {
+        return .Some(0)
+    }
+    .Some(if limit > std.u64.MAX - p.offset { std.u64.MAX } else { limit + p.offset })
+}
+
+/// Returns how many rows the documents give, before the offset and the limit.
+@inline
+priv fn Plan.count(p: Plan, found: Found) -> u64 {
+    if p.limit_fields.is_empty() { found.documents.len() } else { found.firsts.len() }
+}
+
+/// Returns the time since the last call.
+priv fn lap(mut clock: u64) -> u64 {
+    let now = std.perf.now_ns()
+    let passed = now - clock
+    clock = now
+    passed
+}
+
+pub fn Plan.run(p: Plan) -> Outcome needs { std.os.Libc, std.tasks.Tasks } fails { Error } {
+    match move try_run(p, p.needs_of(true))? {
+        .Some(outcome) => return outcome,
+        .None => {},
+    }
+    // Another document may have to take the deleted one's place. Reading each
+    // file only once cannot fail in this way
+    match move try_run(p, p.needs_of(false))? {
+        .Some(outcome) => outcome,
+        .None => fail Error.new("A document was deleted during the query"),
+    }
+}
+
+/// Returns `.None` when a document was deleted before its deferred body was read.
+priv fn try_run(p: Plan, needs_of: Needs) -> Option<Outcome>
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let stats = Stats {}
+    let clock = std.perf.now_ns()
+    let candidates: Vec<Candidate> = []
+    let found = Found {}
+    let listing = start_listing(p, mut stats)?
+    if p.summary is .Some(summary) {
+        let rows = run_summary(p, needs_of, summary, mut listing, mut stats, mut clock)?
+        stats.finish_ns = lap(mut clock)
+        return .Some(Outcome { rows, stats })
+    }
+    let needed = p.needed()
+    let batch: u64 = 1
+    while !listing.dirs.is_empty() {
+        let start = candidates.len()
+        list_candidates(p, mut listing, batch, mut candidates, mut stats, mut clock)?
+        if needs_of.limits_by_path {
+            read_firsts(p, needs_of, mut candidates, start, mut found, mut stats)?
+        } else {
+            read_documents(p, needs_of, mut candidates, start, mut found, mut stats)?
+        }
+        stats.read_ns += lap(mut clock)
+        if needed is .Some(count) && p.count(found) >= count {
+            // Documents in later directories sort after all of these
+            break
+        }
+        batch *= 4
+    }
+
+    let documents = std.mem.take(mut found.documents)
+    // Without sort keys, this puts documents in path order
+    documents.sort_unstable_by { a, b => compare_documents(p, a, b, candidates) }
+    if !p.limit_fields.is_empty() {
+        let seen: Map<str, u64> = Map.new()
+        let key = std.bytes.Bytes.new()
+        documents.retain { document =>
+            group_key(p, candidates[document.candidate], document.contents, mut key)
+            admit(mut seen, std.text.from_utf8_lossy(key.view_of()), p.per_group)
+        }
+    }
+    if needed is .Some(count) {
+        documents.truncate(count)
+    }
+    documents.drop_front(std.num.min(p.offset, documents.len()))
+    if needs_of.defers_bodies {
+        stats.opened += documents.len()
+        if !read_bodies(p, candidates, mut documents, mut stats)? {
+            return .None
+        }
+    }
+    let rows: Vec<Vec<Option<Value>>> = Vec.with_capacity(documents.len())
+    for document in documents {
+        let row: Vec<Option<Value>> = Vec.with_capacity(p.select.len())
+        for source in p.select {
+            row.push(value_of(p, source, candidates[document.candidate], document.contents))
+        }
+        rows.push(move row)
+    }
+    stats.finish_ns = lap(mut clock)
+    .Some(Outcome { rows: Rows { columns: p.columns.clone(), rows }, stats })
+}
+
+/// Lists the next directories, and adds their matching files.
+priv fn list_candidates(
+    p: Plan,
+    mut listing: Listing,
+    batch: u64,
+    mut candidates: Vec<Candidate>,
+    mut stats: Stats,
+    mut clock: u64,
+)
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let listed = list_next(p, mut listing, batch)?
+    stats.listed += listed.files.len()
+    stats.dirs_listed += listed.dirs
+    stats.list_ns += lap(mut clock)
+    for path in move listed.files {
+        match move match_path(p, path) {
+            .Some(candidate) => candidates.push(candidate),
+            .None => {},
+        }
+    }
+    stats.match_ns += lap(mut clock)
+}
+
+priv fn run_summary(
+    p: Plan,
+    needs_of: Needs,
+    summary: Summary,
+    mut listing: Listing,
+    mut stats: Stats,
+    mut clock: u64,
+) -> Rows
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let groups = summary.start()
+    if summary.zero_limit() {
+        return Groups.finish(move groups, summary)?
+    }
+    let candidates: Vec<Candidate> = []
+    let found = Found {}
+    let batch: u64 = 1
+    while !listing.dirs.is_empty() {
+        candidates.clear()
+        list_candidates(p, mut listing, batch, mut candidates, mut stats, mut clock)?
+        batch *= 4
+        if summary.is_global_count() && !needs_of.reads_files {
+            groups.add_count(candidates.len())
+            continue
+        }
+        // Limits how many documents are in memory
+        let start: u64 = 0
+        while start < candidates.len() {
+            let end = std.num.min(start + 512, candidates.len())
+            add_range(p, needs_of, candidates, start, end, mut found.documents, mut stats)?
+            start = end
+            if summary.is_global_count() {
+                groups.add_count(found.documents.len())
+                found.documents.clear()
+                continue
+            }
+            for document in found.documents {
+                let candidate = candidates[document.candidate]
+                groups.values.clear()
+                for source in p.select {
+                    groups.values.push(value_of(p, source, candidate, document.contents) ?? .Null)
+                }
+                groups.update(summary) catch {
+                    Error { message, .. } => fail Error.in_file(message, p.file_path(candidate))
+                }
+            }
+            found.documents.clear()
+        }
+        stats.read_ns += lap(mut clock)
+    }
+    Groups.finish(move groups, summary)?
+}
+
+/// Finds the directories to start listing from. There is usually just the base.
+/// When the first sort key is a directory's name, there is an entry for each of
+/// those directories, in sort order.
+priv fn start_listing(p: Plan, mut stats: Stats) -> Listing needs { std.os.Libc } fails { Error } {
+    // An absent base is most likely a typo, so it is an error. Absent
+    // subdirectories only mean that no file matches. The slash rules out files
+    let fd = std.os.open("${p.dir}/", 0, 0) catch { std.os.Errno { code } => fail list_error(p.dir, code) }
+    std.os.close_quiet(move fd)
+
+    let exact: Vec<Option<str>> = []
+    for _ in 0..p.pattern.params.len() {
+        exact.push(.None)
+    }
+    let required: Vec<bool> = Vec.filled(p.pattern.params.len(), false)
+    for condition in p.scan {
+        // A test in a group does not always have to match, so it cannot limit
+        // which directories are listed here
+        let .Single { index, constraint } = condition else { continue }
+        if !constraint.matches_param(.None) {
+            required[index] = true
+        }
+        if constraint.exact_str() is .Some(value) {
+            exact[index] = .Some(value.clone())
+        }
+    }
+    let rules = Rules.new(p, p.pattern.variants(exact, required))
+    if sorted_level(p, rules.variants, exact) is .Some(level) {
+        if list_dir_names("${p.dir}/${level.parent}") is .Some(found) {
+            stats.dirs_listed += 1
+            // Two directories can have the same name in different forms, and then
+            // their documents sort together
+            if found.all({ name => is_composed(name) }) {
+                let names = found.clone()
+                // The next directory to list is taken from the end
+                names.sort_unstable_by { a, b => direct(compare_str(b, a), level.direction) }
+                let dirs: Vec<Dir> = []
+                for name in names {
+                    dirs.push(rules.dir("${level.parent}$name/"))
+                }
+                return Listing { dirs, depth: level.depth + 1, rules }
+            }
+        }
+    }
+    Listing { dirs: [rules.dir("")], depth: 0, rules }
+}
+
+priv struct Level {
+    /// The path above the level
+    parent: str
+    depth: u64
+    direction: Direction
+}
+
+/// Finds the pattern segment that the first sort key names, when listing its
+/// directories in order can avoid listing some of them.
+priv fn sorted_level(p: Plan, variants: Vec<Vec<Segment>>, exact: Vec<Option<str>>) -> Option<Level> {
+    if p.limit is .None || p.sort.is_empty() || variants.len() != 1 {
+        return .None
+    }
+    let .Param(param) = p.sort[0].source else { return .None }
+    let segments = variants[0]
+    // The segments above must be known, and the param must be the whole name of a
+    // directory
+    let depth: u64 = 0
+    let parent = ""
+    while depth < segments.len() && segments[depth].is_known() {
+        // Only names from the pattern are safe to open without a lookup
+        let .Some(name) = segments[depth].literal() else { return .None }
+        parent.push(name)
+        parent.push("/")
+        depth += 1
+    }
+    let first_unknown = exact.find_index { value => value is .None }
+    if depth + 1 >= segments.len() || !segments[depth].is_any() || first_unknown != .Some(param) {
+        return .None
+    }
+    .Some(Level { parent, depth, direction: p.sort[0].direction })
+}
+
+/// Lists files below the next `batch` directories.
+priv fn list_next(p: Plan, mut listing: Listing, batch: u64) -> Listed
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let next: Vec<Dir> = []
+    // Directories that the scan rules out still count towards the batch.
+    // Otherwise, the batch could reach a later directory that cannot be read, and
+    // the query would fail although it does not need that directory
+    for _ in 0..batch {
+        let dir = listing.dirs.pop() catch { NotFound => break }
+        if listing.rules.accepts(p.scan, listing.depth, dir.path) {
+            next.push(move dir)
+        }
+    }
+    list_files(p, move next, listing.depth, listing.rules)?
+}
+
+priv fn match_path(p: Plan, move path: str) -> Option<Candidate> {
+    let composed = compose(path)
+    let captures: Vec<Span> = Vec.with_capacity(p.pattern.params.len())
+    let matches = if composed is .Some(text) {
+        p.pattern.captures(text, mut captures)
+    } else {
+        p.pattern.captures(path, mut captures)
+    }
+    if !matches {
+        return .None
+    }
+    let candidate = Candidate { path, composed, captures }
+    for condition in p.scan {
+        let result = condition.decide { i, constraint => .Some(constraint.matches_param(candidate.param(i))) }
+        if result != .Some(true) {
+            return .None
+        }
+    }
+    .Some(move candidate)
+}
+
+priv fn compare_path_keys(p: Plan, a: Candidate, b: Candidate, keys: u64) -> Ordering {
+    for i in 0..keys {
+        let order = compare_candidates(a, b, p.sort[i])
+        if !(order is .Equal) {
+            return order
+        }
+    }
+    .Equal
+}
+
+/// Orders by the sort keys that come from the path, and then by path.
+priv fn compare_paths(p: Plan, a: Candidate, b: Candidate, keys: u64) -> Ordering {
+    let order = compare_path_keys(p, a, b, keys)
+    if order is .Equal { compare_str(a.path, b.path) } else { order }
+}
+
+/// Reads the candidates from `first` onwards, and adds those that pass the filter
+/// and the search to `found`. This reorders the candidates that it reads.
+priv fn read_documents(
+    p: Plan,
+    needs_of: Needs,
+    mut candidates: Vec<Candidate>,
+    first: u64,
+    mut found: Found,
+    mut stats: Stats,
+)
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let path_keys = needs_of.path_keys
+    let can_stop_early = p.limit is .Some(_) && (path_keys > 0 || p.sort.is_empty())
+    let needed = p.needed() ?? std.u64.MAX
+    if needed == 0 {
+        return
+    }
+    let size = candidates.len()
+    if can_stop_early {
+        let count = p.count(found)
+        size = std.num.max(if needed > count { needed - count } else { 0 }, FIRST_BATCH)
+    }
+    // When there is no filter or search, and every sort key comes from the path,
+    // the rows that the offset leaves out are known without opening their files.
+    // Queries with group fields only get here when those fields or the sort need
+    // the files
+    let paths_decide = path_keys == p.sort.len() && p.limit_fields.is_empty()
+    let unread: u64 = if paths_decide && !needs_of.can_reject { p.offset } else { 0 }
+
+    let start = first
+    while start < candidates.len() {
+        let end = start + std.num.min(size, candidates.len() - start)
+        let skipped: u64 = if unread > found.documents.len() {
+            std.num.min(unread - found.documents.len(), end - start)
+        } else {
+            0
+        }
+        if can_stop_early || skipped > 0 {
+            // Only the next batch has to be in order, so the rest is not sorted
+            let rest = candidates.items.slice_mut(start, candidates.len())
+            if end - start < rest.len {
+                select_nth(mut rest, end - start) { a, b => compare_paths(p, a, b, path_keys) }
+            }
+            let batch = candidates.items.slice_mut(start, end)
+            batch.sort_unstable_by { a, b => compare_paths(p, a, b, path_keys) }
+        }
+
+        let new = found.documents.len()
+        let read_from = if needs_of.reads_files { start + skipped } else { end }
+        for candidate in start..read_from {
+            found.documents.push(Document { candidate, contents: Contents {} })
+        }
+        add_range(p, needs_of, candidates, read_from, end, mut found.documents, mut stats)?
+        if can_stop_early && !p.limit_fields.is_empty() {
+            find_firsts(p, new, candidates, mut found)
+        }
+
+        if can_stop_early && p.count(found) >= needed {
+            // Later sort keys can still reorder files that tie on the path keys,
+            // so the whole tied group must be read
+            let last = if p.limit_fields.is_empty() {
+                found.documents[needed - 1].candidate
+            } else {
+                found.firsts[needed - 1]
+            }
+            if path_keys == p.sort.len()
+                || !(compare_path_keys(p, candidates[last], candidates[end - 1], path_keys) is .Equal) {
+                break
+            }
+        }
+        start = end
+        size = if size > std.u64.MAX / 4 { std.u64.MAX } else { size * 4 }
+    }
+}
+
+/// Moves the items so that the first `n` are the lowest `n`, in any order. `std`
+/// has no such function, while Rust has `select_nth_unstable_by`.
+priv fn select_nth<T>(mut xs: [T], n: u64, order: (T, T) -> Ordering) {
+    let low: u64 = 0
+    let high = xs.len
+    while high - low > 1 {
+        // The median of three avoids the worst case for sorted input
+        let middle = low + (high - low) / 2
+        if order(xs[middle], xs[low]) is .Less {
+            std.slice.swap(mut xs, middle, low)
+        }
+        if order(xs[high - 1], xs[low]) is .Less {
+            std.slice.swap(mut xs, high - 1, low)
+        }
+        if order(xs[high - 1], xs[middle]) is .Less {
+            std.slice.swap(mut xs, high - 1, middle)
+        }
+        // The pivot waits at the start while the others are split around it
+        std.slice.swap(mut xs, low, middle)
+        let at = low
+        for i in low + 1..high {
+            if order(xs[i], xs[low]) is .Less {
+                at += 1
+                std.slice.swap(mut xs, at, i)
+            }
+        }
+        std.slice.swap(mut xs, low, at)
+        if at == n {
+            return
+        }
+        if at < n {
+            low = at + 1
+        } else {
+            high = at
+        }
+    }
+}
+
+priv struct ReadResult {
+    contents: Result<Option<Contents>, Error>
+    bytes: u64
+}
+
+priv struct ReadPart {
+    start: u64
+    results: Vec<ReadResult>
+}
+
+/// Reads the candidates `start..end`, and adds those that pass the filter and the
+/// search to `documents`, in the same order.
+priv fn add_range(
+    p: Plan,
+    needs_of: Needs,
+    candidates: Vec<Candidate>,
+    start: u64,
+    end: u64,
+    mut documents: Vec<Document>,
+    mut stats: Stats,
+)
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let batch: Vec<u64> = [i for i in start..end]
+    read_batch(p, needs_of, batch, candidates, mut documents, mut stats)?
+}
+
+/// Reads the candidates with these indexes.
+priv fn read_batch(
+    p: Plan,
+    needs_of: Needs,
+    batch: [u64],
+    candidates: Vec<Candidate>,
+    mut documents: Vec<Document>,
+    mut stats: Stats,
+)
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    if batch.len == 0 {
+        return
+    }
+    stats.opened += batch.len
+    let next: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+    let threads = std.num.min(p.threads, (batch.len + READ_BATCH - 1) / READ_BATCH)
+    let all: Vec<ReadPart> = []
+    let parts = std.tasks.run_workers(threads) { _ => read_worker(p, needs_of, candidates, batch, next) }
+    for part in move parts {
+        all.append_move(part)
+    }
+    all.sort_unstable_by { a, b => a.start.cmp(b.start) }
+    for part in move all {
+        let at = part.start
+        for result in move part.results {
+            let ReadResult { contents, bytes } = move result
+            stats.bytes_read += bytes
+            match move contents {
+                .Err(e) => fail e,
+                .Ok(read) => match move read {
+                    .Some(values) => documents.push(Document { candidate: batch[at], contents: values }),
+                    .None => {},
+                },
+            }
+            at += 1
+        }
+    }
+}
+
+priv fn read_worker(
+    p: Plan,
+    needs_of: Needs,
+    candidates: Vec<Candidate>,
+    batch: [u64],
+    next: std.sync.Atomic<u64>,
+) -> Vec<ReadPart>
+    needs { std.os.Libc }
+{
+    let buffer = std.bytes.Bytes.new()
+    let done: Vec<ReadPart> = []
+    while true {
+        let start = next.fetch_add(READ_BATCH, .Relaxed)
+        if start >= batch.len {
+            break
+        }
+        let end = std.num.min(start + READ_BATCH, batch.len)
+        let results: Vec<ReadResult> = Vec.with_capacity(end - start)
+        for i in start..end {
+            let contents = try p.read(needs_of, candidates[batch[i]], mut buffer)
+            results.push(ReadResult { contents, bytes: buffer.len() })
+        }
+        done.push(ReadPart { start, results })
+    }
+    done
+}
+
+priv struct BodyResult {
+    body: Result<Option<str>, Error>
+    bytes: u64
+}
+
+priv struct BodyPartial {
+    start: u64
+    results: Vec<BodyResult>
+}
+
+/// Sets the bodies of the documents. Returns false when one was deleted.
+priv fn read_bodies(p: Plan, candidates: Vec<Candidate>, mut documents: Vec<Document>, mut stats: Stats) -> bool
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    if documents.is_empty() {
+        return true
+    }
+    let next: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+    let batch: Vec<u64> = documents.map { document => document.candidate }
+    let threads = std.num.min(p.threads, (batch.len() + BODY_BATCH - 1) / BODY_BATCH)
+    let all: Vec<BodyPartial> = []
+    let parts = std.tasks.run_workers(threads) { _ => body_worker(p, candidates, batch, next) }
+    for part in move parts {
+        all.append_move(part)
+    }
+    for part in move all {
+        let at = part.start
+        for result in move part.results {
+            stats.bytes_read += result.bytes
+            match move result.body {
+                .Err(e) => fail e,
+                .Ok(read) => match move read {
+                    .Some(body) => documents[at].contents.body = body,
+                    .None => return false,
+                },
+            }
+            at += 1
+        }
+    }
+    true
+}
+
+priv fn body_worker(
+    p: Plan,
+    candidates: Vec<Candidate>,
+    batch: [u64],
+    next: std.sync.Atomic<u64>,
+) -> Vec<BodyPartial>
+    needs { std.os.Libc }
+{
+    let buffer = std.bytes.Bytes.new()
+    let done: Vec<BodyPartial> = []
+    while true {
+        let start = next.fetch_add(BODY_BATCH, .Relaxed)
+        if start >= batch.len {
+            break
+        }
+        let end = std.num.min(start + BODY_BATCH, batch.len)
+        let results: Vec<BodyResult> = Vec.with_capacity(end - start)
+        for i in start..end {
+            let body = try p.read_body(candidates[batch[i]], mut buffer)
+            results.push(BodyResult { body, bytes: buffer.len() })
+        }
+        done.push(BodyPartial { start, results })
+    }
+    done
+}
+
+/// Counts a row for its group. Returns false when the group is full.
+priv fn admit(mut seen: Map<str, u64>, move key: str, limit: u64) -> bool {
+    let count = seen.lookup(key) ?? 0
+    if count >= limit {
+        return false
+    }
+    seen.insert(move key, count + 1)
+    true
+}
+
+/// Writes a text that identifies a document's values in the group fields.
+priv fn group_key(p: Plan, candidate: Candidate, contents: Contents, mut key: std.bytes.Bytes) {
+    key.clear()
+    let values: Vec<Value> = []
+    for source in p.limit_fields {
+        values.push(value_of(p, source, candidate, contents) ?? .Null)
+    }
+    write_group_key(values, values.len(), mut key)
+}
+
+/// Adds the documents from the index `start` on to `found.firsts`, except those
+/// from groups that have reached their limit.
+priv fn find_firsts(p: Plan, start: u64, candidates: Vec<Candidate>, mut found: Found) {
+    let key = std.bytes.Bytes.new()
+    for i in start..found.documents.len() {
+        let candidate = found.documents[i].candidate
+        group_key(p, candidates[candidate], found.documents[i].contents, mut key)
+        if admit(mut found.seen, std.text.from_utf8_lossy(key.view_of()), p.per_group) {
+            found.firsts.push(candidate)
+        }
+    }
+}
+
+priv struct Unread {
+    candidate: u64
+    key: str
+}
+
+/// Like [`read_documents`], for queries that are limited by path.
+///
+/// Starts with the requested number per group, and grows the batches when filters
+/// reject files.
+priv fn read_firsts(
+    p: Plan,
+    needs_of: Needs,
+    mut candidates: Vec<Candidate>,
+    start: u64,
+    mut found: Found,
+    mut stats: Stats,
+)
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let needed = p.needed() ?? std.u64.MAX
+    if needed == 0 {
+        return
+    }
+    let fresh = candidates.items.slice_mut(start, candidates.len())
+    fresh.sort_unstable_by { a, b => compare_paths(p, a, b, p.sort.len()) }
+    // Candidates with their group keys, in the order of the sort
+    let unread: Vec<Unread> = Vec.with_capacity(candidates.len() - start)
+    let no_contents = Contents {}
+    let key = std.bytes.Bytes.new()
+    for i in start..candidates.len() {
+        group_key(p, candidates[i], no_contents, mut key)
+        unread.push(Unread { candidate: i, key: std.text.from_utf8_lossy(key.view_of()) })
+    }
+
+    let count = p.count(found)
+    let batch_size = needed - count
+    // Without a filter or search, the offset can skip unopened files
+    let skipped: u64 = if p.offset > count { p.offset - count } else { 0 }
+    if needs_of.can_reject {
+        batch_size = std.num.max(batch_size, FIRST_BATCH)
+        skipped = 0
+    }
+    let files_per_value = p.per_group
+    while true {
+        // Candidates are in the order of the sort, so a lower index is an earlier
+        // row. Once there are enough rows, only files that sort before the last of
+        // them can still change the result
+        let last = std.u64.MAX
+        if found.firsts.len() >= needed {
+            let firsts = found.firsts.items.slice_mut(0, found.firsts.len())
+            select_nth(mut firsts, needed - 1) { a, b => a.cmp(b) }
+            last = found.firsts[needed - 1]
+        }
+        let picked: Map<str, u64> = Map.new()
+        let batch: Vec<u64> = []
+        unread.retain { item =>
+            let seen = found.seen.lookup(item.key) ?? 0
+            if item.candidate >= last || seen >= p.per_group {
+                false
+            } else if batch.len() == batch_size {
+                true
+            } else {
+                let picks = (picked.lookup(item.key) ?? 0) + 1
+                picked.insert(item.key.clone(), picks)
+                let is_picked = picks <= if needs_of.can_reject { files_per_value } else { p.per_group - seen }
+                if is_picked {
+                    batch.push(item.candidate)
+                }
+                !is_picked
+            }
+        }
+        if batch.is_empty() {
+            return
+        }
+
+        let read_from = if needs_of.reads_files { std.num.min(skipped, batch.len()) } else { batch.len() }
+        skipped = 0
+        let new = found.documents.len()
+        for i in 0..read_from {
+            found.documents.push(Document { candidate: batch[i], contents: Contents {} })
+        }
+        read_batch(p, needs_of, batch[read_from..], candidates, mut found.documents, mut stats)?
+        find_firsts(p, new, candidates, mut found)
+        batch_size = if batch_size > std.u64.MAX / 4 { std.u64.MAX } else { batch_size * 4 }
+        files_per_value = if files_per_value > std.u64.MAX / 4 { std.u64.MAX } else { files_per_value * 4 }
+    }
+}
+
+priv fn compare_documents(p: Plan, a: Document, b: Document, candidates: Vec<Candidate>) -> Ordering {
+    let ca = candidates[a.candidate]
+    let cb = candidates[b.candidate]
+    for by in p.sort {
+        let order = match by.source {
+            .Frontmatter(i) => compare(view_of(a.contents.values[i]), view_of(b.contents.values[i]), by.direction),
+            .Body(_) => {
+                let x = value_of(p, by.source, ca, a.contents)
+                let y = value_of(p, by.source, cb, b.contents)
+                compare(view_of(x), view_of(y), by.direction)
+            },
+            _ => compare_candidates(ca, cb, by),
+        }
+        if !(order is .Equal) {
+            return order
+        }
+    }
+    compare_str(ca.path, cb.path)
+}
+
+/// Returns the path to show for a file.
+pub fn Plan.file_path(p: Plan, candidate: Candidate) -> str {
+    let end = p.base.len()
+    while end > 0 && p.base.byte(end - 1) == '/' {
+        end -= 1
+    }
+    let start: u64 = if end >= 2 && p.base.starts_with("./") { 2 } else { 0 }
+    let base: view str = p.base[start..end]
+    if base.is_empty() || base == "." {
+        return candidate.path.clone()
+    }
+    "$base/${candidate.path}"
+}
+
+priv fn param_value(candidate: Candidate, index: u64) -> Option<Value> {
+    if candidate.param(index) is .Some(text) {
+        return .Some(.Text(text.to_owned()))
+    }
+    .None
+}
+
+priv fn value_of(p: Plan, source: Source, candidate: Candidate, contents: Contents) -> Option<Value> {
+    match source {
+        .Param(index) => param_value(candidate, index),
+        .AllParams => {
+            let fields: Vec<Field> = []
+            for i in 0..p.pattern.params.len() {
+                match move param_value(candidate, i) {
+                    .Some(value) => fields.push(Field { name: p.pattern.params[i].clone(), value }),
+                    .None => {},
+                }
+            }
+            .Some(.Object(move fields))
+        },
+        .Frontmatter(index) => contents.values[index].clone(),
+        .AllFrontmatter => .Some(.Object(contents.all.clone())),
+        .FilePath => .Some(.Text(p.file_path(candidate))),
+        .AllFile => .Some(.Object([Field { name: "path", value: .Text(p.file_path(candidate)) }])),
+        .Body(part) => .Some(body_part(p.markdown, part, contents.body)),
+        .AllBody => {
+            let fields: Vec<Field> = []
+            for part in p.body {
+                fields.push(Field { name: part.name(), value: body_part(p.markdown, part, contents.body) })
+            }
+            .Some(.Object(move fields))
+        },
+        .Unknown => .None,
+    }
+}

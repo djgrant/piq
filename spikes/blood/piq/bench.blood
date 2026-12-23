@@ -1,0 +1,125 @@
+/// The same entry points and output as `crates/piq-bench`:
+///
+/// - `floor <dir> <threads> <runs>`: lists, opens and reads every file
+/// - `query <base> <path pattern> <query> <threads> <runs>`: times a query inside
+///   this process. Zero threads means the default
+/// - `rows <base> <path pattern> <query>`: prints the rows as JSON, to compare
+///   them with the rows from Rust
+namespace piq.bench
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks } {
+        try {
+            let out = run(std.os.args())?
+            std.sys.Stdio.write_out("$out\n")?
+            0
+        } catch {
+            piq.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 },
+            std.os.Errno { code } => { std.sys.Stdio.eprintln(std.os.Errno { code }.message()); 1 },
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}
+
+priv fn run(args: Vec<str>) -> str needs { std.os.Libc, std.tasks.Tasks } fails { piq.Error, std.os.Errno } {
+    let command = args.get_cloned(0) ?? ""
+    if command == "floor" && args.len() == 4 {
+        let threads = parse_count(args[2])?
+        let samples: Vec<u64> = []
+        for _ in 0..parse_count(args[3])? {
+            let start = std.perf.now_ns()
+            let _ = floor(args[1], threads)?
+            samples.push(std.perf.now_ns() - start)
+        }
+        return "{\"samples\":${format_samples(samples)}}"
+    }
+    if command == "rows" && args.len() == 4 {
+        let plan = make_plan(args)?
+        plan.threads = std.tasks.Tasks.width()
+        return plan.run()?.rows.to_json(false)
+    }
+    if command == "query" && args.len() == 6 {
+        let plan = make_plan(args)?
+        let threads = parse_count(args[4])?
+        plan.threads = if threads == 0 { std.tasks.Tasks.width() } else { threads }
+        let samples: Vec<u64> = []
+        let rows: u64 = 0
+        let stats = piq.Stats {}
+        for _ in 0..parse_count(args[5])? {
+            let start = std.perf.now_ns()
+            rows = run_once(plan, mut stats)?
+            samples.push(std.perf.now_ns() - start)
+        }
+        return "{\"samples\":${format_samples(samples)},\"rows\":$rows,\"dirsListed\":${stats.dirs_listed},\"listed\":${stats.listed},\"opened\":${stats.opened},\"listMs\":${ms(stats.list_ns)},\"matchMs\":${ms(stats.match_ns)},\"readMs\":${ms(stats.read_ns)},\"finishMs\":${ms(stats.finish_ns)}}"
+    }
+    fail piq.Error.new("usage: bench floor <dir> <threads> <runs>\n       bench query <base> <path pattern> <query> <threads> <runs>\n       bench rows <base> <path pattern> <query>")
+}
+
+/// Returns the number of rows. This frees the rows before it returns, as Rust also
+/// frees them before it stops the clock.
+priv fn run_once(plan: piq.Plan, mut stats: piq.Stats) -> u64 needs { std.os.Libc, std.tasks.Tasks } fails { piq.Error } {
+    let outcome = plan.run()?
+    stats = outcome.stats
+    outcome.rows.rows.len()
+}
+
+priv fn make_plan(args: Vec<str>) -> piq.Plan fails { piq.Error } {
+    let query = piq.Query.from_json(piq.parse_json(args[3])?)?
+    piq.Plan.new("/", piq.Collection { base: args[1].clone(), path: args[2].clone() }, query)?
+}
+
+priv fn parse_count(text: str) -> u64 fails { piq.Error } {
+    std.num.parse_u64(text) catch { _ => fail piq.Error.new("Not a number: $text") }
+}
+
+/// Formats nanoseconds as milliseconds with four decimals.
+priv fn ms(ns: u64) -> str {
+    let units = (ns + 50) / 100
+    let decimals = "${units % 10000}"
+    while decimals.len() < 4 {
+        decimals = "0$decimals"
+    }
+    "${units / 10000}.$decimals"
+}
+
+priv fn format_samples(samples: Vec<u64>) -> str {
+    "[${std.text.join(samples.map { ns => ms(ns) }, ",")}]"
+}
+
+priv fn list_all(dir: str, mut files: Vec<str>) needs { std.os.Libc } fails { std.os.Errno } {
+    for entry in std.os.list_dir(dir)? {
+        if entry.kind is .Dir {
+            list_all("$dir/${entry.name}", mut files)?
+        } else {
+            files.push("$dir/${entry.name}")
+        }
+    }
+}
+
+priv fn floor(dir: str, threads: u64) -> u64 needs { std.os.Libc, std.tasks.Tasks } fails { std.os.Errno } {
+    let files: Vec<str> = []
+    list_all(dir, mut files)?
+    let next: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+    let bytes: u64 = 0
+    let counts = std.tasks.run_workers(threads) { _ => floor_worker(files, next) }
+    for count in counts {
+        bytes += count
+    }
+    bytes
+}
+
+priv fn floor_worker(files: Vec<str>, next: std.sync.Atomic<u64>) -> u64 needs { std.os.Libc } {
+    let buffer = std.bytes.Bytes.with_capacity(8192)
+    let bytes: u64 = 0
+    while true {
+        let i = next.fetch_add(1, .Relaxed)
+        if i >= files.len() {
+            break
+        }
+        let fd = std.os.open(files[i], 0, 0) catch { std.os.Errno { .. } => continue }
+        buffer.clear()
+        bytes += buffer.read_from_fd_upto(fd, 8192) ?? 0
+        std.os.close_quiet(move fd)
+    }
+    bytes
+}
