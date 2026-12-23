@@ -1,0 +1,200 @@
+/// Body parsing. The HTML conversion covers common markdown only.
+namespace piq
+
+/// Returns the text after the frontmatter, without leading blank lines.
+pub fn body_text(file: [u8]) -> str {
+    let fence = find_fence(file, 0)
+    let start: u64 = if fence is .Closed { body, .. } { body } else if has_bom(file) { 3 } else { 0 }
+    while start < file.len() && (file[start] == '\r' || file[start] == '\n') {
+        start += 1
+    }
+    std.text.from_utf8_lossy(file[start..])
+}
+
+priv struct Step {
+    pattern: regex.Matcher
+    /// `$1` and `$2` stand for the groups of the pattern
+    template: str
+}
+
+/// The regexes for HTML and headings. Rust compiles them on first use. Blood has
+/// no lazy statics, so a plan compiles them when its query needs them.
+pub struct Markdown {
+    heading: regex.Matcher
+    before_code: Vec<Step>
+    code_block: regex.Matcher
+    after_code: Vec<Step>
+}
+
+/// Compiles a regex where `^`, `$` and `.` treat `\r` as a line ending, as they
+/// do in JavaScript.
+priv fn line_regex(pattern: str) -> regex.Matcher fails { Error } {
+    compile_regex("(?mR)$pattern")?
+}
+
+priv fn steps(rows: Vec<(str, str)>) -> Vec<Step> fails { Error } {
+    let out: Vec<Step> = []
+    for row in rows {
+        out.push(Step { pattern: line_regex(row.0)?, template: row.1.clone() })
+    }
+    out
+}
+
+pub fn Markdown.new() -> Markdown fails { Error } {
+    Markdown {
+        heading: line_regex(r"^(#{1,6})\s+(.+)$")?,
+        // The order matters, as later steps see the output of earlier ones
+        before_code: steps([
+            (r"^######\s+(.+)$", r"<h6>$1</h6>"),
+            (r"^#####\s+(.+)$", r"<h5>$1</h5>"),
+            (r"^####\s+(.+)$", r"<h4>$1</h4>"),
+            (r"^###\s+(.+)$", r"<h3>$1</h3>"),
+            (r"^##\s+(.+)$", r"<h2>$1</h2>"),
+            (r"^#\s+(.+)$", r"<h1>$1</h1>"),
+        ])?,
+        code_block: line_regex(r"```[0-9A-Za-z_]*\n((?s:.*?))```")?,
+        after_code: steps([
+            (r"`([^`]+)`", r"<code>$1</code>"),
+            (r"\*\*([^*]+)\*\*", r"<strong>$1</strong>"),
+            (r"__([^_]+)__", r"<strong>$1</strong>"),
+            (r"\*([^*]+)\*", r"<em>$1</em>"),
+            (r"_([^_]+)_", r"<em>$1</em>"),
+            (r"!\[([^\]]*)\]\(([^)]+)\)", r#"<img src="$2" alt="$1">"#),
+            (r"\[([^\]]+)\]\(([^)]+)\)", r#"<a href="$2">$1</a>"#),
+            (r"^---+$", "<hr>"),
+            (r"^\*\*\*+$", "<hr>"),
+            (r"^[-*+]\s+(.+)$", r"<li>$1</li>"),
+            (r"^[0-9]+\.\s+(.+)$", r"<li>$1</li>"),
+            (r"((?:<li>.*</li>\n?)+)", "<ul>\n$1</ul>\n"),
+            (r"^&gt;\s+(.+)$", r"<blockquote>$1</blockquote>"),
+        ])?,
+    }
+}
+
+priv fn group_text(text: str, found: regex.Captures, group: u64) -> str {
+    let .Some(span) = found.group(group) else { return "" }
+    text_of(text, Slice { start: span.0, end: span.1 })
+}
+
+/// Replaces every match with the text that `write` adds for it.
+priv fn replace_matches(pattern: regex.Matcher, text: str, write: (regex.Captures, mut str) -> ()) -> str {
+    let out = ""
+    let at: u64 = 0
+    while pattern.captures_at(text, at) is .Some(found) {
+        let .Some(span) = found.group(0) else { break }
+        out.push(text_of(text, Slice { start: at, end: span.0 }))
+        write(found, mut out)
+        at = span.1
+    }
+    out.push(text_of(text, Slice { start: at, end: text.len() }))
+    out
+}
+
+priv fn apply(move text: str, all: Vec<Step>) -> str {
+    let current = text
+    for step in all {
+        let next = replace_matches(step.pattern, current) { found, out =>
+            let t: [u8] = step.template
+            let i: u64 = 0
+            while i < t.len() {
+                if t[i] == '$' && i + 1 < t.len() && is_digit(t[i + 1]) {
+                    out.push(group_text(current, found, (t[i + 1] - '0').to_u64()))
+                    i += 2
+                } else {
+                    std.text.push_char(mut out, std.text.Char(t[i].to_u32()))
+                    i += 1
+                }
+            }
+        }
+        current = next
+    }
+    current
+}
+
+pub fn Markdown.headings(m: Markdown, text: str) -> Vec<Value> {
+    let out: Vec<Value> = []
+    let at: u64 = 0
+    while m.heading.captures_at(text, at) is .Some(found) {
+        let .Some(span) = found.group(0) else { break }
+        let marks = group_text(text, found, 1)
+        let line = group_text(text, found, 2)
+        let title = js_trim(line).to_owned()
+        out.push(.Object([
+            Field { name: "depth", value: .Number(marks.len().to_f64()) },
+            Field { name: "text", value: .Text(title.clone()) },
+            Field { name: "slug", value: .Text(slugify(title)) },
+        ]))
+        at = span.1
+    }
+    out
+}
+
+/// Rust does this with a regex for each step. The steps leave a single `-` for
+/// each run of space and `-`, except at the ends.
+priv fn slugify(text: str) -> str {
+    let out = ""
+    let gap = false
+    for c in to_lowercase(text).chars() {
+        if c == '-' || std.text.is_whitespace(c) {
+            gap = true
+        } else if c < 128 && is_name_byte(c.to_u8()) {
+            if gap && !out.is_empty() {
+                out.push("-")
+            }
+            gap = false
+            std.text.push_char(mut out, c)
+        }
+    }
+    out
+}
+
+priv fn is_block_element(block: str) -> bool {
+    let names: Vec<str> = ["<h1", "<h2", "<h3", "<h4", "<h5", "<h6", "<ul", "<ol", "<li", "<p", "<blockquote"]
+    for name in names {
+        if block.starts_with(name) {
+            return true
+        }
+    }
+    block.starts_with("<hr")
+}
+
+pub fn Markdown.to_html(m: Markdown, markdown: str) -> str {
+    let escaped = markdown.replace("\r\n", "\n").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    let headed = apply(move escaped, m.before_code)
+    let html = replace_matches(m.code_block, headed) { found, out =>
+        out.push("<pre><code>")
+        let code = group_text(headed, found, 1)
+        out.push(js_trim(code))
+        out.push("</code></pre>")
+    }
+    html = apply(move html, m.after_code)
+    let out = ""
+    // Splitting at two line breaks and trimming gives the same blocks as
+    // splitting at two or more
+    for part in html.split("\n\n") {
+        let block = js_trim(part)
+        if block.is_empty() {
+            continue
+        }
+        if !out.is_empty() {
+            out.push("\n")
+        }
+        if is_block_element(block) {
+            out.push(block)
+        } else {
+            out.push("<p>")
+            out.push(owned(block).replace("\n", "<br>"))
+            out.push("</p>")
+        }
+    }
+    out
+}
+
+/// `markdown` is only missing for raw bodies, which do not need it.
+pub fn body_part(markdown: Option<Markdown>, part: BodyPart, text: str) -> Value {
+    if part is .Raw {
+        return .Text(owned(text))
+    }
+    let .Some(m) = markdown else { return .Null }
+    if part is .Html { .Text(m.to_html(text)) } else { .List(m.headings(text)) }
+}
