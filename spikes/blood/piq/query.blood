@@ -1,0 +1,278 @@
+namespace piq
+
+/// Which documents and values to return. `spec/README.md` defines the JSON form.
+pub struct Query {
+    /// Conditions on path params, which are checked without opening files
+    pub scan: Conditions = .Fields([])
+    /// Conditions on frontmatter fields
+    pub filter: Conditions = .Fields([])
+    /// Words that a document has to contain. Double quotes find a phrase
+    pub search: Option<str> = .None
+    /// Paths to return, such as `params.slug` or `frontmatter.*`
+    pub select: Vec<str> = []
+    /// Earlier keys take precedence
+    pub sort: Vec<SortKey> = []
+    pub limit_by: Option<LimitBy> = .None
+    pub group_by: Vec<str> = []
+    pub aggregates: Vec<Aggregate> = []
+    pub having: Option<Conditions> = .None
+    pub offset: u64 = 0
+    pub limit: Option<u64> = .None
+}
+
+pub struct SortKey {
+    pub path: str
+    pub direction: Direction
+}
+
+pub struct LimitBy {
+    pub fields: Vec<str>
+    pub limit: u64
+}
+
+pub enum Aggregate {
+    Count
+    CountAs(str)
+    Min(str)
+    Max(str)
+    Sum(str)
+    Avg(str)
+}
+
+@derive(Copy, Eq)
+pub enum BodyPart {
+    Raw
+    Html
+    Headings
+}
+
+pub fn BodyPart.name(part: BodyPart) -> str {
+    match part {
+        .Raw => "raw",
+        .Html => "html",
+        .Headings => "headings",
+    }
+}
+
+pub fn BodyPart.from_name(name: str) -> Option<BodyPart> {
+    match name {
+        "raw" => .Some(.Raw),
+        "html" => .Some(.Html),
+        "headings" => .Some(.Headings),
+        _ => .None,
+    }
+}
+
+/// A set of markdown files and the values that can be read from them.
+///
+/// Known frontmatter fields are read and then ignored, as they do not affect
+/// queries.
+pub struct Collection {
+    /// The directory to search
+    pub base: str
+    /// The pattern of file paths under `base`, such as `{year}/{slug}.md`
+    pub path: str
+    /// The body parts that queries may select
+    pub body: Vec<BodyPart> = []
+}
+
+/// Splits `alias=path`.
+pub fn split_alias(input: str) -> (Option<str>, str) {
+    let at = input.find("=") catch { NotFound => return (.None, owned(input)) }
+    let alias: view str = input[..at]
+    if alias.contains(".") {
+        return (.None, owned(input))
+    }
+    let path: view str = input[at + 1..]
+    (.Some(alias.to_owned()), path.to_owned())
+}
+
+pub fn parse_json(text: str) -> std.json.Value fails { Error } {
+    std.json.Value.parse(text) catch { e => fail Error.new("Invalid JSON. ${e.format()}") }
+}
+
+priv fn expected(what: str, name: str, json: std.json.Value) -> Error {
+    Error.new("Expected $what for `$name`, got ${json.encode()}")
+}
+
+priv fn as_text(name: str, json: std.json.Value) -> str fails { Error } {
+    if json is .Str(text) {
+        return text.clone()
+    }
+    fail expected("text", name, json)
+}
+
+priv fn as_texts(name: str, json: std.json.Value) -> Vec<str> fails { Error } {
+    let .List(items) = json else { fail expected("a list", name, json) }
+    let out: Vec<str> = []
+    for i in 0..items.len() {
+        out.push(as_text(name, items.get(i))?)
+    }
+    out
+}
+
+priv fn as_count(name: str, json: std.json.Value) -> u64 fails { Error } {
+    if json is .Number(n) {
+        let count = std.num.parse_u64(n.text) ?? std.u64.MAX
+        if count != std.u64.MAX {
+            return count
+        }
+    }
+    fail expected("a whole number", name, json)
+}
+
+pub fn Query.from_json(json: std.json.Value) -> Query fails { Error } {
+    let .Object { keys, values } = json else { fail expected("an object", "query", json) }
+    let q = Query {}
+    for i in 0..keys.len() {
+        let key: str = keys.get(i).clone()
+        let value = values.get(i)
+        match key {
+            "scan" => q.scan = Conditions.from_json(value)?,
+            "filter" => q.filter = Conditions.from_json(value)?,
+            "search" => q.search = .Some(as_text(key, value)?),
+            "select" => q.select = as_texts(key, value)?,
+            "sort" => q.sort = sort_from_json(value)?,
+            "limitBy" => q.limit_by = .Some(limit_by_from_json(value)?),
+            "groupBy" => q.group_by = as_texts(key, value)?,
+            "aggregates" => q.aggregates = aggregates_from_json(value)?,
+            "having" => q.having = .Some(Conditions.from_json(value)?),
+            "offset" => {
+                if !(value is .Null) {
+                    q.offset = as_count(key, value)?
+                }
+            },
+            "limit" => {
+                if !(value is .Null) {
+                    q.limit = .Some(as_count(key, value)?)
+                }
+            },
+            _ => fail Error.new("Unknown field `$key` in the query"),
+        }
+    }
+    q
+}
+
+priv fn sort_from_json(json: std.json.Value) -> Vec<SortKey> fails { Error } {
+    let .List(items) = json else { fail expected("a list", "sort", json) }
+    let out: Vec<SortKey> = []
+    for i in 0..items.len() {
+        let .Object { keys, values } = items.get(i) else { fail expected("an object", "sort", items.get(i)) }
+        let path: Option<str> = .None
+        let direction: Direction = .Asc
+        for j in 0..keys.len() {
+            let key: str = keys.get(j).clone()
+            match key {
+                "path" => path = .Some(as_text(key, values.get(j))?),
+                "direction" => match as_text(key, values.get(j))? {
+                    "asc" => direction = .Asc,
+                    "desc" => direction = .Desc,
+                    _ => fail expected("asc or desc", key, values.get(j)),
+                },
+                _ => fail Error.new("Unknown field `$key` in a sort key"),
+            }
+        }
+        match move path {
+            .Some(found) => out.push(SortKey { path: found, direction }),
+            .None => fail Error.new("A sort key needs a path"),
+        }
+    }
+    out
+}
+
+priv fn limit_by_from_json(json: std.json.Value) -> LimitBy fails { Error } {
+    let .Object { keys, values } = json else { fail expected("an object", "limitBy", json) }
+    let fields: Option<Vec<str>> = .None
+    let limit: Option<u64> = .None
+    for i in 0..keys.len() {
+        let key: str = keys.get(i).clone()
+        match key {
+            "fields" => fields = .Some(as_texts(key, values.get(i))?),
+            "limit" => limit = .Some(as_count(key, values.get(i))?),
+            _ => fail Error.new("Unknown field `$key` in limitBy"),
+        }
+    }
+    let .Some(count) = limit else { fail Error.new("limitBy needs a limit") }
+    match move fields {
+        .Some(names) => LimitBy { fields: names, limit: count },
+        .None => fail Error.new("limitBy needs fields"),
+    }
+}
+
+priv fn aggregates_from_json(json: std.json.Value) -> Vec<Aggregate> fails { Error } {
+    let .List(items) = json else { fail expected("a list", "aggregates", json) }
+    let out: Vec<Aggregate> = []
+    for i in 0..items.len() {
+        let item = items.get(i)
+        if item is .Str(name) {
+            if name == "count" {
+                out.push(.Count)
+                continue
+            }
+        }
+        let .Object { keys, values } = item else { fail expected("an aggregate", "aggregates", item) }
+        if keys.len() != 1 {
+            fail expected("an aggregate", "aggregates", item)
+        }
+        let path = as_text("aggregates", values.get(0))?
+        let key: str = keys.get(0).clone()
+        out.push(match key {
+            "countAs" => .CountAs(move path),
+            "min" => .Min(move path),
+            "max" => .Max(move path),
+            "sum" => .Sum(move path),
+            "avg" => .Avg(move path),
+            _ => fail expected("an aggregate", "aggregates", item),
+        })
+    }
+    out
+}
+
+pub fn Collection.from_json(json: std.json.Value) -> Collection fails { Error } {
+    let .Object { keys, values } = json else { fail expected("an object", "collection", json) }
+    let c = Collection { base: "", path: "" }
+    for i in 0..keys.len() {
+        let key: str = keys.get(i).clone()
+        match key {
+            "base" => c.base = as_text(key, values.get(i))?,
+            "path" => c.path = as_text(key, values.get(i))?,
+            "fields" => {},
+            "body" => {
+                for name in as_texts(key, values.get(i))? {
+                    let .Some(part) = BodyPart.from_name(name) else { fail expected("a body part", key, values.get(i)) }
+                    c.body.push(part)
+                }
+            },
+            _ => fail Error.new("Unknown field `$key` in the collection"),
+        }
+    }
+    c
+}
+
+/// Checks the output names before execution. Rust also has a stricter check for
+/// rows keyed by name, which only its Swift and CLI callers use.
+pub fn Query.check_selection(q: Query) fails { Error } {
+    let names: Map<str, u64> = Map.new()
+    for i in 0..q.select.len() {
+        let field: view str = q.select[i]
+        let (alias, path) = split_alias(field)
+        let dot = path.find(".") ?? path.len()
+        let space: view str = if dot == path.len() { "" } else { path[..dot] }
+        let part: view str = if dot == path.len() { path[..] } else { path[dot + 1..] }
+        if alias is .Some(name) {
+            if name.is_empty() || name == "*" || space.is_empty() || space.contains("=")
+                || part.is_empty() || path.ends_with(".*") {
+                fail Error.new("Invalid aliased selection '$field'")
+            }
+        }
+        if part == "*" {
+            continue
+        }
+        let name = if alias is .Some(a) { a.clone() } else { path.clone() }
+        if names.replace(move name, i) is .Some(previous) {
+            if q.select[previous] != field || alias is .Some(_) {
+                fail Error.new("'${q.select[previous]}' and '$field' can have the same name in a row. Choose distinct aliases")
+            }
+        }
+    }
+}

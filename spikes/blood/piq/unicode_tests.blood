@@ -1,0 +1,59 @@
+namespace piq
+
+test "composes accents" {
+    assert compose("cafe\u{301}") is .Some(text) && text == "café"
+    assert compose("café") is .None
+    assert compose("plain") is .None
+    assert compose("\u{1112}\u{1161}\u{11ab}") is .Some(text) && text == "한"
+    // The marks are in the wrong order, and only one of them composes
+    assert compose("q\u{307}\u{323}") is .Some(text) && text == "q\u{323}\u{307}"
+    assert compose("d\u{307}\u{323}") is .Some(text) && text == "\u{1e0d}\u{307}"
+    // Excluded from composition
+    assert compose("\u{958}") is .Some(text) && text == "\u{915}\u{93c}"
+}
+
+test "std has the same lower case letters as Rust" {
+    let row: u64 = 0
+    let table: [u32] = piq.tables.LOWER
+    for c in 128..0x110000u32 {
+        if c >= 0xd800 && c < 0xe000 || c == 0x130 {
+            continue
+        }
+        let expected = c
+        if row < table.len() && table[row] == c {
+            expected = table[row + 1]
+            row += 2
+        }
+        let lower = std.text.lower_char(std.text.Char(c))
+        assert lower == expected
+    }
+}
+
+test "lower case has the special forms" {
+    assert to_lowercase("ÄBC") == "äbc"
+    assert to_lowercase("İ") == "i\u{307}"
+    assert to_lowercase("ΟΔΟΣ") == "οδος"
+    assert to_lowercase("ΣΑ Σ") == "σα σ"
+}
+
+test "knows which characters join words" {
+    for c in "aZ7éßяعक한½１".chars() {
+        assert joins_words(c)
+    }
+    for c in " _'-🎉日のカーไ".chars() {
+        assert !joins_words(c)
+    }
+}
+
+test "marks belong to the character before them" {
+    assert !contains_word("cafe\u{301}", "cafe")
+    assert !contains_word("e\u{301}a", "a")
+    assert contains_word("❤\u{fe0f}sale", "sale")
+    assert contains_word("ハ\u{309a}", "ハ")
+}
+
+test "tries occurrences that overlap" {
+    assert contains_word("xa a a", "a a")
+    assert !contains_word("xa ax", "a a")
+    assert contains_word("éa é", "é")
+}

@@ -1,0 +1,861 @@
+/// YAML values, as frontmatter uses them.
+///
+/// Valid YAML gives the values of the YAML 1.2 core schema, apart from the
+/// number forms that [`js_number`] adds. Anchors, aliases and tags are read as
+/// text. Text that is not valid YAML is kept as a string, because people write
+/// titles such as `@sveltejs/kit` or `{#if ...}` without quotes.
+///
+/// Rust passes slices of the source around. Here, a line is a pair of offsets
+/// into the source, and every function takes the source as well.
+namespace piq
+
+/// How deeply lists and maps can nest. Deeper values are kept as text, so that
+/// no document can use up the stack.
+const MAX_DEPTH: u64 = 64
+
+/// The bytes `start..end` of the source.
+@derive(Copy)
+pub struct Slice {
+    pub start: u64
+    pub end: u64
+}
+
+@derive(Copy)
+pub struct Line {
+    raw: u64
+    /// Where the text starts, after the indent
+    text: u64
+    /// Keeps space at the end, which a backslash can escape
+    end: u64
+    /// The column where the text starts
+    indent: u64
+}
+
+pub fn Line.new(s: [u8], raw: u64, end: u64) -> Line {
+    let text = skip_space(s, raw, end)
+    Line { raw, text, end, indent: text - raw }
+}
+
+@inline
+priv fn Line.slice(line: Line) -> Slice {
+    Slice { start: line.text, end: line.end }
+}
+
+@inline
+priv fn Line.is_skipped(line: Line, s: [u8]) -> bool {
+    is_empty(s, line.slice())
+}
+
+@inline
+pub fn is_space(b: u8) -> bool {
+    b == ' ' || b == '\t'
+}
+
+@inline
+pub fn skip_space(s: [u8], start: u64, end: u64) -> u64 {
+    let at = start
+    while at < end && is_space(s[at]) {
+        at += 1
+    }
+    at
+}
+
+@inline
+priv fn trim_space_end(s: [u8], start: u64, end: u64) -> u64 {
+    let at = end
+    while at > start && is_space(s[at - 1]) {
+        at -= 1
+    }
+    at
+}
+
+pub fn text_of(s: str, slice: Slice) -> str {
+    let text: view str = s[slice.start..slice.end]
+    text.to_owned()
+}
+
+/// Copies text that may be a view. `clone` on such a parameter gives another
+/// view.
+pub fn owned(s: str) -> str {
+    let text: view str = s[..]
+    text.to_owned()
+}
+
+pub fn is_item(s: [u8], text: Slice) -> bool {
+    text.start < text.end && s[text.start] == '-' && (text.start + 1 == text.end || is_space(s[text.start + 1]))
+}
+
+/// Parses the value of a key or list item. `inline` is the text on the same
+/// line, and `rest` is the lines below that belong to it. `parent` is the column
+/// of the key or item. Returns `.None` when there is no value.
+pub fn parse_value(s: str, inline: Slice, rest: [Line], parent: u64, depth: u64) -> Option<Value> {
+    let b: [u8] = s
+    let text = Slice { start: skip_space(b, inline.start, inline.end), end: inline.end }
+    if is_empty(b, text) {
+        return parse_block(s, rest, parent, depth)
+    }
+    let first = b[text.start]
+    if first == '|' || first == '>' {
+        if parse_block_text(s, text, rest, parent) is .Some(found) {
+            return .Some(.Text(found.clone()))
+        }
+    } else if first == '"' || first == '\'' || first == '[' || first == '{' {
+        let source = text_of(s, text)
+        for line in rest {
+            source.push("\n")
+            source.push(text_of(s, Slice { start: line.raw, end: line.end }))
+        }
+        let flow = Flow { at: 0 }
+        let value = flow_value(source, mut flow, depth)
+        if value is .Some(_) && flow_at_end(source, mut flow) {
+            return value
+        }
+        // Not valid YAML, such as 'it's'
+        let folded = fold_plain(s, text, rest)
+        let end = folded.len()
+        if end >= 2 && folded.byte(0) == folded.byte(end - 1) && (folded.byte(0) == '"' || folded.byte(0) == '\'') {
+            return .Some(.Text(text_of(folded, Slice { start: 1, end: end - 1 })))
+        }
+        return .Some(.Text(move folded))
+    }
+    .Some(scalar(fold_plain(s, text, rest)))
+}
+
+/// Parses lines that start a list, a map or a scalar of their own.
+priv fn parse_block(s: str, lines: [Line], parent: u64, depth: u64) -> Option<Value> {
+    let start: u64 = 0
+    while start < lines.len() && lines[start].is_skipped(s) {
+        start += 1
+    }
+    if start == lines.len() {
+        return .None
+    }
+    let first = lines[start]
+    if depth >= MAX_DEPTH {
+        return .Some(.Text(fold_plain(s, first.slice(), lines[start + 1..])))
+    }
+    if is_item(s, first.slice()) {
+        return .Some(parse_list(s, lines[start..], depth))
+    }
+    if split_key(s, first.slice()) is .Some(_) {
+        return .Some(parse_map(s, lines[start..], depth))
+    }
+    parse_value(s, first.slice(), lines[start + 1..], parent, depth + 1)
+}
+
+/// Returns the index of the first line from `from` on that is not below
+/// `indent`. Blank lines, comments and closing brackets are.
+priv fn nested(s: [u8], lines: [Line], from: u64, indent: u64) -> u64 {
+    let at = from
+    while at < lines.len() {
+        let line = lines[at]
+        if !line.is_skipped(s) && line.indent <= indent && s[line.text] != ']' && s[line.text] != '}' {
+            break
+        }
+        at += 1
+    }
+    at
+}
+
+priv fn parse_list(s: str, lines: [Line], depth: u64) -> Value {
+    let b: [u8] = s
+    let items: Vec<Value> = []
+    let at: u64 = 0
+    while at < lines.len() {
+        let line = lines[at]
+        if line.is_skipped(b) || !is_item(b, line.slice()) {
+            at += 1
+            continue
+        }
+        let next = nested(b, lines, at + 1, line.indent)
+        let rest = lines[at + 1..next]
+        let text = Slice { start: skip_space(b, line.text + 1, line.end), end: line.end }
+        let value = if is_item(b, text) || split_key(s, text) is .Some(_) {
+            // `- a: 1` and `- - 1` start a map or list on the item's line
+            let inner: Vec<Line> = [Line {
+                raw: text.start,
+                text: text.start,
+                end: text.end,
+                indent: line.indent + text.start - line.text,
+            }]
+            for below in rest {
+                inner.push(below)
+            }
+            parse_block(s, inner, line.indent, depth + 1)
+        } else {
+            parse_value(s, text, rest, line.indent, depth + 1)
+        }
+        items.push(Option.unwrap_or(move value, .Null))
+        at = next
+    }
+    .List(move items)
+}
+
+priv fn parse_map(s: str, lines: [Line], depth: u64) -> Value {
+    let b: [u8] = s
+    let fields: Vec<Field> = []
+    let at: u64 = 0
+    while at < lines.len() {
+        let line = lines[at]
+        if line.is_skipped(b) {
+            at += 1
+            continue
+        }
+        match move split_key(s, line.slice()) {
+            .None => at += 1,
+            .Some(found) => {
+                let Key { name, value: inline } = move found
+                let end = nested(b, lines, at + 1, line.indent)
+                // A list can start in the same column as its key
+                if is_empty(b, inline) {
+                    while end < lines.len() && lines[end].indent == line.indent && is_item(b, lines[end].slice()) {
+                        end = nested(b, lines, end + 1, line.indent)
+                    }
+                }
+                if !has_field(fields, name) {
+                    let value = parse_value(s, inline, lines[at + 1..end], line.indent, depth + 1)
+                    fields.push(Field { name, value: Option.unwrap_or(move value, .Null) })
+                }
+                at = end
+            },
+        }
+    }
+    .Object(move fields)
+}
+
+pub fn has_field(fields: [Field], name: str) -> bool {
+    for field in fields {
+        if field.name == name {
+            return true
+        }
+    }
+    false
+}
+
+/// Reports whether the text after a key is blank or a comment, so that the value
+/// is on the lines below.
+@inline
+pub fn is_empty(s: [u8], inline: Slice) -> bool {
+    inline.start >= inline.end || s[inline.start] == '#'
+}
+
+/// Reports whether a character has a meaning in YAML at the start of a text.
+priv fn is_indicator(b: u8) -> bool {
+    match b {
+        '[' | ']' | '{' | '}' | ',' | '#' | '&' | '*' | '!' | '|' | '>' | '%' | '@' | '`' => true,
+        _ => false,
+    }
+}
+
+pub struct Key {
+    pub name: str
+    pub value: Slice
+}
+
+/// Splits `key: value`.
+pub fn split_key(s: str, text: Slice) -> Option<Key> {
+    let b: [u8] = s
+    if text.start >= text.end {
+        return .None
+    }
+    let first = b[text.start]
+    let name = ""
+    let end = text.start
+    if first == '"' || first == '\'' {
+        let source = text_of(s, text)
+        let flow = Flow { at: 0 }
+        match move flow_quoted(source, mut flow) {
+            .Some(quoted) => name = quoted,
+            .None => return .None,
+        }
+        end = text.start + flow.at
+    } else {
+        let is_explicit = first == '?' && (text.start + 1 == text.end || b[text.start + 1] == ' ')
+        if is_explicit || is_indicator(first) {
+            return .None
+        }
+        let colon = text.start
+        while colon < text.end && !(b[colon] == ':' && (colon + 1 == text.end || is_space(b[colon + 1]))) {
+            colon += 1
+        }
+        if colon == text.end {
+            return .None
+        }
+        let key = Slice { start: text.start, end: trim_space_end(b, text.start, colon) }
+        if strip_comment(b, key) < key.end {
+            return .None
+        }
+        name = text_of(s, key)
+        end = colon
+    }
+    let colon = skip_space(b, end, text.end)
+    if colon == text.end || b[colon] != ':' {
+        return .None
+    }
+    if colon + 1 < text.end && !is_space(b[colon + 1]) {
+        return .None
+    }
+    .Some(Key { name, value: Slice { start: skip_space(b, colon + 1, text.end), end: text.end } })
+}
+
+/// Parses text after `|` or `>`, such as `>-`. Returns `.None` when the line is
+/// not a valid header.
+priv fn parse_block_text(s: str, header: Slice, rest: [Line], parent: u64) -> Option<str> {
+    let b: [u8] = s
+    let folds = b[header.start] == '>'
+    let after = Slice { start: header.start + 1, end: header.end }
+    let chomp: u8 = 0
+    let fixed_indent: Option<u64> = .None
+    for i in after.start..strip_comment(b, after) {
+        let c = b[i]
+        if (c == '+' || c == '-') && chomp == 0 {
+            chomp = c
+        } else if c >= '1' && c <= '9' && fixed_indent is .None {
+            fixed_indent = .Some(parent + (c - '0').to_u64())
+        } else {
+            return .None
+        }
+    }
+    // Without any text, all space is indent
+    let indent: u64 = std.u64.MAX
+    for line in rest {
+        if !is_all_spaces(b, line) {
+            let column = block_column(b, line, parent)
+            if column > parent {
+                indent = column
+            }
+            break
+        }
+    }
+    if fixed_indent is .Some(fixed) {
+        indent = fixed
+    }
+    let lines: Vec<Slice> = []
+    for line in rest {
+        if !is_all_spaces(b, line) && block_column(b, line, parent) < indent {
+            break
+        }
+        let has_text = indent <= line.end - line.raw && s.is_char_boundary(line.raw + indent)
+        lines.push(Slice { start: if has_text { line.raw + indent } else { line.end }, end: line.end })
+    }
+    let kept = lines.len()
+    while kept > 0 && lines[kept - 1].start == lines[kept - 1].end {
+        kept -= 1
+    }
+    let blank_end = lines.len() - kept
+
+    let text = ""
+    let blanks: u64 = 0
+    let previous_folds = false
+    for i in 0..kept {
+        let line = lines[i]
+        if line.start == line.end {
+            blanks += 1
+            continue
+        }
+        // Lines with more indent keep their line breaks
+        let line_folds = folds && !is_space(b[line.start])
+        let breaks = blanks + 1
+        if i == blanks {
+            breaks = blanks
+        } else if line_folds && previous_folds {
+            if blanks == 0 {
+                text.push(" ")
+            }
+            breaks = blanks
+        }
+        push_newlines(mut text, breaks)
+        text.push(text_of(s, line))
+        blanks = 0
+        previous_folds = line_folds
+    }
+    if chomp == '+' {
+        push_newlines(mut text, if text.is_empty() { blank_end } else { blank_end + 1 })
+    } else if chomp == 0 && !text.is_empty() {
+        text.push("\n")
+    }
+    .Some(move text)
+}
+
+/// A tab is text here, unless the document uses tabs for indent.
+priv fn is_all_spaces(s: [u8], line: Line) -> bool {
+    for i in line.raw..line.end {
+        if s[i] != ' ' {
+            return false
+        }
+    }
+    true
+}
+
+priv fn block_column(s: [u8], line: Line, parent: u64) -> u64 {
+    let at = line.raw
+    while at < line.end && s[at] == ' ' {
+        at += 1
+    }
+    if at - line.raw > parent { at - line.raw } else { line.indent }
+}
+
+priv fn push_newlines(mut text: str, count: u64) {
+    for _ in 0..count {
+        text.push("\n")
+    }
+}
+
+/// Returns where a text ends without its comment, which starts with a `#` after
+/// a space.
+priv fn strip_comment(s: [u8], text: Slice) -> u64 {
+    let end = text.end
+    for i in text.start..text.end {
+        if s[i] == '#' && (i == text.start || is_space(s[i - 1])) {
+            end = i
+            break
+        }
+    }
+    trim_space_end(s, text.start, end)
+}
+
+/// Joins text without quotes that continues on the lines below.
+priv fn fold_plain(s: str, inline: Slice, rest: [Line]) -> str {
+    let b: [u8] = s
+    let end = strip_comment(b, inline)
+    let text = text_of(s, Slice { start: inline.start, end })
+    if end < trim_space_end(b, inline.start, inline.end) {
+        return text
+    }
+    let blanks: u64 = 0
+    for line in rest {
+        if line.text == line.end {
+            blanks += 1
+            continue
+        }
+        let content = strip_comment(b, line.slice())
+        if content == line.text {
+            break
+        }
+        push_breaks(mut text, blanks)
+        text.push(text_of(s, Slice { start: line.text, end: content }))
+        blanks = 0
+        if content < trim_space_end(b, line.text, line.end) {
+            break
+        }
+    }
+    text
+}
+
+/// Adds the space or line breaks that replace a line break in folded text.
+priv fn push_breaks(mut text: str, blank_lines: u64) {
+    if blank_lines == 0 {
+        text.push(" ")
+    }
+    push_newlines(mut text, blank_lines)
+}
+
+priv fn scalar(move text: str) -> Value {
+    match text {
+        "true" | "True" | "TRUE" => return .Bool(true),
+        "false" | "False" | "FALSE" => return .Bool(false),
+        "null" | "Null" | "NULL" | "~" => return .Null,
+        _ => {},
+    }
+    if js_number(text) is .Some(n) {
+        if n.is_finite() {
+            return .Number(n)
+        }
+    }
+    .Text(move text)
+}
+
+/// Parses quoted text, `[lists]` and `{maps}`, which can span lines. Each
+/// function returns `.None` when the text is not valid.
+@derive(Copy)
+priv struct Flow {
+    at: u64
+}
+
+@inline
+priv fn flow_peek(s: [u8], flow: Flow) -> Option<u8> {
+    if flow.at < s.len() { .Some(s[flow.at]) } else { .None }
+}
+
+priv fn flow_eat(s: [u8], mut flow: Flow, byte: u8) -> bool {
+    let found = flow.at < s.len() && s[flow.at] == byte
+    if found {
+        flow.at += 1
+    }
+    found
+}
+
+@inline
+priv fn is_line_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+/// Skips space, line breaks and comments.
+priv fn flow_skip(s: [u8], mut flow: Flow) {
+    while true {
+        while flow.at < s.len() && is_line_space(s[flow.at]) {
+            flow.at += 1
+        }
+        let after_space = flow.at > 0 && (is_line_space(s[flow.at - 1]) || s[flow.at - 1] == 12)
+        if flow.at == s.len() || s[flow.at] != '#' || !after_space {
+            return
+        }
+        flow.at = std.bytes.find_byte(s, flow.at, s.len(), '\n')
+    }
+}
+
+priv fn flow_at_end(s: [u8], mut flow: Flow) -> bool {
+    flow_skip(s, mut flow)
+    flow.at == s.len()
+}
+
+priv fn flow_value(s: str, mut flow: Flow, depth: u64) -> Option<Value> {
+    if depth >= MAX_DEPTH {
+        return .None
+    }
+    let .Some(first) = flow_peek(s, flow) else { return .None }
+    match first {
+        '"' | '\'' => match move flow_quoted(s, mut flow) {
+            .Some(text) => .Some(.Text(text)),
+            .None => .None,
+        },
+        '[' => flow_list(s, mut flow, depth),
+        '{' => flow_map(s, mut flow, depth),
+        _ => match move flow_plain(s, mut flow) {
+            .Some(text) => .Some(scalar(move text)),
+            .None => .None,
+        },
+    }
+}
+
+@inline
+priv fn is_quote(byte: Option<u8>) -> bool {
+    if byte is .Some(b) { b == '"' || b == '\'' } else { false }
+}
+
+priv fn flow_list(s: str, mut flow: Flow, depth: u64) -> Option<Value> {
+    flow.at += 1
+    let items: Vec<Value> = []
+    while true {
+        flow_skip(s, mut flow)
+        if flow_eat(s, mut flow, ']') {
+            break
+        }
+        let start = flow.at
+        let quoted = is_quote(flow_peek(s, flow))
+        match move flow_value(s, mut flow, depth + 1) {
+            .None => return .None,
+            .Some(item) => {
+                let end = flow.at
+                flow_skip(s, mut flow)
+                // `[a: 1]` is a list with a map in it
+                if flow_eat_colon(s, mut flow, quoted) {
+                    let name = if item is .Text(text) { text.clone() } else { text_of(s, Slice { start, end }) }
+                    match move flow_map_value(s, mut flow, depth) {
+                        .None => return .None,
+                        .Some(value) => items.push(.Object([Field { name, value }])),
+                    }
+                    flow_skip(s, mut flow)
+                } else {
+                    items.push(move item)
+                }
+            },
+        }
+        if !flow_eat(s, mut flow, ',') && !(flow_peek(s, flow) is .Some(b) && b == ']') {
+            return .None
+        }
+    }
+    .Some(.List(move items))
+}
+
+priv fn flow_map(s: str, mut flow: Flow, depth: u64) -> Option<Value> {
+    flow.at += 1
+    let fields: Vec<Field> = []
+    while true {
+        flow_skip(s, mut flow)
+        if flow_eat(s, mut flow, '}') {
+            break
+        }
+        let quoted = is_quote(flow_peek(s, flow))
+        let key = if quoted { flow_quoted(s, mut flow) } else { flow_plain(s, mut flow) }
+        match move key {
+            .None => return .None,
+            .Some(name) => {
+                flow_skip(s, mut flow)
+                let value: Value = .Null
+                if flow_eat_colon(s, mut flow, quoted) {
+                    match move flow_map_value(s, mut flow, depth) {
+                        .None => return .None,
+                        .Some(found) => value = found,
+                    }
+                }
+                if !has_field(fields, name) {
+                    fields.push(Field { name, value })
+                }
+            },
+        }
+        flow_skip(s, mut flow)
+        if !flow_eat(s, mut flow, ',') && !(flow_peek(s, flow) is .Some(b) && b == '}') {
+            return .None
+        }
+    }
+    .Some(.Object(move fields))
+}
+
+/// Skips the colon after a key. Only a quoted key can have a value right after
+/// the colon, as in JSON.
+priv fn flow_eat_colon(s: [u8], mut flow: Flow, quoted: bool) -> bool {
+    (quoted || flow_ends_plain(s, flow.at)) && flow_eat(s, mut flow, ':')
+}
+
+priv fn flow_map_value(s: str, mut flow: Flow, depth: u64) -> Option<Value> {
+    flow_skip(s, mut flow)
+    let .Some(first) = flow_peek(s, flow) else { return .None }
+    if first == ',' || first == '}' || first == ']' {
+        return .Some(.Null)
+    }
+    flow_value(s, mut flow, depth + 1)
+}
+
+@inline
+priv fn is_flow_mark(b: u8) -> bool {
+    b == ',' || b == '[' || b == ']' || b == '{' || b == '}'
+}
+
+/// Reports whether the colon at `at` ends text without quotes.
+priv fn flow_ends_plain(s: [u8], at: u64) -> bool {
+    at + 1 >= s.len() || is_line_space(s[at + 1]) || is_flow_mark(s[at + 1])
+}
+
+priv fn flow_plain(s: str, mut flow: Flow) -> Option<str> {
+    let b: [u8] = s
+    let start = flow.at
+    if start == b.len() || is_indicator(b[start]) || b[start] == '"' || b[start] == '\'' {
+        return .None
+    }
+    while flow.at < b.len() {
+        let c = b[flow.at]
+        if is_flow_mark(c) || (c == ':' && flow_ends_plain(b, flow.at)) {
+            break
+        }
+        if c == '#' && (is_space(b[flow.at - 1]) || b[flow.at - 1] == '\n') {
+            break
+        }
+        flow.at += 1
+    }
+    if flow.at == start {
+        return .None
+    }
+    let end = flow.at
+    while end > start && is_line_space(b[end - 1]) {
+        end -= 1
+    }
+    .Some(fold_lines(s[start..end]))
+}
+
+priv fn flow_quoted(s: str, mut flow: Flow) -> Option<str> {
+    let b: [u8] = s
+    let quote = b[flow.at]
+    flow.at += 1
+    let start = flow.at
+    while true {
+        if flow.at >= b.len() {
+            return .None
+        }
+        let c = b[flow.at]
+        if c == '\\' && quote == '"' {
+            flow.at += 2
+        } else if c != quote {
+            flow.at += 1
+        } else if quote == '\'' && flow.at + 1 < b.len() && b[flow.at + 1] == '\'' {
+            flow.at += 2
+        } else {
+            break
+        }
+    }
+    let text: view str = s[start..flow.at]
+    flow.at += 1
+    if quote == '"' {
+        return .Some(unescape(text))
+    }
+    let folded = fold_lines(text)
+    if folded.contains("''") {
+        return .Some(folded.replace("''", "'"))
+    }
+    .Some(move folded)
+}
+
+@inline
+priv fn is_fold_space(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\r'
+}
+
+priv fn skip_fold_space(s: [u8], start: u64, end: u64) -> u64 {
+    let at = start
+    while at < end && is_fold_space(s[at]) {
+        at += 1
+    }
+    at
+}
+
+priv fn trim_fold_space(s: [u8], start: u64, end: u64) -> u64 {
+    let at = end
+    while at > start && is_fold_space(s[at - 1]) {
+        at -= 1
+    }
+    at
+}
+
+/// Joins the lines of text, where blank lines become line breaks.
+priv fn fold_lines(s: str) -> str {
+    let b: [u8] = s
+    let line_end = std.bytes.find_byte(b, 0, b.len(), '\n')
+    if line_end == b.len() {
+        return owned(s)
+    }
+    let out = text_of(s, Slice { start: 0, end: trim_fold_space(b, 0, line_end) })
+    let blanks: u64 = 0
+    while line_end < b.len() {
+        let from = line_end + 1
+        line_end = std.bytes.find_byte(b, from, b.len(), '\n')
+        let is_last = line_end == b.len()
+        let start = skip_fold_space(b, from, line_end)
+        if !is_last && start == line_end {
+            blanks += 1
+        } else {
+            push_breaks(mut out, blanks)
+            blanks = 0
+            out.push(text_of(s, Slice { start, end: if is_last { line_end } else { trim_fold_space(b, start, line_end) } }))
+        }
+    }
+    out
+}
+
+/// Replaces the escapes of double-quoted text and folds its lines. Unknown
+/// escapes, such as in `"C:\Users"`, are kept.
+priv fn unescape(s: str) -> str {
+    if !s.contains("\\") {
+        return fold_lines(s)
+    }
+    let b: [u8] = s
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    // Folding removes space around a line break, but not escaped space
+    let kept: u64 = 0
+    let at: u64 = 0
+    while at < b.len() {
+        let c = b[at]
+        if c != '\\' && c != '\n' {
+            out.push_byte(c)
+            at += 1
+            continue
+        }
+        at += 1
+        // An escaped line break joins the lines without a space
+        let escaped_break: u64 = if c == '\n' || at == b.len() {
+            0
+        } else if b[at] == '\n' {
+            1
+        } else if b[at] == '\r' && at + 1 < b.len() && b[at + 1] == '\n' {
+            2
+        } else {
+            0
+        }
+        if c == '\n' || escaped_break > 0 {
+            if c == '\n' {
+                out.truncate(trim_fold_space(out.view_of(), kept, out.len()))
+            }
+            at = skip_fold_space(b, at + escaped_break, b.len())
+            let blanks: u64 = 0
+            while at < b.len() && b[at] == '\n' {
+                blanks += 1
+                at = skip_fold_space(b, at + 1, b.len())
+            }
+            if c == '\n' && blanks == 0 {
+                out.push_byte(' ')
+            }
+            for _ in 0..blanks {
+                out.push_byte('\n')
+            }
+        } else {
+            at += push_escape(b, at, mut out)
+        }
+        kept = out.len()
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+/// Adds the character for the text after a backslash, and returns the length of
+/// that text. Adds the backslash itself when the escape is not known.
+priv fn push_escape(s: [u8], at: u64, mut out: std.bytes.Bytes) -> u64 {
+    if at < s.len() {
+        let c = s[at]
+        let found: u32 = match c {
+            'n' => 10,
+            't' | '\t' => 9,
+            'r' => 13,
+            '"' | '\\' | '/' | ' ' => c.to_u32(),
+            '0' => 0,
+            'a' => 7,
+            'b' => 8,
+            'v' => 11,
+            'f' => 12,
+            'e' => 27,
+            'N' => 0x85,
+            '_' => 0xa0,
+            'L' => 0x2028,
+            'P' => 0x2029,
+            _ => 0xffff_ffff,
+        }
+        if found != 0xffff_ffff {
+            out.push_scalar(found)
+            return 1
+        }
+        if hex_escape(s, at) is .Some(escape) {
+            out.push_scalar(escape.0)
+            return escape.1
+        }
+    }
+    out.push_byte('\\')
+    0
+}
+
+priv fn hex_code(s: [u8], at: u64, digits: u64) -> Option<u32> {
+    if at + digits > s.len() {
+        return .None
+    }
+    let code: u32 = 0
+    for i in at..at + digits {
+        let digit = hex_value(s[i])
+        if digit > 15 {
+            return .None
+        }
+        code = (code << 4) | digit
+    }
+    .Some(code)
+}
+
+/// Parses `x41`, `u0041` or `U00000041`, and returns its length too. Two `u`
+/// escapes can make one character, as in JSON.
+priv fn hex_escape(s: [u8], at: u64) -> Option<(u32, u64)> {
+    let digits: u64 = match s[at] {
+        'x' => 2,
+        'u' => 4,
+        'U' => 8,
+        _ => return .None,
+    }
+    let .Some(first) = hex_code(s, at + 1, digits) else { return .None }
+    if digits == 4 && first >= 0xd800 && first < 0xdc00 {
+        if at + 7 > s.len() || s[at + 5] != '\\' || s[at + 6] != 'u' {
+            return .None
+        }
+        let .Some(second) = hex_code(s, at + 7, 4) else { return .None }
+        if second < 0xdc00 || second >= 0xe000 {
+            return .None
+        }
+        return .Some((0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00), 11))
+    }
+    if first >= 0x110000 || (first >= 0xd800 && first < 0xe000) {
+        return .None
+    }
+    .Some((first, digits + 1))
+}

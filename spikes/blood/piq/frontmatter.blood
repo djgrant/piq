@@ -1,0 +1,240 @@
+/// Frontmatter location, and its top-level keys.
+namespace piq
+
+pub const NOT_CLOSED: str = "opening frontmatter fence is not closed"
+pub const MALFORMED: str = "opening frontmatter fence must be followed by a newline"
+
+@derive(Copy, Eq)
+pub enum Fence {
+    /// The frontmatter text spans `start..end`, and the body follows at `body`
+    Closed { start: u64, end: u64, body: u64 }
+    /// The closing fence is not in the bytes read so far
+    Open
+    Missing
+    /// `---` is followed by other text on the opening line
+    Malformed
+}
+
+@inline
+pub fn has_bom(s: [u8]) -> bool {
+    s.len() >= 3 && s[0] == 0xef && s[1] == 0xbb && s[2] == 0xbf
+}
+
+/// Finds the frontmatter block in the first bytes of a file.
+///
+/// `searched` is how many bytes an earlier call already covered, so that growing
+/// the buffer does not repeat the search.
+pub fn find_fence(s: [u8], searched: u64) -> Fence {
+    let bom: u64 = if has_bom(s) { 3 } else { 0 }
+    if s.len() < bom + 3 || s[bom] != '-' || s[bom + 1] != '-' || s[bom + 2] != '-' {
+        return .Missing
+    }
+    // Editors can leave invisible space after the fence
+    let at = skip_space(s, bom + 3, s.len())
+    if at == s.len() || (s[at] == '\r' && at + 1 == s.len()) {
+        return .Open
+    }
+    let start: u64 = if s[at] == '\n' {
+        at + 1
+    } else if s[at] == '\r' && s[at + 1] == '\n' {
+        at + 2
+    } else {
+        return .Malformed
+    }
+    // Starting on the opening line's newline also finds an empty block
+    let from = std.num.max(start - 1, if searched > 3 { searched - 3 } else { 0 })
+    let newline = std.bytes.find(s, from, s.len(), b"\n---")
+    if newline == s.len() {
+        return .Open
+    }
+    let end = if newline < start {
+        start
+    } else if newline > start && s[newline - 1] == '\r' {
+        newline - 1
+    } else {
+        newline
+    }
+    .Closed { start, end, body: newline + 4 }
+}
+
+/// A frontmatter key to read, and its constraints, which all have to match.
+pub struct PlanKey {
+    pub name: str
+    pub constraints: Vec<Constraint>
+}
+
+/// Receives the keys of a frontmatter block. Rust has a trait for this, with an
+/// implementation for all keys and another for the keys of a plan. Here a single
+/// type does both.
+pub struct Fields {
+    /// The keys to read, unless `reads_all` is set
+    wanted: [PlanKey]
+    reads_all: bool
+    /// Every field, in document order. A repeated key keeps its first value
+    pub all: Vec<Field> = []
+    /// One value for each of the wanted keys
+    pub values: Vec<Option<Value>> = []
+    seen: Vec<bool> = []
+    remaining: u64 = 0
+    /// Set when a value does not match the constraints of its key
+    pub rejected: bool = false
+}
+
+/// Reads the values of `keys`, or every field when `reads_all` is set.
+pub fn Fields.new(keys: [PlanKey], reads_all: bool) -> Fields {
+    let fields = Fields { wanted: keys, reads_all }
+    if !reads_all {
+        for _ in 0..keys.len() {
+            fields.values.push(.None)
+            fields.seen.push(false)
+        }
+        fields.remaining = keys.len()
+    }
+    fields
+}
+
+/// Returns where to store the key's value, or `.None` to ignore the key.
+priv fn slot_for(mut fields: Fields, name: str) -> Option<u64> {
+    if fields.reads_all {
+        if has_field(fields.all, name) {
+            return .None
+        }
+        fields.all.push(Field { name: owned(name), value: .Null })
+        return .Some(fields.all.len() - 1)
+    }
+    for i in 0..fields.wanted.len() {
+        if fields.wanted[i].name == name {
+            if fields.seen[i] {
+                return .None
+            }
+            fields.seen[i] = true
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+/// Takes a value, which is `.None` when the key has none.
+priv fn store(mut fields: Fields, slot: u64, move value: Option<Value>) {
+    match move value {
+        .Some(found) => {
+            if fields.reads_all {
+                fields.all[slot].value = found
+                return
+            }
+            fields.remaining -= 1
+            fields.rejected = fields.rejected || !accepts(fields.wanted[slot].constraints, .Some(found))
+            fields.values[slot] = .Some(found)
+        },
+        .None => {
+            // As if the key was not there, so a later one can still count
+            if fields.reads_all {
+                let _ = fields.all.try_remove(slot)
+            } else {
+                fields.seen[slot] = false
+            }
+        },
+    }
+}
+
+@inline
+priv fn is_done(fields: Fields) -> bool {
+    !fields.reads_all && (fields.rejected || fields.remaining == 0)
+}
+
+pub fn accepts(constraints: Vec<Constraint>, value: Option<view Value>) -> bool {
+    for constraint in constraints {
+        if !constraint.matches(value) {
+            return false
+        }
+    }
+    true
+}
+
+/// Reports whether a line belongs to the value above it.
+priv fn continues(s: [u8], line: Slice, inline: Slice) -> bool {
+    if line.start == line.end {
+        return true
+    }
+    match s[line.start] {
+        ' ' | '\t' | '#' => true,
+        '-' => is_empty(s, inline) && is_item(s, line),
+        // Brackets are often not indented
+        '[' | '{' => is_empty(s, inline),
+        ']' | '}' => is_empty(s, inline) || s[inline.start] == '[' || s[inline.start] == '{',
+        _ => false,
+    }
+}
+
+/// Splits a line without indent into a key and its value, and finds the slot of
+/// the key. Unlike YAML, this accepts `key:value`.
+priv fn read_top_key(s: str, line: Slice, mut fields: Fields, mut inline: Slice) -> Option<u64> {
+    let b: [u8] = s
+    if line.start == line.end {
+        return .None
+    }
+    let first = b[line.start]
+    if is_letter(first) || first == '_' {
+        let end = line.start
+        while end < line.end && (is_letter(b[end]) || is_digit(b[end]) || b[end] == '_' || b[end] == '-') {
+            end += 1
+        }
+        let colon = skip_space(b, end, line.end)
+        if colon < line.end && b[colon] == ':' {
+            inline = Slice { start: skip_space(b, colon + 1, line.end), end: line.end }
+            return slot_for(mut fields, s[line.start..end])
+        }
+    }
+    if is_space(first) || is_item(b, line) {
+        return .None
+    }
+    let .Some(key) = split_key(s, line) else { return .None }
+    inline = key.value
+    slot_for(mut fields, key.name)
+}
+
+@inline
+priv fn is_letter(b: u8) -> bool {
+    let lower = b | 32
+    lower >= 'a' && lower <= 'z'
+}
+
+/// Parses the text between the fences, stopping once no more keys are needed.
+pub fn parse_fields(s: str, mut fields: Fields) {
+    let b: [u8] = s
+    // The key being read. Keys that are ignored have no slot
+    let slot: Option<u64> = .None
+    let inline = Slice { start: 0, end: 0 }
+    let rest: Vec<Line> = []
+    // All of the keys can have the same indent
+    let base: Option<u64> = .None
+    let from: u64 = 0
+    while from <= b.len() {
+        let newline = std.bytes.find_byte(b, from, b.len(), '\n')
+        let end = if newline > from && b[newline - 1] == '\r' { newline - 1 } else { newline }
+        let text = skip_space(b, from, end)
+        if base is .None && !is_empty(b, Slice { start: text, end }) {
+            base = .Some(text - from)
+        }
+        let line = Slice { start: from + std.num.min(text - from, base ?? 0), end }
+        from = newline + 1
+        if slot is .Some(current) {
+            if continues(b, line, inline) {
+                rest.push(Line.new(b, line.start, line.end))
+                continue
+            }
+            store(mut fields, current, parse_value(s, inline, rest, 0, 0))
+            slot = .None
+        } else if line.start == line.end || is_space(b[line.start]) || b[line.start] == '#' {
+            continue
+        }
+        if is_done(fields) {
+            return
+        }
+        rest.clear()
+        slot = read_top_key(s, line, mut fields, mut inline)
+    }
+    if slot is .Some(current) {
+        store(mut fields, current, parse_value(s, inline, rest, 0, 0))
+    }
+}

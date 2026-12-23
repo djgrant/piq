@@ -1,0 +1,7 @@
+Package {
+    name: "piq_blood"
+    version: "0.0.0"
+    deps: [Dep { name: "regex", source: .Blood }]
+    // For `std.os.list_dir`, which does not sort the names as `Fs.list` does
+    ffi: Ffi {}
+}
