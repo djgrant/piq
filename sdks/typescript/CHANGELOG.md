@@ -1,5 +1,20 @@
 # piqit
 
+## 2.1.1
+
+### Patch Changes
+
+- 32eebf3: Piq now reads YAML mappings that use `? key` followed by `: value`, including mappings inside lists. It also reads empty keys in inline maps and leaves spaces before the colon out of unquoted keys such as `[123 : value]`.
+
+  Unquoted YAML keys now use their scalar values as names. For example, `007` and `7` name the same field, so the first value wins. Quote `"007"` to keep the leading zeros.
+
+  Path patterns with optional directories now find files when a regex uses some or all of the omitted directories. For example, `<archive/>posts/{section:.+}/{slug}.md` finds `posts/a/b/story.md` with `section` set to `a/b`.
+
+- b034f49: - Scans on paths with optional segments now keep matching files when a regex spans directories or another segment spells out a leading dot.
+  - A frontmatter key such as `---draft` no longer ends the block. Spaces and tabs after the closing `---` stay out of the body.
+  - Piq rounds large binary, octal and hexadecimal integers once, after reading every digit. This fixes incorrect frontmatter values and numeric range matches on paths.
+  - When two decimal spellings are equally close to a number, piq now picks the one JavaScript uses. A scan for `1.0000076293945312` used to select `1.0000076293945313.md` instead.
+
 ## 2.1.0
 
 ### Minor Changes
