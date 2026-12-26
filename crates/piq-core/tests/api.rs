@@ -1,8 +1,10 @@
 //! The parts of the Rust interface that the shared cases do not reach.
 
 use piq_core::{
-    parse_frontmatter, Collection, Conditions, Constraint, Direction, Plan, Query, Value,
+    parse_body, parse_frontmatter, BodyPart, Collection, Conditions, Constraint, Direction, Plan,
+    Query, Value,
 };
+use serde_json::json;
 use std::fs;
 
 #[test]
@@ -58,6 +60,50 @@ fn builds_and_runs_a_query() {
     fs::write(dir.path().join("f.md"), "---\nn: 1").unwrap();
     let error = run(&query).unwrap_err();
     assert!(error.to_string().contains("f.md"), "{error}");
+}
+
+#[test]
+fn reads_frontmatter_values() {
+    for (yaml, expected) in [
+        (
+            "a: 1\nb: [x, \"y\", 2]\nc:\n  - d: 1\n    e: 2\n  - f",
+            json!({"a":1, "b":["x","y",2], "c":[{"d":1,"e":2},"f"]}),
+        ),
+        (
+            "t: |\n  a\n   b\n\n  c\nu: >-\n  a\n  b\n\n  c",
+            json!({"t":"a\n b\n\nc\n", "u":"a b\nc"}),
+        ),
+        (
+            "a: 'it''s'\nb: \"\\u00e9\\n\"\nc: 'it's'\nd: x # y\ne: {a: 1, b}",
+            json!({"a":"it's", "b":"é\n", "c":"it's", "d":"x", "e":{"a":1,"b":null}}),
+        ),
+    ] {
+        let file = format!("---\n{yaml}\n---\n");
+        let fields = parse_frontmatter(&file).unwrap().unwrap();
+        assert_eq!(fields.to_json(), expected.to_string(), "{yaml}");
+    }
+}
+
+#[test]
+fn converts_markdown_and_extracts_headings() {
+    let markdown = "# A & b\n\n- x\n- y\n\n```js\nlet a = *1*\n```\n\n**b** _c_\nd ![i](u) [l](v)";
+    let html = concat!(
+        "<h1>A &amp; b</h1>\n<ul>\n<li>x</li>\n<li>y</li>\n</ul>\n",
+        "<pre><code>let a = <em>1</em></code></pre>\n",
+        r#"<p><strong>b</strong> <em>c</em><br>d <img src="u" alt="i"> <a href="v">l</a></p>"#,
+    );
+    assert_eq!(
+        parse_body(markdown, &[BodyPart::Html]),
+        Value::from(json!({"html":html}))
+    );
+    let headings = parse_body("# Hello, World!\r\n\r\n## A  B\n", &[BodyPart::Headings]);
+    assert_eq!(
+        headings,
+        Value::from(json!({"headings":[
+            {"depth":1, "text":"Hello, World!", "slug":"hello-world"},
+            {"depth":2, "text":"A  B", "slug":"a-b"},
+        ]}))
+    );
 }
 
 #[test]

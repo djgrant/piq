@@ -431,6 +431,21 @@ fn parse(json: &Json) -> Result<Constraint, String> {
 #[cfg(test)]
 mod tests {
     use super::Constraint;
+    use crate::Value;
+
+    #[test]
+    fn case_insensitive_filters_use_the_lowercase_mapping_of_every_character() {
+        let equals = |text| Constraint::Equals {
+            value: Value::String(text),
+            ignore_case: true,
+        };
+        for c in char::MIN..=char::MAX {
+            let lower = equals(c.to_lowercase().collect());
+            let text = c.to_string();
+            assert_eq!(equals(text.clone()).for_field(), lower, "{c:?}");
+            assert!(lower.matches_str(&text), "{c:?}");
+        }
+    }
 
     #[test]
     fn json_keeps_every_constraint() {

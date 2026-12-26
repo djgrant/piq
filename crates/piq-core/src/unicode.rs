@@ -74,7 +74,24 @@ fn joins_words(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_word, joins_words};
+    use super::{compose, contains_word, joins_words};
+    use std::borrow::Cow;
+
+    #[test]
+    fn composes_accents_and_reorders_combining_marks() {
+        for (text, expected) in [
+            ("cafe\u{301}", "café"),
+            ("\u{1112}\u{1161}\u{11ab}", "한"),
+            ("q\u{307}\u{323}", "q\u{323}\u{307}"),
+            ("d\u{307}\u{323}", "\u{1e0d}\u{307}"),
+            ("\u{958}", "\u{915}\u{93c}"),
+        ] {
+            assert_eq!(compose(text), expected);
+        }
+        for text in ["café", "plain"] {
+            assert!(matches!(compose(text), Cow::Borrowed(_)));
+        }
+    }
 
     #[test]
     fn knows_which_characters_join_words() {
