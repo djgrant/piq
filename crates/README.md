@@ -51,7 +51,7 @@ pok python release   # the tested wheels on PyPI
 
 When the last step of `pok publish` fails, run `pok post:publish` to try it again.
 
-To test:
+## Testing the engine
 
 ```bash
 pok build   # the tests load a TypeScript config
@@ -60,3 +60,23 @@ pok test random   # thousands of random queries, in a few minutes
 ```
 
 [`spec/`](../spec/README.md) defines the behaviour that every language shares.
+
+The [models](piq-core/src/models.rs) use [kla](https://docs.rs/kla/) to explore every reachable state of each example. One model requires a param, then narrows it to its exact value. The matching path must remain visible. The other tries every size of the next read until the closing fence is complete. Both tests check how many states they visited so a missing branch can fail the test.
+
+[Proptest](https://docs.rs/proptest/) generates inputs and shrinks a failure to a small example. Run the models and repeat the integer and frontmatter checks with a fixed seed from the repository root.
+
+```bash
+cargo test --locked -p piq-core --lib models
+PIQ_RANDOM_CASES=10000 PROPTEST_RNG_SEED=42 cargo test --locked -p piq-core --test random -- prefixed_integers selecting_a_field a_key_can_start
+```
+
+The [frontmatter fuzz target](piq-core/fuzz/fuzz_targets/frontmatter.rs) uses [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) and libFuzzer to try inputs that reach new code. It shares its checks with the ordinary tests. Only fuzzing needs nightly Rust.
+
+```bash
+rustup toolchain install nightly --profile minimal --component rust-src
+cargo install cargo-fuzz --locked
+cd crates/piq-core
+cargo +nightly fuzz run frontmatter -- -runs=8192 -max_len=40 -len_control=0
+```
+
+To replay a failure, pass the file that libFuzzer saved under `fuzz/artifacts/frontmatter/` to `cargo +nightly fuzz run frontmatter`. Add a small example to [the engine cases](../spec/engine/) when a query gives the wrong answer.
