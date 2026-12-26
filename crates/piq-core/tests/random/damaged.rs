@@ -1,9 +1,9 @@
-//! Checks that no input makes the engine crash.
+//! Checks for crashes and inconsistent results on damaged inputs.
 //!
 //! The engine runs inside the process of the application that uses it, so a
 //! crash would end the application.
 
-use crate::config;
+use crate::{config, frontmatter};
 use piq_core::{parse_body, parse_frontmatter, BodyPart, Collection, Plan, Query};
 use proptest::collection::vec;
 use proptest::prelude::*;
@@ -49,6 +49,22 @@ fn every_value(sort: &str, limit: Option<usize>, search: Option<&str>) -> Query 
 
 proptest! {
     #![proptest_config(config(500))]
+
+    #[test]
+    fn selecting_a_field_agrees_with_reading_all_fields(
+        pieces in vec(select(frontmatter::PIECES), 0..=40),
+    ) {
+        frontmatter::check_selection(&pieces.concat());
+    }
+
+    #[test]
+    fn a_key_can_start_with_three_dashes(
+        newline in select(&["\n", "\r\n"][..]),
+        space in "[ \t]{0,80}",
+        suffix in "[-a-z0-9é]{1,12}",
+    ) {
+        frontmatter::check_fence(newline, &space, &format!("---{suffix}"));
+    }
 
     #[test]
     fn parsers_accept_any_text(text in text()) {

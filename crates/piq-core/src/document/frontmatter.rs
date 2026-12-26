@@ -205,6 +205,25 @@ pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
 #[cfg(test)]
 mod tests {
     use super::{find_fence, Fence};
+    use crate::document::markdown::body_text;
+
+    #[test]
+    fn a_closing_fence_occupies_the_whole_line() {
+        for newline in ["\n", "\r\n"] {
+            for space in ["", " ", "\t", "  \t "] {
+                for key in ["---title", "----", "---é"] {
+                    let yaml = format!("{key}: yes{newline}id: 1");
+                    let file = format!("---{space}{newline}{yaml}{newline}---{space}{newline}body");
+                    let Fence::Closed { start, end, .. } = find_fence(file.as_bytes(), 0, true)
+                    else {
+                        panic!("missing fence in {file:?}");
+                    };
+                    assert_eq!(&file[start..end], yaml);
+                    assert_eq!(body_text(file.as_bytes()), "body");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_block_is_found_wherever_the_reads_split_it() {

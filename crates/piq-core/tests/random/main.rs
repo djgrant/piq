@@ -7,6 +7,7 @@
 //! `PIQ_RANDOM_CASES` sets how many cases to run.
 
 mod damaged;
+mod frontmatter;
 mod generate;
 mod paths;
 mod records;
@@ -63,6 +64,18 @@ fn fail(collection: &Collection, query: &Value, problem: String) -> TestCaseErro
         "query": query,
     });
     TestCaseError::fail(format!("{problem}\n\n{case:#}\n"))
+}
+
+proptest! {
+    #![proptest_config(config(512))]
+
+    #[test]
+    fn prefixed_integers_round_like_a_direct_conversion(n in any::<u64>()) {
+        for text in [format!("{n:#b}"), format!("{n:#o}"), format!("{n:#x}")] {
+            let actual = piq_core::js_number(&text).map(f64::to_bits);
+            prop_assert_eq!(actual, Some((n as f64).to_bits()), "{}", text);
+        }
+    }
 }
 
 proptest! {
