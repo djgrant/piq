@@ -1,5 +1,93 @@
 namespace piq
 
+/// A file can arrive in any number of short reads. Once two histories reach
+/// the same pair of offsets, the scanner sees exactly the same bytes.
+@derive(Copy, Eq, Hash)
+priv struct ReadOffsets {
+    previous: u64
+    end: u64
+}
+
+priv struct FenceReads {
+    text: str
+    complete: u64
+    expected: Fence
+}
+
+impl verify.Model<ReadOffsets, u64> for FenceReads {
+    fn init(_m: Self, mut out: Vec<ReadOffsets>) {
+        out.push(ReadOffsets { previous: 0, end: 0 })
+    }
+
+    fn actions(m: Self, offsets: ReadOffsets, mut out: Vec<u64>) {
+        if offsets.end < m.complete {
+            for next in offsets.end + 1..=m.text.len() {
+                out.push(next)
+            }
+        }
+    }
+
+    fn step(_m: Self, offsets: ReadOffsets, next: u64) -> Option<ReadOffsets> {
+        .Some(ReadOffsets { previous: offsets.end, end: next })
+    }
+
+    fn check(m: Self, offsets: ReadOffsets, mut broken: Vec<verify.FailureId>) {
+        let bytes: [u8] = m.text
+        let found = find_fence(bytes[..offsets.end], offsets.previous, offsets.end == bytes.len())
+        let expected: Fence = if offsets.end < m.complete { .Open } else { m.expected }
+        if found != expected {
+            broken.push(verify.FailureId.invariant("fence", .Custom("read from ${offsets.previous} to ${offsets.end}")))
+        }
+    }
+}
+
+test "every sequence of short reads finds the same closing fence" {
+    let cases = [
+        ("---\n", "a: 💡\n---draft: yes", "\n", " \t ", "body"),
+        ("\u{feff}--- \t\r\n", "é: 1", "\r\n", "\t", "body"),
+        ("---\n", "a: ---", "\n", " ", ""),
+    ]
+    for (head, yaml, newline, spaces, body) in cases {
+        let end = head.len() + yaml.len()
+        let block = "$head$yaml${newline}---$spaces"
+        let complete = if body.is_empty() { block.clone() } else { "$block$newline" }
+        let model = FenceReads {
+            text: "$complete$body",
+            complete: complete.len(),
+            expected: .Closed { start: head.len(), end, body: block.len() },
+        }
+        let spec = verify.spec<FenceReads, ReadOffsets, u64>(move model)
+        let space = spec.explore(.{ name: yaml.clone() })
+        let n = complete.len()
+        assert space.states_len() == 1 + n * (n + 1) / 2 + n * body.len()
+    }
+}
+
+test "selecting a field agrees with reading all fields in damaged YAML" (seed: u64, mut t: std.Tape) {
+    let pieces = [
+        "a: ", "a:", "b: ", "true", "~", "2", "?", "? a", ": ", "\n", "\r\n", "\n  ", "\n- ", "- ",
+        "# ", "é", "e\u{301}", "👩🏽‍💻", " ", "\t", "|", ">-", "'", "\"", "\\", "[", "]", "{", "}", ",",
+    ]
+    let yaml = "a: "
+    for _ in 0..t.pick(40) {
+        yaml.push(pieces[t.pick(pieces.len())])
+    }
+    yaml.push("\na: end\n")
+    let keys = [PlanKey { name: "a", constraints: [] }]
+    let one = Fields.new(keys, false)
+    let all = Fields.new(keys, true)
+    parse_fields(yaml, mut one)
+    parse_fields(yaml, mut all)
+    let expected: Option<str> = .None
+    for field in all.all {
+        if field.name == "a" {
+            expected = .Some(field.value.to_json())
+        }
+    }
+    let found: Option<str> = if one.values[0] is .Some(value) { .Some(value.to_json()) } else { .None }
+    assert found == expected
+}
+
 test "a closing fence occupies the whole line" (seed: u64, mut t: std.Tape) {
     let breaks: Vec<str> = ["\n", "\r\n"]
     let endings: Vec<str> = ["", " ", "\t", "  \t "]

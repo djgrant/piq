@@ -83,7 +83,9 @@ Differences from Rust:
 
 ## Run it
 
-`blood test` explores combinations of scans on optional paths, compares integer parsing with direct conversion to binary64 and checks frontmatter fences with generated inputs. To run the fence property with more seeds, use `blood test piq/frontmatter_tests.blood --engine vm --seeds 128` from this directory.
+`blood test` explores combinations of scans on optional paths and every sequence of short reads for three frontmatter examples. It also compares integer parsing with direct conversion to binary64 and checks that selecting one field from damaged YAML gives the same value as reading every field.
+
+To try more generated inputs, run `blood test piq/frontmatter_tests.blood --engine vm -k "selecting a field" --fuzz 8192` from this directory.
 
 ```bash
 cd spikes/blood
