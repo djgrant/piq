@@ -90,3 +90,14 @@ test "matching scans preserve files with optional segments" {
         assert space.states_len() == states
     }
 }
+
+test "an optional file extension still lets a scan rule out directories" {
+    let pattern = PathPattern.parse("{year}/<{month}/>{slug}<.md>")?
+    let exact: Vec<Option<str>> = [.None, .Some("02"), .None]
+    let variants = pattern.variants(exact, [false, true, false])
+    assert !variants.is_empty()
+    for variant in variants {
+        assert variant[1].may_match("02")
+        assert !variant[1].may_match("01")
+    }
+}

@@ -265,12 +265,20 @@ pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: V
 }
 
 priv fn can_list_hidden(chunks: Vec<Chunk>) -> bool {
+    let at_start = true
     for chunk in chunks {
-        for i in 0..chunk.parts.len() {
-            if chunk.parts[i] is .Literal(s) && ((i == 0 && s.starts_with(".")) || s.contains("/.")) {
-                return true
+        let skipped = chunk.optional && at_start
+        for part in chunk.parts {
+            if part is .Literal(s) {
+                if (at_start && s.starts_with(".")) || s.contains("/.") {
+                    return true
+                }
+                at_start = s.ends_with("/")
+            } else {
+                at_start = false
             }
         }
+        at_start = at_start || skipped
     }
     false
 }
