@@ -2777,5 +2777,28 @@
         "params.id": "b"
       }
     ]
+  },
+  {
+    "name": "a numeric scan breaks ties between decimal spellings as JavaScript does",
+    "files": {
+      "1.0000076293945312.md": "",
+      "1.0000076293945313.md": ""
+    },
+    "collection": {
+      "path": "{n}.md"
+    },
+    "query": {
+      "scan": {
+        "n": 1.0000076293945312
+      },
+      "select": [
+        "params.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.n": "1.0000076293945312"
+      }
+    ]
   }
 ]
