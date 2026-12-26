@@ -547,6 +547,18 @@ impl Segment {
 mod tests {
     use super::PathPattern;
 
+    #[test]
+    fn an_optional_extension_still_lets_a_scan_rule_out_directories() {
+        let pattern = PathPattern::parse("{year}/<{month}/>{slug}<.md>").unwrap();
+        let exact = [None, Some("02".to_owned()), None];
+        let variants = pattern.variants(&exact, &[false, true, false]);
+        assert!(!variants.is_empty());
+        for variant in variants {
+            assert!(variant[1].may_match("02"));
+            assert!(!variant[1].may_match("01"));
+        }
+    }
+
     /// Returns the params that the path of a directory gives, or `None` when
     /// the pattern does not say what they are.
     fn params(pattern: &str, dir: &str) -> Option<Vec<String>> {

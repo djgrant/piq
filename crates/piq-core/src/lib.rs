@@ -28,6 +28,8 @@ mod engine;
 mod error;
 mod field;
 mod group;
+#[cfg(test)]
+mod models;
 mod path_pattern;
 mod plan;
 mod query;
