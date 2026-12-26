@@ -1527,5 +1527,100 @@
         ]
       }
     ]
+  },
+  {
+    "name": "reads a key and value on separate lines in a block map",
+    "files": {
+      "a.md": "---\n? title # label\n# gap\n: Hello\n? \"a: b\"\n: 2\n? tags\n:\n- red\n- blue\n?name: literal\ntitle: later\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.title",
+        "frontmatter.a: b",
+        "frontmatter.tags",
+        "frontmatter.?name"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.title": "Hello",
+        "frontmatter.a: b": 2,
+        "frontmatter.tags": [
+          "red",
+          "blue"
+        ],
+        "frontmatter.?name": "literal"
+      }
+    ]
+  },
+  {
+    "name": "reads explicit keys in nested maps and list items",
+    "files": {
+      "a.md": "---\nauthors:\n  - ? 'full name'\n    : Ana\n    ? roles\n    :\n      - editor\n  - ? name\n    : Bob\n    active: true\nmeta:\n  a: 1\n  ? \"key #2\" # label\n  # gap\n  : { nested: [a, b] }\n  ? a\n  : 2\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.authors",
+        "frontmatter.meta"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.authors": [
+          {
+            "full name": "Ana",
+            "roles": [
+              "editor"
+            ]
+          },
+          {
+            "name": "Bob",
+            "active": true
+          }
+        ],
+        "frontmatter.meta": {
+          "a": 1,
+          "key #2": {
+            "nested": [
+              "a",
+              "b"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "uses the key's indentation for the value of an explicit pair",
+    "files": {
+      "a.md": "---\n? meta\n  :\n  ? authors\n    :\n    - Ana\n    - Bea\n  active: true\nnext: yes\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.meta",
+        "frontmatter.next"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.meta": {
+          "authors": [
+            "Ana",
+            "Bea"
+          ],
+          "active": true
+        },
+        "frontmatter.next": "yes"
+      }
+    ]
   }
 ]
