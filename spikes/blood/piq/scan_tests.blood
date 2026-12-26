@@ -68,6 +68,9 @@ test "matching scans preserve files with optional segments" {
     let cases: Vec<(str, str)> = [
         ("{a:.+}</{b}>/{slug}.md", "x/y/z.md"),
         ("{a:[a-z/]+}</{b}></{x}/{y}>/{slug}.md", "p/q/1/s.md"),
+        ("<archive/>posts/{section:.+}/{slug}.md", "posts/a/b/story.md"),
+        ("{section:.+}</{x}/{y}>/{slug}.md", "a/b/name.md"),
+        ("<v{a:[0-9]*}/><{b}/>v{c:[0-9]*}/{d:.+}/{slug}.md", "v/a/b/post.md"),
         ("{a}/<{n:[0-9]*}>.md", "x/.md"),
         ("{a}/<{b}><.md>", "x/.md"),
         ("<{a}/>{b}</.md>", "x/.md"),

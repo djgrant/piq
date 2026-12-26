@@ -39,6 +39,8 @@ pub enum Token {
     /// The only value that a scan accepts for a param
     Exact(str)
     Any
+    /// A regex that can also match the slash of an omitted directory
+    Across
 }
 
 pub struct PathPattern {
@@ -220,6 +222,7 @@ pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: V
     // another variant. In both cases the scan can only rule out depths.
     let by_name = !required.contains(true) || !p.chunks.any({ c => c.optional })
         || (names_decide_params(p.chunks) && !can_list_hidden(p.chunks))
+    let optional_slash = has_optional_slash(p.chunks)
     let min_segments: u64 = 1
     let variants: Vec<Vec<Token>> = [[]]
     for chunk in p.chunks {
@@ -238,8 +241,14 @@ pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: V
                     }
                     tokens.push(.Fixed(text.clone()))
                 },
-                .Param { index, .. } => {
-                    tokens.push(if by_name && exact[index] is .Some(value) { .Exact(value.clone()) } else { .Any })
+                .Param { index, constraint } => {
+                    if by_name && exact[index] is .Some(value) {
+                        tokens.push(.Exact(value.clone()))
+                    } else if optional_slash && constraint is .Some(re) && may_match_slash(re) {
+                        tokens.push(.Across)
+                    } else {
+                        tokens.push(.Any)
+                    }
                     needed = needed || required[index]
                 },
             }
@@ -261,7 +270,41 @@ pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: V
             result.push(move segments)
         }
     }
+    if optional_slash {
+        expand_spans(mut result)
+    }
     result
+}
+
+/// A regex can use any number of the slashes left by omitted directories.
+/// Split at that param so literals on either side still constrain the names.
+priv fn expand_spans(mut variants: Vec<Vec<Segment>>) {
+    let depth: u64 = 0
+    for variant in variants {
+        depth = std.num.max(depth, variant.len())
+    }
+    let i: u64 = 0
+    while i < variants.len() {
+        let count = variants[i].len()
+        if count < depth {
+            for j in 0..count {
+                let at = variants[i][j].tokens.index_of(.Across) catch { NotFound => continue }
+                let longer: Vec<Segment> = [variants[i][k].clone() for k in 0..j]
+                let tokens = variants[i][j].tokens
+                let left: Vec<Token> = [tokens[k].clone() for k in 0..at]
+                left.push(.Any)
+                longer.push(Segment { tokens: move left })
+                longer.push(Segment { tokens: [tokens[k].clone() for k in at..tokens.len()] })
+                for k in j + 1..count {
+                    longer.push(variants[i][k].clone())
+                }
+                if !variants.contains(longer) {
+                    variants.push(move longer)
+                }
+            }
+        }
+        i += 1
+    }
 }
 
 priv fn can_list_hidden(chunks: Vec<Chunk>) -> bool {
@@ -335,19 +378,23 @@ priv fn with_parts(p: PathPattern, move parts: Vec<Part>) -> Option<PathPattern>
     .Some(PathPattern { chunks, params: p.params.clone(), matcher })
 }
 
+priv fn has_optional_slash(chunks: Vec<Chunk>) -> bool {
+    for chunk in chunks {
+        for part in chunk.parts {
+            if chunk.optional && part is .Literal(text) && text.contains("/") {
+                return true
+            }
+        }
+    }
+    false
+}
+
 /// Reports whether the name of a directory before the first optional segment
 /// always decides the params in it. A param's own regex can prevent this.
 priv fn names_decide_params(chunks: Vec<Chunk>) -> bool {
     // Paths are only listed as deep as the pattern goes. A param can then only
     // match a `/` in place of one in an optional segment
-    let optional_slash = false
-    for chunk in chunks {
-        for part in chunk.parts {
-            if chunk.optional && part is .Literal(text) {
-                optional_slash = optional_slash || text.contains("/")
-            }
-        }
-    }
+    let optional_slash = has_optional_slash(chunks)
     for chunk in chunks {
         for part in chunk.parts {
             let .Param { constraint, .. } = part else { continue }
@@ -574,7 +621,7 @@ pub fn Segment.literal(s: Segment) -> Option<str> {
 
 /// Reports whether only one name can match.
 pub fn Segment.is_known(s: Segment) -> bool {
-    s.tokens.len() == 1 && !(s.tokens[0] is .Any)
+    s.tokens.len() == 1 && !(s.tokens[0] is .Any | .Across)
 }
 
 /// Tests a directory entry's composed name. This can accept names the full
@@ -591,11 +638,11 @@ pub fn Segment.may_match(s: Segment, name: str) -> bool {
     }
     let first = match s.tokens[0] {
         .Fixed(text) | .Exact(text) => if count == 1 { name == text } else { name.starts_with(text) },
-        .Any => true,
+        .Any | .Across => true,
     }
     let last = match s.tokens[count - 1] {
         .Fixed(text) | .Exact(text) => name.ends_with(text),
-        .Any => true,
+        .Any | .Across => true,
     }
     first && last
 }
