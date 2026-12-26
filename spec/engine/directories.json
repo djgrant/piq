@@ -638,5 +638,111 @@
         "params.b": "1"
       }
     ]
+  },
+  {
+    "name": "an exact scan can name a param that spans directories",
+    "files": {
+      "x/y/a.md": "",
+      "x/b.md": "",
+      "x/z/c.md": ""
+    },
+    "collection": {
+      "path": "{folder:.+}</{year}>/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "folder": "x/y"
+      },
+      "select": [
+        "params.folder",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.folder": "x/y",
+        "params.slug": "a"
+      }
+    ]
+  },
+  {
+    "name": "a required param can follow a regex that took an optional directory",
+    "files": {
+      "p/q/1/s.md": "",
+      "p/q/2/t.md": ""
+    },
+    "collection": {
+      "path": "{a:[a-z/]+}</{b}></{x}/{y}>/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "b": "1"
+      },
+      "select": [
+        "params.a",
+        "params.b"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "p/q",
+        "params.b": "1"
+      }
+    ]
+  },
+  {
+    "name": "a scan for an empty optional param still lists a literal dot file",
+    "files": {
+      "x/.md": "",
+      "x/1.md": "",
+      "x/.x.md": ""
+    },
+    "collection": {
+      "path": "{a}/<{n:[0-9]*}>.md"
+    },
+    "query": {
+      "scan": {
+        "n": ""
+      },
+      "select": [
+        "params.n"
+      ]
+    },
+    "rows": [
+      {
+        "params.n": ""
+      }
+    ]
+  },
+  {
+    "name": "a scan for a required param keeps files listed by a different optional segment",
+    "files": {
+      "x/.md": "",
+      "x/t.md": ""
+    },
+    "collection": {
+      "path": "<{a}/>{b}</.md>"
+    },
+    "query": {
+      "scan": {
+        "a": {
+          "exists": true
+        }
+      },
+      "select": [
+        "params.a",
+        "params.b"
+      ]
+    },
+    "rows": [
+      {
+        "params.a": "x",
+        "params.b": ".md"
+      },
+      {
+        "params.a": "x",
+        "params.b": "t.md"
+      }
+    ]
   }
 ]
