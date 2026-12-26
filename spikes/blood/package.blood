@@ -1,7 +1,18 @@
 Package {
     name: "piq_blood"
     version: "0.0.0"
-    deps: [Dep { name: "regex", source: .Blood }]
+    // The commit fixes slow lazy quantifiers, which 0.0.23 still has. Use `.Blood`
+    // again once a release includes it: https://github.com/anomalyco/blood/issues/3128
+    deps: [
+        Dep {
+            name: "regex"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood.git"
+                rev: "8136fd6ba4bfafc64a5b8f497e0b4fed4b1f57a9"
+                path: "pkg/regex"
+            }
+        }
+    ]
     // For `std.os.list_dir`, which does not sort the names as `Fs.list` does
     ffi: Ffi {}
 }

@@ -51,6 +51,8 @@ for (let round = 0; round < rounds; round++) {
       return result.rows
     })
     if (rows[0] !== rows[1]) throw new Error(`Different numbers of rows: ${item.name}`)
+    // The system can delete the files of a cached archive and keep its directories
+    if (rows[0] === 0 && !item.name.includes("no match")) throw new Error(`No rows: ${item.name}`)
   })
 }
 
