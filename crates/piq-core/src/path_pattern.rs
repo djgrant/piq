@@ -36,6 +36,8 @@ enum Token {
     /// The only value that a scan accepts for a param
     Exact(String),
     Any,
+    /// A regex that can also match the slash of an omitted directory
+    Across,
 }
 
 #[derive(Clone)]
@@ -188,6 +190,7 @@ impl PathPattern {
         let by_name = !required.contains(&true)
             || !self.chunks.iter().any(|c| c.optional)
             || (self.names_decide_params() && !self.can_list_hidden());
+        let optional_slash = self.has_optional_slash();
         let mut min_segments = 1;
         let mut variants: Vec<Vec<Token>> = vec![vec![]];
         for chunk in &self.chunks {
@@ -206,10 +209,17 @@ impl PathPattern {
                         }
                         Token::Literal(s.clone())
                     }
-                    Part::Param { index, .. } if by_name => {
-                        exact[*index].clone().map_or(Token::Any, Token::Exact)
+                    Part::Param { index, constraint } => {
+                        if let Some(value) = exact[*index].as_ref().filter(|_| by_name) {
+                            Token::Exact(value.clone())
+                        } else if optional_slash
+                            && constraint.as_deref().is_some_and(may_match_slash)
+                        {
+                            Token::Across
+                        } else {
+                            Token::Any
+                        }
                     }
-                    Part::Param { .. } => Token::Any,
                 })
                 .collect();
             let omittable = chunk.optional && (!by_name || !needed);
@@ -225,6 +235,9 @@ impl PathPattern {
             if segments.len() >= min_segments && !result.contains(&segments) {
                 result.push(segments);
             }
+        }
+        if optional_slash {
+            expand_spans(&mut result);
         }
         result
     }
@@ -284,6 +297,13 @@ impl PathPattern {
         directories
     }
 
+    fn has_optional_slash(&self) -> bool {
+        self.chunks.iter().filter(|c| c.optional).any(|c| {
+            let mut parts = c.parts.iter();
+            parts.any(|p| matches!(p, Part::Literal(s) if s.contains('/')))
+        })
+    }
+
     /// Reports whether the name of a directory before the first optional segment
     /// always decides the params in it. A param's own regex can prevent this.
     fn names_decide_params(&self) -> bool {
@@ -296,10 +316,7 @@ impl PathPattern {
         };
         // Paths are only listed as deep as the pattern goes. A param can then
         // only match a `/` in place of one in an optional segment
-        let optional_slash = self.chunks.iter().filter(|c| c.optional).any(|c| {
-            let mut parts = c.parts.iter();
-            parts.any(|p| matches!(p, Part::Literal(s) if s.contains('/')))
-        });
+        let optional_slash = self.has_optional_slash();
         regexes().all(|regex| {
             // A regex such as `x)|(y` is only valid inside the group of its
             // param, and changes the meaning of the pattern around it. One such
@@ -330,6 +347,10 @@ impl PathPattern {
             regex,
         })
     }
+}
+
+fn may_match_slash(regex: &str) -> bool {
+    regex_syntax::parse(regex).map_or(true, |hir| has_slash(&hir))
 }
 
 /// Reports whether a regex has `/` in any of its text or classes, and so may
@@ -435,7 +456,7 @@ fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
     };
     for token in tokens {
         match token {
-            token @ (Token::Any | Token::Exact(_)) => push(&mut segments, token),
+            token @ (Token::Any | Token::Across | Token::Exact(_)) => push(&mut segments, token),
             Token::Literal(s) => {
                 for (i, piece) in s.split('/').enumerate() {
                     if i > 0 {
@@ -449,6 +470,30 @@ fn split_segments(tokens: Vec<Token>) -> Vec<Segment> {
         }
     }
     segments
+}
+
+/// A regex can use any number of the slashes left by omitted directories.
+/// Split at that param so literals on either side still constrain the names.
+fn expand_spans(variants: &mut Vec<Vec<Segment>>) {
+    let depth = variants.iter().map(Vec::len).max().unwrap_or(0);
+    let mut i = 0;
+    while i < variants.len() {
+        if variants[i].len() < depth {
+            for j in 0..variants[i].len() {
+                let Some(at) = variants[i][j].0.iter().position(|t| *t == Token::Across) else {
+                    continue;
+                };
+                let mut longer = variants[i].clone();
+                let rest = longer[j].0.split_off(at);
+                longer[j].0.push(Token::Any);
+                longer.insert(j + 1, Segment(rest));
+                if !variants.contains(&longer) {
+                    variants.push(longer);
+                }
+            }
+        }
+        i += 1;
+    }
 }
 
 impl Segment {

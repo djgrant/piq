@@ -381,6 +381,7 @@ Cases only cover what someone thought of, so other tests run random queries on r
 | Test | Checks |
 | --- | --- |
 | `crates/piq-core/tests/random` | The engine returns the same rows as `reference.rs`, a short second engine without any of the shortcuts. An offset and a limit return a part of the full result, also with group fields. Scans, filters and searches only remove rows. Records give the same rows as the reference, in any order, with only the fields that the query needs, and when the resolver stops at its limit or does its own search. Damaged files and invalid patterns never cause a crash |
+| `crates/piq-core/tests/random/paths.rs` | Generated patterns and scans find the same files and params as matching every path against a regular expression, including when a param spans directories |
 | `crates/piq-core/tests/work.rs` | Queries list, open and read no more files than they need |
 | `crates/piq-core/tests/live.rs` | Queries work while other programs add and delete files |
 | `crates/piq-cli/tests/random.rs` | A saved config is never out of date |
