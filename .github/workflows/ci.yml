@@ -144,6 +144,12 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      - name: Check the frontmatter fuzz target
+        working-directory: crates/piq-core/fuzz
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+
   speed:
     name: Speed
     if: github.event_name == 'pull_request'
