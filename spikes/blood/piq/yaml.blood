@@ -137,7 +137,7 @@ priv fn parse_block(s: str, lines: [Line], parent: u64, depth: u64) -> Option<Va
     if is_item(s, first.slice()) {
         return .Some(parse_list(s, lines[start..], depth))
     }
-    if split_key(s, first.slice()) is .Some(_) {
+    if starts_map(s, first.slice()) {
         return .Some(parse_map(s, lines[start..], depth))
     }
     parse_value(s, first.slice(), lines[start + 1..], parent, depth + 1)
@@ -170,7 +170,7 @@ priv fn parse_list(s: str, lines: [Line], depth: u64) -> Value {
         let next = nested(b, lines, at + 1, line.indent)
         let rest = lines[at + 1..next]
         let text = Slice { start: skip_space(b, line.text + 1, line.end), end: line.end }
-        let value = if is_item(b, text) || split_key(s, text) is .Some(_) {
+        let value = if is_item(b, text) || starts_map(s, text) {
             // `- a: 1` and `- - 1` start a map or list on the item's line
             let inner: Vec<Line> = [Line {
                 raw: text.start,
@@ -195,25 +195,30 @@ priv fn parse_map(s: str, lines: [Line], depth: u64) -> Value {
     let b: [u8] = s
     let fields: Vec<Field> = []
     let at: u64 = 0
+    let previous = Line.new(b, 0, 0)
     while at < lines.len() {
         let line = lines[at]
         if line.is_skipped(b) {
             at += 1
             continue
         }
-        match move split_key(s, line.slice()) {
+        let above = previous
+        previous = line
+        match move split_key(s, line.slice(), above.slice()) {
             .None => at += 1,
             .Some(found) => {
                 let Key { name, value: inline } = move found
-                let end = nested(b, lines, at + 1, line.indent)
+                // An explicit key sets the indent even if the colon is farther right.
+                let indent = if b[line.text] == ':' && is_explicit(b, above.slice()) { above.indent } else { line.indent }
+                let end = nested(b, lines, at + 1, indent)
                 // A list can start in the same column as its key
                 if is_empty(b, inline) {
-                    while end < lines.len() && lines[end].indent == line.indent && is_item(b, lines[end].slice()) {
-                        end = nested(b, lines, end + 1, line.indent)
+                    while end < lines.len() && lines[end].indent == indent && is_item(b, lines[end].slice()) {
+                        end = nested(b, lines, end + 1, indent)
                     }
                 }
                 if !has_field(fields, name) {
-                    let value = parse_value(s, inline, lines[at + 1..end], line.indent, depth + 1)
+                    let value = parse_value(s, inline, lines[at + 1..end], indent, depth + 1)
                     fields.push(Field { name, value: Option.unwrap_or(move value, .Null) })
                 }
                 at = end
@@ -252,8 +257,17 @@ pub struct Key {
     pub value: Slice
 }
 
-/// Splits `key: value`.
-pub fn split_key(s: str, text: Slice) -> Option<Key> {
+pub fn is_explicit(s: [u8], text: Slice) -> bool {
+    text.start < text.end && s[text.start] == '?' && (text.start + 1 == text.end || is_space(s[text.start + 1]))
+}
+
+priv fn starts_map(s: str, text: Slice) -> bool {
+    is_explicit(s, text) || split_key(s, text, Slice { start: 0, end: 0 }) is .Some(_)
+}
+
+/// Splits `key: value`. In an explicit pair the name is on the previous
+/// non-comment line (`? key`) and this line starts with `:`.
+pub fn split_key(s: str, text: Slice, previous: Slice) -> Option<Key> {
     let b: [u8] = s
     if text.start >= text.end {
         return .None
@@ -261,7 +275,23 @@ pub fn split_key(s: str, text: Slice) -> Option<Key> {
     let first = b[text.start]
     let name = ""
     let end = text.start
-    if first == '"' || first == '\'' {
+    if first == ':' && is_explicit(b, previous) {
+        let start = skip_space(b, previous.start + 1, previous.end)
+        if start < previous.end && (b[start] == '"' || b[start] == '\'') {
+            let source = text_of(s, Slice { start, end: previous.end })
+            let flow = Flow { at: 0 }
+            match move flow_quoted(source, mut flow) {
+                .Some(quoted) => name = quoted,
+                .None => return .None,
+            }
+            if !flow_at_end(source, mut flow) {
+                return .None
+            }
+        } else {
+            let stop = strip_comment(b, Slice { start, end: previous.end })
+            name = text_of(s, Slice { start, end: stop })
+        }
+    } else if first == '"' || first == '\'' {
         let source = text_of(s, text)
         let flow = Flow { at: 0 }
         match move flow_quoted(source, mut flow) {
@@ -270,8 +300,7 @@ pub fn split_key(s: str, text: Slice) -> Option<Key> {
         }
         end = text.start + flow.at
     } else {
-        let is_explicit = first == '?' && (text.start + 1 == text.end || b[text.start + 1] == ' ')
-        if is_explicit || is_indicator(first) {
+        if is_explicit(b, text) || is_indicator(first) {
             return .None
         }
         let colon = text.start

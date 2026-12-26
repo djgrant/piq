@@ -187,7 +187,7 @@ priv fn continues(s: [u8], line: Slice, inline: Slice) -> bool {
 
 /// Splits a line without indent into a key and its value, and finds the slot of
 /// the key. Unlike YAML, this accepts `key:value`.
-priv fn read_top_key(s: str, line: Slice, mut fields: Fields, mut inline: Slice) -> Option<u64> {
+priv fn read_top_key(s: str, line: Slice, previous: Slice, mut fields: Fields, mut inline: Slice) -> Option<u64> {
     let b: [u8] = s
     if line.start == line.end {
         return .None
@@ -207,7 +207,7 @@ priv fn read_top_key(s: str, line: Slice, mut fields: Fields, mut inline: Slice)
     if is_space(first) || is_item(b, line) {
         return .None
     }
-    let .Some(key) = split_key(s, line) else { return .None }
+    let .Some(key) = split_key(s, line, previous) else { return .None }
     inline = key.value
     slot_for(mut fields, key.name)
 }
@@ -227,6 +227,7 @@ pub fn parse_fields(s: str, mut fields: Fields) {
     let rest: Vec<Line> = []
     // All of the keys can have the same indent
     let base: Option<u64> = .None
+    let previous = Slice { start: 0, end: 0 }
     let from: u64 = 0
     while from <= b.len() {
         let newline = std.bytes.find_byte(b, from, b.len(), '\n')
@@ -235,7 +236,12 @@ pub fn parse_fields(s: str, mut fields: Fields) {
         if base is .None && !is_empty(b, Slice { start: text, end }) {
             base = .Some(text - from)
         }
-        let line = Slice { start: from + std.num.min(text - from, base ?? 0), end }
+        let start = if text < end && b[text] == ':' && is_explicit(b, previous) {
+            text
+        } else {
+            from + std.num.min(text - from, base ?? 0)
+        }
+        let line = Slice { start, end }
         from = newline + 1
         if slot is .Some(current) {
             if continues(b, line, inline) {
@@ -251,7 +257,8 @@ pub fn parse_fields(s: str, mut fields: Fields) {
             return
         }
         rest.clear()
-        slot = read_top_key(s, line, mut fields, mut inline)
+        slot = read_top_key(s, line, previous, mut fields, mut inline)
+        previous = line
     }
     if slot is .Some(current) {
         store(mut fields, current, parse_value(s, inline, rest, 0, 0))
