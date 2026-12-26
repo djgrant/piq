@@ -182,23 +182,37 @@ impl PathPattern {
     /// segments. `exact` gives params whose value is already known, and
     /// `required` marks params the path must have.
     pub fn variants(&self, exact: &[Option<String>], required: &[bool]) -> Vec<Vec<Segment>> {
+        // A regex can take the place of an optional directory. A hidden file
+        // can also be listed by the variant that spells out its dot, but match
+        // another variant. In both cases the scan can only rule out depths.
+        let by_name = !required.contains(&true)
+            || !self.chunks.iter().any(|c| c.optional)
+            || (self.names_decide_params() && !self.can_list_hidden());
+        let mut min_segments = 1;
         let mut variants: Vec<Vec<Token>> = vec![vec![]];
         for chunk in &self.chunks {
+            let needed = !chunk.optional
+                || chunk
+                    .parts
+                    .iter()
+                    .any(|p| matches!(p, Part::Param { index, .. } if required[*index]));
             let tokens: Vec<Token> = chunk
                 .parts
                 .iter()
                 .map(|p| match p {
-                    Part::Literal(s) => Token::Literal(s.clone()),
-                    Part::Param { index, .. } => {
+                    Part::Literal(s) => {
+                        if !by_name && needed {
+                            min_segments += s.matches('/').count();
+                        }
+                        Token::Literal(s.clone())
+                    }
+                    Part::Param { index, .. } if by_name => {
                         exact[*index].clone().map_or(Token::Any, Token::Exact)
                     }
+                    Part::Param { .. } => Token::Any,
                 })
                 .collect();
-            let omittable = chunk.optional
-                && !chunk
-                    .parts
-                    .iter()
-                    .any(|p| matches!(p, Part::Param { index, .. } if required[*index]));
+            let omittable = chunk.optional && (!by_name || !needed);
             let omitted = if omittable { variants.clone() } else { vec![] };
             for variant in &mut variants {
                 variant.extend(tokens.iter().cloned());
@@ -208,11 +222,21 @@ impl PathPattern {
         let mut result: Vec<Vec<Segment>> = vec![];
         for variant in variants {
             let segments = split_segments(variant);
-            if !result.contains(&segments) {
+            if segments.len() >= min_segments && !result.contains(&segments) {
                 result.push(segments);
             }
         }
         result
+    }
+
+    fn can_list_hidden(&self) -> bool {
+        self.chunks.iter().any(|chunk| {
+            matches!(chunk.parts.first(), Some(Part::Literal(s)) if s.starts_with('.'))
+                || chunk
+                    .parts
+                    .iter()
+                    .any(|p| matches!(p, Part::Literal(s) if s.contains("/.")))
+        })
     }
 
     /// Returns patterns that match the paths of directories, which end in `/`.
