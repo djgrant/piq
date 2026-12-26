@@ -22,6 +22,23 @@ function withoutEmpty(value: Record<string, unknown>, text: string) {
   return { ours, theirs: value }
 }
 
+test("uses the same field names as yaml for scalar keys", () => {
+  for (const key of ["~", "null", "Null", "TRUE", "False", "007", "-0", "0x10", "0o17", "1e2", "2.50", "?id"]) {
+    const quoted = JSON.stringify(key)
+    const text = [
+      `${key}: top`,
+      `block:\n  ? ${key}\n  : explicit`,
+      `map: { ${key} : plain }`,
+      `pairs: [${key} : plain, ? ${quoted} : quoted]`,
+      `quoted:\n  ${quoted}: literal`,
+    ].join("\n")
+    const document = parseDocument(text)
+    expect(document.errors, text).toEqual([])
+    const { ours, theirs } = withoutEmpty(document.toJS(), text)
+    expect(ours, text).toEqual(theirs)
+  }
+})
+
 const word = fc.constantFrom(
   "a", "b c", "true", "null", "~", "12", "1e3", "-", "- x", "a: b", "a:b", "#x", "x #y", "it's", '"',
   "'", "\\", "\\n", "[x]", "{y}", "x, y", "|", ">-", "@x", "%", "`", "&a", "*b", "!c", "?", "? d", "",

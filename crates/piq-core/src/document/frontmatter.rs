@@ -1,6 +1,6 @@
 //! Frontmatter location, and its top-level keys.
 
-use super::yaml::{is_empty, is_explicit, is_item, parse_value, split_key, Line};
+use super::yaml::{is_empty, is_explicit, is_item, parse_value, plain_key, split_key, Line};
 use crate::Value;
 use memchr::memmem;
 use std::borrow::Cow;
@@ -128,7 +128,7 @@ fn split_top_key<'a>(line: &'a str, previous: &'a str) -> Option<(Cow<'a, str>, 
         let after = line[length..].trim_start_matches([' ', '\t']);
         if let Some(value) = after.strip_prefix(':') {
             let value = value.trim_start_matches([' ', '\t']);
-            return Some((Cow::Borrowed(&line[..length]), value));
+            return Some((plain_key(Cow::Borrowed(&line[..length])), value));
         }
     }
     if matches!(first, b' ' | b'\t') || is_item(line) {
