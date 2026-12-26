@@ -8,10 +8,10 @@
  * `main` and one from a branch. The default is this checkout's release build.
  */
 
-import { existsSync } from "node:fs"
 import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { isComplete } from "./archive.js"
 import { printTable, summarise } from "./stats.js"
 
 // Change this when the generated files change, so that old copies are not used
@@ -30,13 +30,14 @@ const programs = process.argv.slice(3)
 if (!programs.length) programs.push(path.join(root, "target/release/piq-bench"))
 
 /**
- * Creates an archive with this many days of mail, if it does not exist yet.
+ * Creates an archive with this many days of mail, if it does not exist yet
+ * or has lost files.
  *
  * @returns The directory holding the mailboxes
  */
 async function archive(days: number): Promise<string> {
   const dir = path.join(tmpdir(), "piq-bench", `mailboxes-v${VERSION}-${days}`)
-  if (existsSync(dir)) return dir
+  if (await isComplete(dir, days * mailboxes.length * PER_DAY)) return dir
   const partial = `${dir}.partial`
   await rm(partial, { recursive: true, force: true })
   const start = Date.UTC(2023, 0, 1)
@@ -55,6 +56,7 @@ async function archive(days: number): Promise<string> {
       }
     }
   }
+  await rm(dir, { recursive: true, force: true })
   await rename(partial, dir)
   return dir
 }

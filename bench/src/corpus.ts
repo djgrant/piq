@@ -3,10 +3,10 @@
  * between runs and machines.
  */
 
-import { existsSync } from "node:fs"
 import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
+import { isComplete } from "./archive.js"
 
 // Change this when the generated files change, to discard old copies
 const VERSION = 1
@@ -27,7 +27,7 @@ function createRandom(seed: number): () => number {
 }
 
 /**
- * Creates the archive if it does not exist yet.
+ * Creates the archive if it does not exist yet or has lost files.
  *
  * `kind` is spread so that a query can be pointed at a known position:
  * `invoice` is 1 message in 20, `only-newest` and `only-oldest` are each a
@@ -37,7 +37,7 @@ function createRandom(seed: number): () => number {
  */
 export async function mailCorpus(count: number, bodyBytes: number): Promise<string> {
   const dir = path.join(tmpdir(), "piq-bench", `mail-v${VERSION}-${count}-${bodyBytes}`)
-  if (existsSync(dir)) return dir
+  if (await isComplete(dir, count)) return dir
 
   const partial = `${dir}.partial`
   await rm(partial, { recursive: true, force: true })
@@ -83,6 +83,7 @@ ${body}
 `
     )
   }
+  await rm(dir, { recursive: true, force: true })
   await rename(partial, dir)
   return dir
 }
