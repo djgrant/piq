@@ -112,6 +112,12 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_word_never_matches() {
+        assert!(!contains_word("", ""));
+        assert!(!contains_word("a", ""));
+    }
+
+    #[test]
     fn tries_occurrences_that_overlap() {
         assert!(contains_word("xa a a", "a a"));
         assert!(!contains_word("xa ax", "a a"));

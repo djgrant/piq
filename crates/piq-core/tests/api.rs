@@ -63,6 +63,17 @@ fn builds_and_runs_a_query() {
 }
 
 #[test]
+fn distinguishes_missing_from_unclosed_frontmatter() {
+    for file in ["", "just a paragraph\n"] {
+        assert_eq!(parse_frontmatter(file).unwrap(), None);
+    }
+    for file in ["---\n", "---\na: 1\n---draft: yes\n"] {
+        let error = parse_frontmatter(file).unwrap_err();
+        assert_eq!(error.message, "opening frontmatter fence is not closed");
+    }
+}
+
+#[test]
 fn reads_frontmatter_values() {
     for (yaml, expected) in [
         (
@@ -72,6 +83,10 @@ fn reads_frontmatter_values() {
         (
             "t: |\n  a\n   b\n\n  c\nu: >-\n  a\n  b\n\n  c",
             json!({"t":"a\n b\n\nc\n", "u":"a b\nc"}),
+        ),
+        (
+            "a: 'first \n  second  \n\n  third'\nb: \"x\\t  \n  y\"",
+            json!({"a":"first second\nthird", "b":"x\t y"}),
         ),
         (
             "a: 'it''s'\nb: \"\\u00e9\\n\"\nc: 'it's'\nd: x # y\ne: {a: 1, b}",
