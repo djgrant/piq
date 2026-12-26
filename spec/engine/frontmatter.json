@@ -1337,7 +1337,9 @@
     },
     "query": {
       "select": [
-        "frontmatter.*"
+        "frontmatter.hex",
+        "frontmatter.oct",
+        "frontmatter.bin"
       ]
     },
     "rows": [
@@ -1361,7 +1363,8 @@
     },
     "query": {
       "select": [
-        "frontmatter.*",
+        "frontmatter.---draft",
+        "frontmatter.title",
         "body.raw"
       ]
     },
