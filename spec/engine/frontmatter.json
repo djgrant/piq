@@ -1418,5 +1418,114 @@
     "error": {
       "file": "bad.md"
     }
+  },
+  {
+    "name": "reads explicit keys and empty keys in flow maps and lists",
+    "files": {
+      "a.md": "---\nmap: { ? \"full name\" : Ana, ?id: 1, ? role, : blank }\npairs: [ ? one : 1, ? 'key: two' : [a, b], ? three, : empty, ?id, \"?\", ? ]\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.map",
+        "frontmatter.pairs"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.map": {
+          "full name": "Ana",
+          "?id": 1,
+          "role": null,
+          "": "blank"
+        },
+        "frontmatter.pairs": [
+          {
+            "one": 1
+          },
+          {
+            "key: two": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "three": null
+          },
+          {
+            "": "empty"
+          },
+          "?id",
+          "?",
+          {
+            "": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "keeps the first occurrence across implicit and explicit flow keys",
+    "files": {
+      "a.md": "---\nmap: { ? first : yes, first: no, ? # comment\n  last: 2 }\nlist: [ ? quoted : { ? \"sub\" : true }, ? \"text\" ]\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.map",
+        "frontmatter.list"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.map": {
+          "first": "yes",
+          "last": 2
+        },
+        "frontmatter.list": [
+          {
+            "quoted": {
+              "sub": true
+            }
+          },
+          {
+            "text": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "leaves spaces and comments out of keys in flow lists",
+    "files": {
+      "a.md": "---\npairs: [123  : x, ? true # comment\n  : value, \"quoted  \" : 3]\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.pairs"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.pairs": [
+          {
+            "123": "x"
+          },
+          {
+            "true": "value"
+          },
+          {
+            "quoted  ": 3
+          }
+        ]
+      }
+    ]
   }
 ]
