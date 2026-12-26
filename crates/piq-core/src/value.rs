@@ -327,11 +327,32 @@ mod tests {
             ("0x1F", 31.0),
             ("0b11", 3.0),
             ("0o17", 15.0),
+            ("0X000", 0.0),
+            ("0B0", 0.0),
+            ("0O00", 0.0),
         ] {
             assert_eq!(js_number(text), Some(expected), "{text}");
         }
-        for text in ["", "a", ".", "+", "1e", "1-2", "0x1g", "inf", "1 2", "0b2"] {
+        for text in [
+            "", "a", ".", "+", "1e", "1-2", "0x1g", "inf", "1 2", "0b2", "0b", "0o", "0x",
+        ] {
             assert_eq!(js_number(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn prefixed_integers_round_on_both_sides_of_a_tie() {
+        for exponent in f64::MANTISSA_DIGITS..u64::BITS {
+            let start = 1u64 << exponent;
+            let half = 1u64 << (exponent - f64::MANTISSA_DIGITS);
+            // The first tie rounds down to an even significand, the second up.
+            for tie in [start + half, start + 3 * half] {
+                for n in [tie - 1, tie, tie + 1] {
+                    for text in [format!("{n:#b}"), format!("{n:#o}"), format!("{n:#x}")] {
+                        assert_eq!(js_number(&text), Some(n as f64), "{text}");
+                    }
+                }
+            }
         }
     }
 

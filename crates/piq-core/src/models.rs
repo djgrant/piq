@@ -63,6 +63,8 @@ impl Explore for Scan<'_> {
 fn matching_scans_preserve_files_with_optional_segments() {
     for (pattern, path) in [
         ("{a:.+}</{b}>/{slug}.md", "x/y/z.md"),
+        ("{a:^([a-z/]+)}</{b}>/{slug}.md", "a/b/post.md"),
+        ("{a:(?-u:[a-z/]+)}</{b}>/{slug}.md", "a/b/post.md"),
         ("{a:[a-z/]+}</{b}></{x}/{y}>/{slug}.md", "p/q/1/s.md"),
         (
             "<archive/>posts/{section:.+}/{slug}.md",
