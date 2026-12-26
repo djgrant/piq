@@ -131,6 +131,22 @@ mod tests {
     use super::Search;
 
     #[test]
+    fn search_terms_use_contextual_lowercase() {
+        for (text, expected) in [
+            ("ÄBC", "äbc"),
+            ("İ", "i\u{307}"),
+            ("ΟΔΟΣ", "οδος"),
+            ("ΣΑ Σ", "σα σ"),
+        ] {
+            let search = Search::parse(&format!("\"{text}\"")).unwrap();
+            assert_eq!(search.terms[0].text, expected);
+            let mut missing = search.start();
+            missing.look_in(text);
+            assert!(missing.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
     fn reads_words_and_phrases() {
         for (search, expected) in [
             ("door code", vec!["door", "code"]),

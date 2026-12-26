@@ -307,7 +307,55 @@ pub fn compare_present<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{compare_str, js_number, Value};
+    use super::{compare_str, js_number, js_trim, Value};
+
+    #[test]
+    fn trims_javascript_whitespace() {
+        assert_eq!(js_trim(" \u{feff}a b\u{a0}\n"), "a b");
+        assert_eq!(js_trim("\u{85}a"), "\u{85}a");
+        assert_eq!(js_trim(" \n"), "");
+    }
+
+    #[test]
+    fn reads_decimal_and_prefixed_numbers() {
+        for (text, expected) in [
+            ("10", 10.0),
+            ("+5", 5.0),
+            (".5", 0.5),
+            ("5.", 5.0),
+            ("1e3", 1000.0),
+            ("0x1F", 31.0),
+            ("0b11", 3.0),
+            ("0o17", 15.0),
+        ] {
+            assert_eq!(js_number(text), Some(expected), "{text}");
+        }
+        for text in ["", "a", ".", "+", "1e", "1-2", "0x1g", "inf", "1 2", "0b2"] {
+            assert_eq!(js_number(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn writes_numbers_as_javascript_does() {
+        for (n, text) in [
+            (0.1, "0.1"),
+            (1e21, "1e+21"),
+            (123_456_789_012_345_680_000.0, "123456789012345680000"),
+            (1.5e-7, "1.5e-7"),
+            (1e-6, "0.000001"),
+            (0.00001234, "0.00001234"),
+            (100.0, "100"),
+            (f64::from_bits(1), "5e-324"),
+            (f64::MAX, "1.7976931348623157e+308"),
+            (-1.25, "-1.25"),
+            (1_234_567.875, "1234567.875"),
+            (9_007_199_254_740_993_u64 as f64, "9007199254740992"),
+            (1e20, "100000000000000000000"),
+        ] {
+            assert_eq!(Value::Number(n).to_js_string(), text);
+            assert_eq!(Value::Number(n).to_json(), text);
+        }
+    }
 
     #[test]
     fn overflowing_integers_still_need_valid_digits() {
@@ -334,8 +382,6 @@ mod tests {
     fn json_keeps_every_value() {
         let json = |value: Value| value.to_json();
         assert_eq!(json(Value::Number(-0.0)), "-0");
-        assert_eq!(json(Value::Number(1e21)), "1e+21");
-        assert_eq!(json(Value::Number(1.5e-7)), "1.5e-7");
         // Parsers overflow these to infinity
         assert_eq!(json(Value::Number(f64::INFINITY)), "1e999");
         assert_eq!(json(Value::Number(f64::NEG_INFINITY)), "-1e999");
