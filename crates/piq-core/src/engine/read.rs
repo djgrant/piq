@@ -201,7 +201,7 @@ impl Plan {
             // Doubling keeps long frontmatter from needing many reads
             let read = read_more(file, buffer, READ_SIZE.max(searched))
                 .map_err(|e| self.error(candidate, e))?;
-            match find_fence(buffer, searched) {
+            match find_fence(buffer, searched, read == 0) {
                 Fence::Closed { start, end, .. } => return Ok((start, end)),
                 Fence::Open if read > 0 => {}
                 Fence::Open if !buffer.is_empty() => return fail(NOT_CLOSED),

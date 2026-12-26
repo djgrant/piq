@@ -38,6 +38,7 @@ Each case creates some files, runs a query, and lists the rows it must return:
 Some rules apply to every case:
 
 - Documents that tie on every sort key are ordered by file path. Without a `sort`, all rows are.
+- Frontmatter starts and ends with `---` on a line of its own. Spaces and tabs after the dashes are part of the fence. A key such as `---draft` does not end the block.
 - Frontmatter is YAML. Valid YAML gives the values of the YAML 1.2 core schema, with these differences: anchors, aliases and tags are text, infinity is text, every number form of JavaScript's `Number()` is a number, and a top-level key with no value is missing. Text that is not valid YAML, such as `title: @sveltejs/kit`, is a string.
 - Missing and null values sort last in both directions.
 - In a document query, a field that a document lacks is absent from the row. A field that is null is `null`.

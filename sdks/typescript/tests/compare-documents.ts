@@ -26,7 +26,7 @@ for await (const file of new Glob("**/*.{md,mdx,markdown}").scan(directory)) {
     console.log(`${file}\n  ${(error as Error).message}`)
     continue
   }
-  const yaml = /^\ufeff?---[ \t]*\r?\n([^]*?)^---/m.exec(text)?.[1]
+  const yaml = /^\ufeff?---[ \t]*\r?\n([^]*?)^---[ \t]*$/m.exec(text)?.[1]
   if (!ours || yaml === undefined) {
     counts.withoutFrontmatter++
     continue
