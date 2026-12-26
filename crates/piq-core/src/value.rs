@@ -108,35 +108,13 @@ pub fn js_number(s: &str) -> Option<f64> {
     s.parse().ok()
 }
 
-/// Formats a number the way `String(number)` does.
-pub fn js_number_to_string(n: f64) -> String {
-    if n.is_nan() {
-        return "NaN".into();
-    }
-    if n.is_infinite() {
-        return if n > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    if n == 0.0 {
-        return "0".into();
-    }
-    let abs = n.abs();
-    if (1e-6..1e21).contains(&abs) {
-        return format!("{n}");
-    }
-    let s = format!("{n:e}");
-    match s.split_once('e') {
-        Some((mantissa, exp)) if !exp.starts_with('-') => format!("{mantissa}e+{exp}"),
-        _ => s,
-    }
-}
-
 impl Value {
     /// Formats the value the way `String(value)` does in JavaScript.
     pub fn to_js_string(&self) -> String {
         match self {
             Value::Null => "null".into(),
             Value::Bool(b) => b.to_string(),
-            Value::Number(n) => js_number_to_string(*n),
+            Value::Number(n) => ryu_js::Buffer::new().format(*n).to_owned(),
             Value::String(s) => s.clone(),
             Value::Array(items) => items
                 .iter()
@@ -191,7 +169,7 @@ impl Value {
                 out.push_str(if *n > 0.0 { "1e999" } else { "-1e999" })
             }
             Value::Number(n) if *n == 0.0 && n.is_sign_negative() => out.push_str("-0"),
-            Value::Number(n) => out.push_str(&js_number_to_string(*n)),
+            Value::Number(n) => out.push_str(ryu_js::Buffer::new().format(*n)),
             Value::String(s) => write_json_string(s, out),
             Value::Array(items) => {
                 write_json_list(out, indent, ['[', ']'], items, |item, out, indent| {
@@ -337,6 +315,19 @@ mod tests {
         assert_eq!(js_number(&format!("0b1{zeros}")), Some(f64::INFINITY));
         assert_eq!(js_number(&format!("0b1{zeros}2")), None);
         assert_eq!(js_number(&format!("0x{zeros}f")), Some(15.0));
+    }
+
+    #[test]
+    fn equally_short_decimals_use_the_even_last_digit() {
+        let step = 2_f64.powi(-17);
+        for (n, text) in [
+            (1.0 + step, "1.0000076293945312"),
+            (1.0 + 3.0 * step, "1.0000228881835938"),
+            (-2_f64.powi(50) - 0.25, "-1125899906842624.2"),
+        ] {
+            assert_eq!(Value::Number(n).to_js_string(), text);
+            assert_eq!(Value::Number(n).to_json(), text);
+        }
     }
 
     #[test]
