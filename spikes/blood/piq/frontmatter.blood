@@ -201,6 +201,9 @@ priv fn read_top_key(s: str, line: Slice, previous: Slice, mut fields: Fields, m
         let colon = skip_space(b, end, line.end)
         if colon < line.end && b[colon] == ':' {
             inline = Slice { start: skip_space(b, colon + 1, line.end), end: line.end }
+            if converted_key(s[line.start..end]) is .Some(name) {
+                return slot_for(mut fields, name)
+            }
             return slot_for(mut fields, s[line.start..end])
         }
     }

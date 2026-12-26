@@ -289,7 +289,7 @@ pub fn split_key(s: str, text: Slice, previous: Slice) -> Option<Key> {
             }
         } else {
             let stop = strip_comment(b, Slice { start, end: previous.end })
-            name = text_of(s, Slice { start, end: stop })
+            name = converted_key(s[start..stop]) ?? text_of(s, Slice { start, end: stop })
         }
     } else if first == '"' || first == '\'' {
         let source = text_of(s, text)
@@ -314,7 +314,7 @@ pub fn split_key(s: str, text: Slice, previous: Slice) -> Option<Key> {
         if strip_comment(b, key) < key.end {
             return .None
         }
-        name = text_of(s, key)
+        name = converted_key(s[key.start..key.end]) ?? text_of(s, key)
         end = colon
     }
     let colon = skip_space(b, end, text.end)
@@ -480,18 +480,34 @@ priv fn push_breaks(mut text: str, blank_lines: u64) {
 }
 
 priv fn scalar(move text: str) -> Value {
+    match move typed_scalar(text) {
+        .Some(value) => value,
+        .None => .Text(move text),
+    }
+}
+
+priv fn typed_scalar(text: str) -> Option<Value> {
     match text {
-        "true" | "True" | "TRUE" => return .Bool(true),
-        "false" | "False" | "FALSE" => return .Bool(false),
-        "null" | "Null" | "NULL" | "~" => return .Null,
+        "true" | "True" | "TRUE" => return .Some(.Bool(true)),
+        "false" | "False" | "FALSE" => return .Some(.Bool(false)),
+        "null" | "Null" | "NULL" | "~" => return .Some(.Null),
         _ => {},
     }
     if js_number(text) is .Some(n) {
         if n.is_finite() {
-            return .Number(n)
+            return .Some(.Number(n))
         }
     }
-    .Text(move text)
+    .None
+}
+
+/// The YAML package uses the scalar's value as the object key. In particular,
+/// an unquoted null key becomes the empty name, while `"null"` stays text.
+pub fn converted_key(text: str) -> Option<str> {
+    match move typed_scalar(text) {
+        .Some(value) => .Some(if value is .Null { "" } else { value.to_js_string() }),
+        .None => .None,
+    }
 }
 
 /// Parses quoted text, `[lists]` and `{maps}`, which can span lines. Each
@@ -582,7 +598,11 @@ priv fn flow_list(s: str, mut flow: Flow, depth: u64) -> Option<Value> {
                 // Both `[a: 1]` and `[? a]` contain a map.
                 let has_value = flow_eat_colon(s, mut flow, quoted)
                 if explicit || has_value {
-                    let name = if item is .Text(text) { text.clone() } else { text_of(s, Slice { start, end }) }
+                    let name = match item {
+                        .Null => "",
+                        .List(_) | .Object(_) => text_of(s, Slice { start, end }),
+                        _ => item.to_js_string(),
+                    }
                     let field: Option<Value> = if has_value { flow_map_value(s, mut flow, depth) } else { .Some(.Null) }
                     match move field {
                         .None => return .None,
@@ -616,7 +636,10 @@ priv fn flow_map(s: str, mut flow: Flow, depth: u64) -> Option<Value> {
         } else if quoted {
             flow_quoted(s, mut flow)
         } else {
-            flow_plain(s, mut flow)
+            match move flow_plain(s, mut flow) {
+                .Some(text) => .Some(converted_key(text) ?? text),
+                .None => .None,
+            }
         }
         match move key {
             .None => return .None,
@@ -703,11 +726,11 @@ priv fn flow_plain(s: str, mut flow: Flow) -> Option<str> {
     if flow.at == start {
         return .None
     }
-    // A numeric key in a list takes its name from this span of source.
-    while flow.at > start && is_line_space(b[flow.at - 1]) {
-        flow.at -= 1
+    let end = flow.at
+    while end > start && is_line_space(b[end - 1]) {
+        end -= 1
     }
-    .Some(fold_lines(s[start..flow.at]))
+    .Some(fold_lines(s[start..end]))
 }
 
 priv fn flow_quoted(s: str, mut flow: Flow) -> Option<str> {
