@@ -1,38 +1,47 @@
 namespace piq
 
-/// Each step adds an exact scan for a value that the full path matcher found.
-/// The directory listing must still reach that file after any such steps.
+/// Each step requires a param that the full path matcher found, or narrows
+/// that requirement to its exact value. The listing must still reach the file.
 priv struct Scans {
     pattern: PathPattern
     path: str
     spans: Vec<Span>
 }
 
-impl verify.Model<u64, u64> for Scans {
-    fn init(_m: Self, mut out: Vec<u64>) {
-        out.push(0)
+@derive(Copy, Eq, Hash)
+priv struct Bindings {
+    required: u64
+    exact: u64
+}
+
+impl verify.Model<Bindings, u64> for Scans {
+    fn init(_m: Self, mut out: Vec<Bindings>) {
+        out.push(Bindings { required: 0, exact: 0 })
     }
 
-    fn actions(m: Self, mask: u64, mut out: Vec<u64>) {
+    fn actions(m: Self, scans: Bindings, mut out: Vec<u64>) {
         for i in 0..m.spans.len() {
-            if !m.spans[i].is_absent() && (mask & (1 << i)) == 0 {
+            if !m.spans[i].is_absent() && (scans.exact & (1 << i)) == 0 {
                 out.push(i)
             }
         }
     }
 
-    fn step(_m: Self, mask: u64, i: u64) -> Option<u64> {
-        .Some(mask | (1 << i))
+    fn step(_m: Self, scans: Bindings, i: u64) -> Option<Bindings> {
+        let bit: u64 = 1 << i
+        .Some(Bindings {
+            required: scans.required | bit,
+            exact: scans.exact | (scans.required & bit),
+        })
     }
 
-    fn check(m: Self, mask: u64, mut broken: Vec<verify.FailureId>) {
+    fn check(m: Self, scans: Bindings, mut broken: Vec<verify.FailureId>) {
         let exact: Vec<Option<str>> = []
         let required: Vec<bool> = []
         for i in 0..m.spans.len() {
             let span = m.spans[i]
-            let scanned = (mask & (1 << i)) != 0
-            required.push(scanned)
-            exact.push(if scanned {
+            required.push((scans.required & (1 << i)) != 0)
+            exact.push(if (scans.exact & (1 << i)) != 0 {
                 .Some(m.path[span.start.to_u64()..span.end.to_u64()].clone())
             } else {
                 .None
@@ -51,7 +60,7 @@ impl verify.Model<u64, u64> for Scans {
                 return
             }
         }
-        broken.push(verify.FailureId.invariant(m.path, .Custom("scan skipped a matching path, mask $mask")))
+        broken.push(verify.FailureId.invariant(m.path, .Custom("scan skipped a matching path, required ${scans.required}, exact ${scans.exact}")))
     }
 }
 
@@ -63,13 +72,21 @@ test "matching scans preserve files with optional segments" {
         ("{a}/<{b}><.md>", "x/.md"),
         ("<{a}/>{b}</.md>", "x/.md"),
         ("{year}/<{month}/>{slug}.md", "2024/01/post.md"),
+        ("{year}/<{month}/>{slug}.md", "2024/post.md"),
     ]
     for (input, path) in cases {
         let pattern = PathPattern.parse(input)?
         let spans: Vec<Span> = []
         assert pattern.captures(path, mut spans)
+        let states: u64 = 1
+        for span in spans {
+            if !span.is_absent() {
+                states *= 3
+            }
+        }
         let model = Scans { pattern, path: path.clone(), spans }
-        let spec = verify.spec<Scans, u64, u64>(move model)
-        let _ = spec.explore(.{ name: input.clone() })
+        let spec = verify.spec<Scans, Bindings, u64>(move model)
+        let space = spec.explore(.{ name: input.clone() })
+        assert space.states_len() == states
     }
 }

@@ -67,7 +67,7 @@ Rust rebuilds with fat LTO, which is slow. The two times do not compare the same
 
 Everything that a query on files needs: path patterns, YAML frontmatter, conditions, search, sorting, `limitBy`, summaries, markdown bodies, and parallel listing and reading.
 
-All 437 cases in `spec/engine/*.json` pass. For 23 queries on the mail archive, with and without a regex in the pattern, the rows were identical to those from Rust.
+All cases in `spec/engine/*.json` pass. For 23 queries on the mail archive, with and without a regex in the pattern, the rows were identical to those from Rust.
 
 Not ported:
 
@@ -82,6 +82,8 @@ Differences from Rust:
 - `Map` in Blood has no protection against keys that are chosen to collide. Rust's `HashMap` has.
 
 ## Run it
+
+`blood test` explores combinations of scans on optional paths, compares integer parsing with direct conversion to binary64 and checks frontmatter fences with generated inputs. To run the fence property with more seeds, use `blood test piq/frontmatter_tests.blood --engine vm --seeds 128` from this directory.
 
 ```bash
 cd spikes/blood
