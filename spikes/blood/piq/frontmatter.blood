@@ -22,9 +22,13 @@ pub fn has_bom(s: [u8]) -> bool {
 
 /// Finds the frontmatter block in the first bytes of a file.
 ///
-/// `searched` is how many bytes an earlier call already covered, so that growing
-/// the buffer does not repeat the search.
-pub fn find_fence(s: [u8], searched: u64) -> Fence {
+/// `searched` is the size of the previous buffer. A fence can end at the
+/// end of the buffer only when the caller has reached the end of the file.
+pub fn find_fence(s: [u8], searched: u64, eof: bool) -> Fence {
+    // A short read can split the BOM or the opening dashes.
+    if !eof && s.len() < 6 {
+        return .Open
+    }
     let bom: u64 = if has_bom(s) { 3 } else { 0 }
     if s.len() < bom + 3 || s[bom] != '-' || s[bom + 1] != '-' || s[bom + 2] != '-' {
         return .Missing
@@ -41,20 +45,35 @@ pub fn find_fence(s: [u8], searched: u64) -> Fence {
     } else {
         return .Malformed
     }
-    // Starting on the opening line's newline also finds an empty block
-    let from = std.num.max(start - 1, if searched > 3 { searched - 3 } else { 0 })
-    let newline = std.bytes.find(s, from, s.len(), b"\n---")
-    if newline == s.len() {
-        return .Open
+    // Recheck the last line in case the read ended in the dashes or their
+    // trailing spaces. The opening newline also starts an empty block's fence.
+    let last = std.bytes.rfind_byte(s[..searched], '\n') ?? 0
+    let from = std.num.max(start - 1, last)
+    while from < s.len() {
+        let newline = std.bytes.find(s, from, s.len(), b"\n---")
+        if newline == s.len() {
+            return .Open
+        }
+        from = newline + 4
+        let body = skip_space(s, from, s.len())
+        // A key such as `---draft` is still part of the YAML.
+        if body == s.len() {
+            if !eof {
+                return .Open
+            }
+        } else if s[body] != '\n' && !(s[body] == '\r' && body + 1 < s.len() && s[body + 1] == '\n') {
+            continue
+        }
+        let end = if newline < start {
+            start
+        } else if newline > start && s[newline - 1] == '\r' {
+            newline - 1
+        } else {
+            newline
+        }
+        return .Closed { start, end, body }
     }
-    let end = if newline < start {
-        start
-    } else if newline > start && s[newline - 1] == '\r' {
-        newline - 1
-    } else {
-        newline
-    }
-    .Closed { start, end, body: newline + 4 }
+    .Open
 }
 
 /// A frontmatter key to read, and its constraints, which all have to match.

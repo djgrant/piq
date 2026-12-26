@@ -1,5 +1,22 @@
 namespace piq
 
+test "a closing fence occupies the whole line" (seed: u64, mut t: std.Tape) {
+    let breaks: Vec<str> = ["\n", "\r\n"]
+    let endings: Vec<str> = ["", " ", "\t", "  \t "]
+    let keys: Vec<str> = ["---title", "----", "---é"]
+    let newline = breaks[t.pick(breaks.len())]
+    let space = endings[t.pick(endings.len())]
+    let key = keys[t.pick(keys.len())]
+    let yaml = "$key: yes${newline}id: 1"
+    let file = "---$space$newline$yaml${newline}---$space${newline}body"
+    let .Closed { start, end, .. } = find_fence(file, 0, true) else {
+        assert false
+        return
+    }
+    assert file[start..end] == yaml
+    assert body_text(file) == "body"
+}
+
 test "a block is found wherever the reads split it" {
     let cases: Vec<(str, Option<str>)> = [
         ("---\na: 1\n---\nbody", .Some("a: 1")),
@@ -9,23 +26,27 @@ test "a block is found wherever the reads split it" {
         ("---\n---\nbody", .Some("")),
         ("--- \r\n---\r\n", .Some("")),
         ("---\n\n---\n", .Some("")),
+        ("---\n---draft: yes\n--- \t\nbody", .Some("---draft: yes")),
+        ("---\r\na: 1\r\n---   \t\r\nbody", .Some("a: 1")),
+        ("---\na: 1\n---  ", .Some("a: 1")),
+        ("---\n---draft: yes\n", .None),
         ("---\na: 1\n--\n", .None),
     ]
     for (text, expected) in cases {
-        let whole = find_fence(text, 0)
+        let whole = find_fence(text, 0, true)
         let block: Option<str> = match whole {
             .Closed { start, end, body } => {
-                assert text[..body].ends_with("\n---")
+                assert text[..body].trim().ends_with("\n---")
                 .Some(text[start..end].clone())
             },
             _ => .None,
         }
         assert block == expected
         let bytes: [u8] = text
-        for split in 7..bytes.len() {
-            let first = find_fence(bytes[..split], 0)
+        for split in 0..=bytes.len() {
+            let first = find_fence(bytes[..split], 0, false)
             if first is .Open {
-                assert find_fence(bytes, split) == whole
+                assert find_fence(bytes, split, true) == whole
             } else {
                 assert first == whole
             }

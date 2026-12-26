@@ -202,7 +202,7 @@ priv fn read_frontmatter(
         let searched = buffer.len()
         // Doubling keeps long frontmatter from needing many reads
         let read = read_more(p, candidate, fd, mut buffer, std.num.max(READ_SIZE, searched))?
-        match find_fence(buffer.view_of(), searched) {
+        match find_fence(buffer.view_of(), searched, read == 0) {
             .Closed { start, end, .. } => return Slice { start, end },
             .Open if read > 0 => {},
             .Open if buffer.len() > 0 => fail p.file_error(candidate, NOT_CLOSED),

@@ -3,7 +3,7 @@ namespace piq
 
 /// Returns the text after the frontmatter, without leading blank lines.
 pub fn body_text(file: [u8]) -> str {
-    let fence = find_fence(file, 0)
+    let fence = find_fence(file, 0, true)
     let start: u64 = if fence is .Closed { body, .. } { body } else if has_bom(file) { 3 } else { 0 }
     while start < file.len() && (file[start] == '\r' || file[start] == '\n') {
         start += 1
