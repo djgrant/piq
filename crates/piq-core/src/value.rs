@@ -1,6 +1,8 @@
 //! Document values, with the conversions and ordering JavaScript gives them.
 
 use crate::Direction;
+use num_bigint::BigUint;
+use num_traits::ToPrimitive;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
 use std::cmp::Ordering;
@@ -80,10 +82,20 @@ pub fn js_number(s: &str) -> Option<f64> {
             _ => 0,
         };
         if radix != 0 {
-            return s[2..].chars().try_fold(0.0, |n, c| {
-                c.to_digit(radix)
-                    .map(|d| n * f64::from(radix) + f64::from(d))
-            });
+            // BigUint also accepts signs and underscores. Validate every digit,
+            // even when the value is already too large for a finite number.
+            let digits = s[2..].trim_start_matches('0');
+            if digits.is_empty() {
+                return Some(0.0);
+            }
+            if !digits.chars().all(|c| c.is_digit(radix)) {
+                return None;
+            }
+            if digits.len() > f64::MAX_EXP as usize {
+                return Some(f64::INFINITY);
+            }
+            // Rounding a prefix can turn a value just above halfway into a tie.
+            return BigUint::parse_bytes(digits.as_bytes(), radix)?.to_f64();
         }
     }
     // Rust also parses "inf" and "nan", which JavaScript does not
@@ -317,7 +329,15 @@ pub fn compare_present<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{compare_str, Value};
+    use super::{compare_str, js_number, Value};
+
+    #[test]
+    fn overflowing_integers_still_need_valid_digits() {
+        let zeros = "0".repeat(1024);
+        assert_eq!(js_number(&format!("0b1{zeros}")), Some(f64::INFINITY));
+        assert_eq!(js_number(&format!("0b1{zeros}2")), None);
+        assert_eq!(js_number(&format!("0x{zeros}f")), Some(15.0));
+    }
 
     #[test]
     fn json_keeps_every_value() {
