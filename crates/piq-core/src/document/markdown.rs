@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 /// Returns the text after the frontmatter, without leading blank lines.
 pub fn body_text(file: &[u8]) -> String {
-    let start = match find_fence(file, 0) {
+    let start = match find_fence(file, 0, true) {
         Fence::Closed { body, .. } => body,
         _ if file.starts_with(b"\xef\xbb\xbf") => 3,
         _ => 0,

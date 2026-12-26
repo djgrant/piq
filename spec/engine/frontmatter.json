@@ -1347,5 +1347,73 @@
         "frontmatter.bin": "0b1_0"
       }
     ]
+  },
+  {
+    "name": "a key that starts with three dashes does not close the frontmatter",
+    "files": {
+      "a.md": "---\n---draft: yes\ntitle: Hello\n---\nBody"
+    },
+    "collection": {
+      "path": "{slug}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "select": [
+        "frontmatter.*",
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.---draft": "yes",
+        "frontmatter.title": "Hello",
+        "body.raw": "Body"
+      }
+    ]
+  },
+  {
+    "name": "the body omits spaces and tabs on the closing fence",
+    "files": {
+      "a.md": "---\r\ntitle: Hello\r\n--- \t\r\n\r\n  Indented",
+      "b.md": "---\n---  \t"
+    },
+    "collection": {
+      "path": "{slug}.md",
+      "body": [
+        "raw"
+      ]
+    },
+    "query": {
+      "select": [
+        "body.raw"
+      ]
+    },
+    "rows": [
+      {
+        "body.raw": "  Indented"
+      },
+      {
+        "body.raw": ""
+      }
+    ]
+  },
+  {
+    "name": "text after the dashes does not close an unterminated block",
+    "files": {
+      "bad.md": "---\ntitle: Hi\n---draft: yes\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.title"
+      ]
+    },
+    "error": {
+      "file": "bad.md"
+    }
   }
 ]

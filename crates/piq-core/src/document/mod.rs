@@ -10,7 +10,7 @@ use frontmatter::{find_fence, AllKeys, Fence};
 /// Returns a document's frontmatter fields as an object, or `None` when the
 /// document has no frontmatter.
 pub fn parse_frontmatter(text: &str) -> Result<Option<Value>, Error> {
-    match find_fence(text.as_bytes(), 0) {
+    match find_fence(text.as_bytes(), 0, true) {
         Fence::Closed { start, end, .. } => {
             let mut fields = AllKeys::default();
             frontmatter::parse(&text[start..end], &mut fields);

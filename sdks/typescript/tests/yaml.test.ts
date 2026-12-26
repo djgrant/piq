@@ -58,7 +58,7 @@ test("agrees with the yaml package on any value", () => {
         }
         const text = document.toString(style as object)
         // A line of dashes would end the frontmatter
-        fc.pre(!/^---/m.test(text))
+        fc.pre(!/^---[ \t]*$/m.test(text))
         // The package does not write every value in a form that keeps it
         const written = parseDocument(text, { logLevel: "silent" })
         // It can also split an emoji over two lines

@@ -25,9 +25,13 @@ pub enum Fence {
 
 /// Finds the frontmatter block in the first bytes of a file.
 ///
-/// `searched` is how many bytes an earlier call already covered, so that
-/// growing the buffer does not repeat the search.
-pub fn find_fence(bytes: &[u8], searched: usize) -> Fence {
+/// `searched` is the size of the previous buffer. A fence can end at the
+/// end of the buffer only when the caller has reached the end of the file.
+pub fn find_fence(bytes: &[u8], searched: usize, eof: bool) -> Fence {
+    // A short read can split the BOM or the opening dashes.
+    if !eof && bytes.len() < 6 {
+        return Fence::Open;
+    }
     let bom = if bytes.starts_with(b"\xef\xbb\xbf") {
         3
     } else {
@@ -48,24 +52,32 @@ pub fn find_fence(bytes: &[u8], searched: usize) -> Fence {
         [] | [b'\r'] => return Fence::Open,
         _ => return Fence::Malformed,
     };
-    // Starting on the opening line's newline also finds an empty block
-    let from = (start - 1).max(searched.saturating_sub(3));
-    let Some(at) = memmem::find(&bytes[from..], b"\n---") else {
-        return Fence::Open;
-    };
-    let newline = from + at;
-    let end = if newline < start {
-        start
-    } else if newline > start && bytes[newline - 1] == b'\r' {
-        newline - 1
-    } else {
-        newline
-    };
-    Fence::Closed {
-        start,
-        end,
-        body: newline + 4,
+    // Recheck the last line in case the read ended in the dashes or their
+    // trailing spaces. The opening newline also starts an empty block's fence.
+    let last = memchr::memrchr(b'\n', &bytes[..searched]).unwrap_or(0);
+    let from = (start - 1).max(last);
+    for at in memmem::find_iter(&bytes[from..], b"\n---") {
+        let newline = from + at;
+        let mut body = newline + 4;
+        while matches!(bytes.get(body), Some(b' ' | b'\t')) {
+            body += 1;
+        }
+        // A key such as `---draft` is still part of the YAML.
+        match &bytes[body..] {
+            [b'\n', ..] | [b'\r', b'\n', ..] => {}
+            [] if eof => {}
+            _ => continue,
+        }
+        let end = if newline < start {
+            start
+        } else if newline > start && bytes[newline - 1] == b'\r' {
+            newline - 1
+        } else {
+            newline
+        };
+        return Fence::Closed { start, end, body };
     }
+    Fence::Open
 }
 
 /// Receives keys as [`parse`] finds them.
@@ -198,22 +210,31 @@ mod tests {
             ("---\n---\nbody", Some("")),
             ("--- \r\n---\r\n", Some("")),
             ("---\n\n---\n", Some("")),
+            ("---\n---draft: yes\n--- \t\nbody", Some("---draft: yes")),
+            ("---\r\na: 1\r\n---   \t\r\nbody", Some("a: 1")),
+            ("---\na: 1\n---  ", Some("a: 1")),
+            ("---\n---draft: yes\n", None),
             ("---\na: 1\n--\n", None),
         ];
         for (text, expected) in cases {
-            let whole = find_fence(text.as_bytes(), 0);
+            let whole = find_fence(text.as_bytes(), 0, true);
             let block = match whole {
                 Fence::Closed { start, end, body } => {
-                    assert!(text[..body].ends_with("\n---"), "{text:?}");
+                    assert!(
+                        text[..body]
+                            .trim_end_matches([' ', '\t'])
+                            .ends_with("\n---"),
+                        "{text:?}"
+                    );
                     Some(&text[start..end])
                 }
                 _ => None,
             };
             assert_eq!(block, expected, "{text:?}");
-            for split in 7..text.len() {
-                let first = find_fence(&text.as_bytes()[..split], 0);
+            for split in 0..=text.len() {
+                let first = find_fence(&text.as_bytes()[..split], 0, false);
                 if first == Fence::Open {
-                    let second = find_fence(text.as_bytes(), split);
+                    let second = find_fence(text.as_bytes(), split, true);
                     assert_eq!(second, whole, "{text:?} read in two parts at {split}");
                 } else {
                     assert_eq!(first, whole, "{text:?} cut at {split}");
