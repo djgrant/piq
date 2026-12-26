@@ -247,6 +247,7 @@ fn scans_only_rule_out_folders_before_the_first_optional_segment() {
         ("{year}/<{month}/>{slug}.md", &year, (2, 3)),
         ("{year}/<{month}/>{slug}.md", &month, (1, 6)),
         ("{year}/<{month}/>{slug}.md", &exact, (1, 4)),
+        ("{year}/<{month}/>{slug}<.md>", &exact, (1, 4)),
         ("{year}/{month}< x>/{slug}.md", &month, (1, 6)),
         ("<{lang}/>{year}/{month}/{slug}.md", &year, (1, 6)),
         ("{year}/{month}/{slug}<.md>", &month, (1, 4)),
