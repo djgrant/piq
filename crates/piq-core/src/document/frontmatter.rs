@@ -1,6 +1,6 @@
 //! Frontmatter location, and its top-level keys.
 
-use super::yaml::{is_empty, is_item, parse_value, split_key, Line};
+use super::yaml::{is_empty, is_explicit, is_item, parse_value, split_key, Line};
 use crate::Value;
 use memchr::memmem;
 use std::borrow::Cow;
@@ -120,7 +120,7 @@ impl Visitor for AllKeys {
 
 /// Splits a line without indent into a key and its value. Unlike YAML, this
 /// accepts `key:value`.
-fn split_top_key(line: &str) -> Option<(Cow<'_, str>, &str)> {
+fn split_top_key<'a>(line: &'a str, previous: &'a str) -> Option<(Cow<'a, str>, &'a str)> {
     let first = *line.as_bytes().first()?;
     if first.is_ascii_alphabetic() || first == b'_' {
         let is_name = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
@@ -134,7 +134,7 @@ fn split_top_key(line: &str) -> Option<(Cow<'_, str>, &str)> {
     if matches!(first, b' ' | b'\t') || is_item(line) {
         return None;
     }
-    split_key(line)
+    split_key(line, previous)
 }
 
 /// A key being read. Keys that the visitor ignores have no pending value.
@@ -166,13 +166,18 @@ pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
     };
     // All of the keys can have the same indent
     let mut base = None;
+    let mut previous = "";
     for line in yaml.split('\n') {
         let mut line = line.strip_suffix('\r').unwrap_or(line);
         let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
         if base.is_none() && !is_empty(&line[indent..]) {
             base = Some(indent);
         }
-        line = &line[indent.min(base.unwrap_or(0))..];
+        if is_explicit(previous) && line[indent..].starts_with(':') {
+            line = &line[indent..];
+        } else {
+            line = &line[indent.min(base.unwrap_or(0))..];
+        }
         if let Some(pending) = &mut pending {
             if continues(line, pending.inline) {
                 pending.rest.push(Line::new(line));
@@ -185,13 +190,14 @@ pub fn parse(yaml: &str, visitor: &mut impl Visitor) {
         if visitor.done() {
             return;
         }
-        pending = split_top_key(line).and_then(|(key, inline)| {
+        pending = split_top_key(line, previous).and_then(|(key, inline)| {
             Some(Pending {
                 slot: visitor.slot(&key)?,
                 inline,
                 rest: vec![],
             })
         });
+        previous = line;
     }
     store(pending, visitor);
 }

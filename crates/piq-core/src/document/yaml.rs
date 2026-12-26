@@ -100,7 +100,7 @@ fn parse_block(lines: &[Line], parent: usize, depth: usize) -> Option<Value> {
     if first.is_item() {
         return Some(parse_list(lines, depth));
     }
-    if split_key(first.text).is_some() {
+    if starts_map(first.text) {
         return Some(parse_map(lines, depth));
     }
     parse_value(first.text, &lines[1..], parent, depth + 1)
@@ -126,7 +126,7 @@ fn parse_list(mut lines: &[Line], depth: usize) -> Value {
         }
         let (rest, next) = below.split_at(nested(below, line.indent));
         let text = line.text[1..].trim_start_matches(is_space);
-        let value = if is_item(text) || split_key(text).is_some() {
+        let value = if is_item(text) || starts_map(text) {
             // `- a: 1` and `- - 1` start a map or list on the item's line
             let mut inner = vec![Line {
                 raw: text,
@@ -146,24 +146,36 @@ fn parse_list(mut lines: &[Line], depth: usize) -> Value {
 
 fn parse_map(mut lines: &[Line], depth: usize) -> Value {
     let mut fields: Vec<(String, Value)> = vec![];
+    let mut previous = Line::new("");
     while let Some((line, below)) = lines.split_first() {
-        let Some((key, inline)) = split_key(line.text).filter(|_| !line.is_skipped()) else {
+        if line.is_skipped() {
+            lines = below;
+            continue;
+        }
+        let above = std::mem::replace(&mut previous, *line);
+        let Some((key, inline)) = split_key(line.text, above.text) else {
             lines = below;
             continue;
         };
-        let mut end = nested(below, line.indent);
+        // An explicit key sets the indent even if the colon is farther right.
+        let indent = if line.text.starts_with(':') && is_explicit(above.text) {
+            above.indent
+        } else {
+            line.indent
+        };
+        let mut end = nested(below, indent);
         // A list can start in the same column as its key
         if is_empty(inline) {
             while below
                 .get(end)
-                .is_some_and(|l| l.indent == line.indent && l.is_item())
+                .is_some_and(|l| l.indent == indent && l.is_item())
             {
-                end += 1 + nested(&below[end + 1..], line.indent);
+                end += 1 + nested(&below[end + 1..], indent);
             }
         }
         let (rest, next) = below.split_at(end);
         if !fields.iter().any(|(k, _)| *k == key) {
-            let value = parse_value(inline, rest, line.indent, depth + 1).unwrap_or(Value::Null);
+            let value = parse_value(inline, rest, indent, depth + 1).unwrap_or(Value::Null);
             fields.push((key.into_owned(), value));
         }
         lines = next;
@@ -177,10 +189,32 @@ pub fn is_empty(inline: &str) -> bool {
     inline.is_empty() || inline.starts_with('#')
 }
 
-/// Splits `key: value`.
-pub fn split_key(text: &str) -> Option<(Cow<'_, str>, &str)> {
+pub fn is_explicit(text: &str) -> bool {
+    text == "?" || text.starts_with("? ") || text.starts_with("?\t")
+}
+
+fn starts_map(text: &str) -> bool {
+    is_explicit(text) || split_key(text, "").is_some()
+}
+
+/// Splits `key: value`. In an explicit pair the name is on the previous
+/// non-comment line (`? key`) and this line starts with `:`.
+pub fn split_key<'a>(text: &'a str, previous: &'a str) -> Option<(Cow<'a, str>, &'a str)> {
     let first = *text.as_bytes().first()?;
-    let (key, end) = if matches!(first, b'"' | b'\'') {
+    let (key, end) = if first == b':' && is_explicit(previous) {
+        let name = previous[1..].trim_start_matches(is_space);
+        let key = if name.starts_with(['"', '\'']) {
+            let mut flow = Flow {
+                source: name,
+                at: 0,
+            };
+            let quoted = flow.quoted()?;
+            flow.at_end().then_some(Cow::Owned(quoted))?
+        } else {
+            Cow::Borrowed(strip_comment(name))
+        };
+        (key, 0)
+    } else if matches!(first, b'"' | b'\'') {
         let mut flow = Flow {
             source: text,
             at: 0,
@@ -188,8 +222,7 @@ pub fn split_key(text: &str) -> Option<(Cow<'_, str>, &str)> {
         let key = flow.quoted()?;
         (Cow::Owned(key), flow.at)
     } else {
-        let is_explicit = text == "?" || text.starts_with("? ");
-        if is_explicit || b"[]{},#&*!|>%@`".contains(&first) {
+        if is_explicit(text) || b"[]{},#&*!|>%@`".contains(&first) {
             return None;
         }
         let colon = text
