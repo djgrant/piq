@@ -744,5 +744,98 @@
         "params.b": "t.md"
       }
     ]
+  },
+  {
+    "name": "a regex can span directories when a literal folder is omitted",
+    "files": {
+      "posts/a/b/story.md": "",
+      "posts/a/story.md": "",
+      "archive/posts/c/item.md": "",
+      "posts/a/b/c/deep.md": "",
+      "posts/.hidden/secret.md": "",
+      "posts/a/.hidden/private.md": ""
+    },
+    "collection": {
+      "path": "<archive/>posts/{section:.+}/{slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.section",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.section": "c",
+        "params.slug": "item"
+      },
+      {
+        "params.section": "a/b",
+        "params.slug": "story"
+      },
+      {
+        "params.section": "a",
+        "params.slug": "story"
+      }
+    ]
+  },
+  {
+    "name": "a regex can take just one of two omitted directories",
+    "files": {
+      "a/b/name.md": "",
+      "a/b/c/name.md": "",
+      "a/b/c/d/o.md": ""
+    },
+    "collection": {
+      "path": "{section:.+}</{x}/{y}>/{slug}.md"
+    },
+    "query": {
+      "select": [
+        "params.section"
+      ],
+      "scan": {
+        "section": {
+          "contains": "/"
+        }
+      }
+    },
+    "rows": [
+      {
+        "params.section": "a/b/c"
+      },
+      {
+        "params.section": "a/b"
+      }
+    ]
+  },
+  {
+    "name": "two regexes can span directories on either side of a literal hidden folder",
+    "files": {
+      "a/b/.cache/c/d/one.md": "",
+      "a/.cache/c/two.md": "",
+      "a/b/.cache/c/.hidden/no.md": "",
+      "a/b/.hidden/c/d/no.md": ""
+    },
+    "collection": {
+      "path": "{root:.+}/.cache/{branch:.+}</{x}/{y}>/{slug}.md"
+    },
+    "query": {
+      "scan": {
+        "root": "a/b",
+        "branch": "c/d"
+      },
+      "select": [
+        "params.root",
+        "params.branch",
+        "params.slug"
+      ]
+    },
+    "rows": [
+      {
+        "params.root": "a/b",
+        "params.branch": "c/d",
+        "params.slug": "one"
+      }
+    ]
   }
 ]

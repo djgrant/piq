@@ -8,6 +8,7 @@
 
 mod damaged;
 mod generate;
+mod paths;
 mod records;
 mod reference;
 
@@ -169,8 +170,11 @@ proptest! {
             let values: Vec<_> = input.iter()
                 .filter_map(|(k, n)| (*k == key).then_some(*n))
                 .collect();
+            if values.len() <= 1 {
+                return None;
+            }
             let sum = values.iter().sum::<i32>();
-            (values.len() > 1).then(|| (key, values.len(), sum, sum as f64 / values.len() as f64))
+            Some((key, values.len(), sum, sum as f64 / values.len() as f64))
         }).collect();
         let rows: Vec<Row> = serde_json::from_str(&result).unwrap();
         prop_assert_eq!(rows.len(), expected.len());
