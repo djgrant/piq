@@ -2752,5 +2752,30 @@
         "params.id": "a"
       }
     ]
+  },
+  {
+    "name": "a numeric scan rounds a hexadecimal param once at the range boundary",
+    "files": {
+      "0x200000000000010-a.md": "",
+      "0x200000000000011-b.md": ""
+    },
+    "collection": {
+      "path": "{n}-{id}.md"
+    },
+    "query": {
+      "scan": {
+        "n": {
+          "gt": 144115188075855870
+        }
+      },
+      "select": [
+        "params.id"
+      ]
+    },
+    "rows": [
+      {
+        "params.id": "b"
+      }
+    ]
   }
 ]

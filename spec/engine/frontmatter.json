@@ -1301,5 +1301,51 @@
         }
       }
     ]
+  },
+  {
+    "name": "binary, octal and hexadecimal integers round only after the last digit",
+    "files": {
+      "a.md": "---\nhex: 0x200000000000011\noct: 0o10000000000000000021\nbin: 0b1000000000000000000000000000000000000000000000000000010001\nwide: 0x40000000000002000000001\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.hex",
+        "frontmatter.oct",
+        "frontmatter.bin",
+        "frontmatter.wide"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.hex": 144115188075855900,
+        "frontmatter.oct": 144115188075855900,
+        "frontmatter.bin": 144115188075855900,
+        "frontmatter.wide": 1.2379400392853805e+27
+      }
+    ]
+  },
+  {
+    "name": "signs and separators after a radix prefix are text",
+    "files": {
+      "a.md": "---\nhex: 0x+1\noct: 0o-1\nbin: 0b1_0\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.*"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.hex": "0x+1",
+        "frontmatter.oct": "0o-1",
+        "frontmatter.bin": "0b1_0"
+      }
+    ]
   }
 ]
