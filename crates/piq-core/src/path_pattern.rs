@@ -230,13 +230,22 @@ impl PathPattern {
     }
 
     fn can_list_hidden(&self) -> bool {
-        self.chunks.iter().any(|chunk| {
-            matches!(chunk.parts.first(), Some(Part::Literal(s)) if s.starts_with('.'))
-                || chunk
-                    .parts
-                    .iter()
-                    .any(|p| matches!(p, Part::Literal(s) if s.contains("/.")))
-        })
+        let mut at_start = true;
+        for chunk in &self.chunks {
+            let skipped = chunk.optional && at_start;
+            for part in &chunk.parts {
+                if let Part::Literal(s) = part {
+                    if (at_start && s.starts_with('.')) || s.contains("/.") {
+                        return true;
+                    }
+                    at_start = s.ends_with('/');
+                } else {
+                    at_start = false;
+                }
+            }
+            at_start |= skipped;
+        }
+        false
     }
 
     /// Returns patterns that match the paths of directories, which end in `/`.
