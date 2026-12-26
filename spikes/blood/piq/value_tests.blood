@@ -25,6 +25,31 @@ test "numbers are read as JavaScript reads them" {
     }
 }
 
+test "prefixed integers round like a direct conversion to binary64" {
+    let bases: Vec<(str, u32)> = [("0b", 2), ("0o", 8), ("0x", 16)]
+    for (prefix, radix) in bases {
+        verify.compare<u64, u64>(
+            .{ name: prefix.clone(), seed: 42, trials: 512 },
+            |mut t: std.Tape| -> u64 { t.draw<u64>() },
+            |n: u64| -> u64 {
+                let text = std.bigint.BigInt.from_u64(n).to_str_radix(radix)
+                (js_number("$prefix$text") ?? std.f64.NAN).to_bits()
+            },
+            |n: u64| -> u64 { n.to_f64().to_bits() },
+        )
+    }
+}
+
+test "overflowing integers still need valid digits" {
+    let zeros = ""
+    for _ in 0..1024 {
+        zeros.push("0")
+    }
+    assert js_number("0b1$zeros") == .Some(std.f64.INFINITY)
+    assert js_number("0b1${zeros}2") is .None
+    assert js_number("0x${zeros}f") == .Some(15.0)
+}
+
 test "JSON keeps every value" {
     assert Value.Number(-0.0).to_json() == "-0"
     assert Value.Number(std.f64.INFINITY).to_json() == "1e999"

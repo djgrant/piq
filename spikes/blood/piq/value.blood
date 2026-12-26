@@ -107,7 +107,8 @@ pub fn js_trim(s: str) -> view str {
 
 /// Converts text the way `Number(text)` does, apart from `Infinity`. Returns
 /// `.None` when it is not a number.
-pub fn js_number(s: [u8]) -> Option<f64> {
+pub fn js_number(text: str) -> Option<f64> {
+    let s: [u8] = text
     if s.len() == 0 {
         return .None
     }
@@ -124,15 +125,26 @@ pub fn js_number(s: [u8]) -> Option<f64> {
             _ => 0,
         }
         if radix != 0 {
-            let n: f64 = 0.0
-            for i in 2..s.len() {
-                let digit = hex_value(s[i])
-                if digit >= radix {
+            let start: u64 = 2
+            while start < s.len() && s[start] == '0' {
+                start += 1
+            }
+            if start == s.len() {
+                return .Some(0.0)
+            }
+            // BigInt also accepts signs. Validate every digit, even when the
+            // value is already too large for a finite number.
+            for i in start..s.len() {
+                if hex_value(s[i]) >= radix {
                     return .None
                 }
-                n = n * radix.to_f64() + digit.to_f64()
             }
-            return .Some(n)
+            if s.len() - start > 1024 {
+                return .Some(std.f64.INFINITY)
+            }
+            // Rounding a prefix can turn a value just above halfway into a tie.
+            let n = std.bigint.BigInt.parse_radix(text[start..], radix) catch { std.Malformed { .. } => return .None }
+            return .Some(n.to_f64())
         }
     }
     // Blood also parses "inf" and "nan", which JavaScript does not
