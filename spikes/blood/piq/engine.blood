@@ -325,7 +325,7 @@ priv fn run_summary(
         let start: u64 = 0
         while start < candidates.len() {
             let end = std.num.min(start + 512, candidates.len())
-            add_range(p, needs_of, candidates, start, end, mut found.documents, mut stats)?
+            add_range(p, needs_of, candidates, start, end, 0, mut found.documents, mut stats)?
             start = end
             if summary.is_global_count() {
                 groups.add_count(found.documents.len())
@@ -533,11 +533,7 @@ priv fn read_documents(
         }
 
         let new = found.documents.len()
-        let read_from = if needs_of.reads_files { start + skipped } else { end }
-        for candidate in start..read_from {
-            found.documents.push(Document { candidate, contents: Contents {} })
-        }
-        add_range(p, needs_of, candidates, read_from, end, mut found.documents, mut stats)?
+        add_range(p, needs_of, candidates, start, end, skipped, mut found.documents, mut stats)?
         if can_stop_early && !p.limit_fields.is_empty() {
             find_firsts(p, new, candidates, mut found)
         }
@@ -608,21 +604,26 @@ priv struct ReadPart {
     results: Vec<ReadResult>
 }
 
-/// Reads the candidates `start..end`, and adds those that pass the filter and the
-/// search to `documents`, in the same order.
+/// Adds candidates in order. The offset can skip the first `skipped` files.
+/// Queries that use only paths, including summaries, need no file contents.
 priv fn add_range(
     p: Plan,
     needs_of: Needs,
     candidates: Vec<Candidate>,
     start: u64,
     end: u64,
+    skipped: u64,
     mut documents: Vec<Document>,
     mut stats: Stats,
 )
     needs { std.os.Libc, std.tasks.Tasks }
     fails { Error }
 {
-    let batch: Vec<u64> = [i for i in start..end]
+    let read_from = if needs_of.reads_files { start + skipped } else { end }
+    for candidate in start..read_from {
+        documents.push(Document { candidate, contents: Contents {} })
+    }
+    let batch: Vec<u64> = [i for i in read_from..end]
     read_batch(p, needs_of, batch, candidates, mut documents, mut stats)?
 }
 

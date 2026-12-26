@@ -1,0 +1,17 @@
+namespace piq
+
+test "a summary of path params never opens a document" {
+    provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        for name in ["a-1.md", "a-2.md", "b-1.md"] {
+            std.sys.Fs.write(dir.join(name), [])?
+        }
+        let collection = Collection { base: dir.path().clone(), path: "{group}-{id}.md" }
+        let query = Query { group_by: ["params.group"], aggregates: [.Count, .Min("params.id")] }
+        let plan = Plan.new("/", collection, query)?
+        let outcome = plan.run()?
+        assert outcome.rows.rows.len() == 2
+        assert outcome.stats.opened == 0
+    }
+}
