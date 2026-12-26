@@ -211,7 +211,7 @@ pub fn split_key<'a>(text: &'a str, previous: &'a str) -> Option<(Cow<'a, str>, 
             let quoted = flow.quoted()?;
             flow.at_end().then_some(Cow::Owned(quoted))?
         } else {
-            Cow::Borrowed(strip_comment(name))
+            plain_key(Cow::Borrowed(strip_comment(name)))
         };
         (key, 0)
     } else if matches!(first, b'"' | b'\'') {
@@ -233,7 +233,7 @@ pub fn split_key<'a>(text: &'a str, previous: &'a str) -> Option<(Cow<'a, str>, 
         if strip_comment(key).len() < key.len() {
             return None;
         }
-        (Cow::Borrowed(key), colon)
+        (plain_key(Cow::Borrowed(key)), colon)
     };
     let rest = text[end..].trim_start_matches(is_space).strip_prefix(':')?;
     if !(rest.is_empty() || rest.starts_with(is_space)) {
@@ -359,13 +359,25 @@ fn push_breaks(text: &mut String, blank_lines: usize) {
 }
 
 fn scalar(text: &str) -> Value {
+    typed_scalar(text).unwrap_or_else(|| Value::String(text.to_owned()))
+}
+
+fn typed_scalar(text: &str) -> Option<Value> {
     match text {
-        "true" | "True" | "TRUE" => Value::Bool(true),
-        "false" | "False" | "FALSE" => Value::Bool(false),
-        "null" | "Null" | "NULL" | "~" => Value::Null,
-        _ => js_number(text)
-            .filter(|n| n.is_finite())
-            .map_or_else(|| Value::String(text.to_owned()), Value::Number),
+        "true" | "True" | "TRUE" => Some(Value::Bool(true)),
+        "false" | "False" | "FALSE" => Some(Value::Bool(false)),
+        "null" | "Null" | "NULL" | "~" => Some(Value::Null),
+        _ => js_number(text).filter(|n| n.is_finite()).map(Value::Number),
+    }
+}
+
+/// The YAML package uses the scalar's value as the object key. In particular,
+/// an unquoted null key becomes the empty name, while `"null"` stays text.
+pub fn plain_key(text: Cow<'_, str>) -> Cow<'_, str> {
+    match typed_scalar(&text) {
+        Some(Value::Null) => Cow::Borrowed(""),
+        Some(value) => Cow::Owned(value.to_js_string()),
+        None => text,
     }
 }
 
@@ -445,7 +457,9 @@ impl<'a> Flow<'a> {
             if explicit || has_value {
                 let key = match item {
                     Value::String(key) => key,
-                    _ => self.source[start..end].to_owned(),
+                    Value::Null => String::new(),
+                    Value::Bool(_) | Value::Number(_) => item.to_js_string(),
+                    Value::Array(_) | Value::Object(_) => self.source[start..end].to_owned(),
                 };
                 let value = if has_value {
                     self.map_value(depth)?
@@ -477,7 +491,7 @@ impl<'a> Flow<'a> {
             } else if quoted {
                 self.quoted()?
             } else {
-                self.plain()?
+                plain_key(Cow::Owned(self.plain()?)).into_owned()
             };
             self.skip();
             let value = if self.eat_colon(quoted) {
@@ -547,10 +561,8 @@ impl<'a> Flow<'a> {
                 _ => self.at += 1,
             }
         }
-        // A numeric key in a list takes its name from this span of source.
-        let text = self.source[start..self.at].trim_end_matches([' ', '\t', '\n', '\r']);
-        self.at = start + text.len();
-        (!text.is_empty()).then(|| fold_lines(text))
+        let text = &self.source[start..self.at];
+        (!text.is_empty()).then(|| fold_lines(text.trim_end_matches([' ', '\t', '\n', '\r'])))
     }
 
     fn quoted(&mut self) -> Option<String> {

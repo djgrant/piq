@@ -42,7 +42,8 @@ Some rules apply to every case:
 - Frontmatter is YAML. Valid YAML gives the values of the YAML 1.2 core schema, with these differences: anchors, aliases and tags are text, infinity is text, every number form of JavaScript's `Number()` is a number, and a top-level key with no value is missing. Text that is not valid YAML, such as `title: @sveltejs/kit`, is a string.
 - Missing and null values sort last in both directions.
 - In a document query, a field that a document lacks is absent from the row. A field that is null is `null`.
-- A repeated frontmatter key keeps its first value.
+- An unquoted scalar key uses its YAML value as the field name. Numbers and booleans use JavaScript's string form and null becomes the empty name. Quote a key to keep its spelling, as in `"007": value`.
+- A repeated frontmatter key keeps its first value. This also applies when different spellings give the same name, such as `007` and `7`.
 - Numbers sort before all other values, which sort as text. Text sorts by UTF-16 code unit, as JavaScript compares it.
 - `scan` and `filter` follow the rules in [Filters](#filters) and [Groups](#groups), and `search` those in [Search](#search).
 - `limitBy` follows the rules in [Per-group limits](#per-group-limits), and `offset` and `limit` those in [Offset and limit](#offset-and-limit).

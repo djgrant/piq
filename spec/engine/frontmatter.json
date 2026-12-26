@@ -1622,5 +1622,79 @@
         "frontmatter.next": "yes"
       }
     ]
+  },
+  {
+    "name": "turns scalar keys into field names and preserves quoted keys",
+    "files": {
+      "a.md": "---\n0x10: hex\n\"0x10\": text\nTrue: yes\n'True': literal\n? 007\n: leading\n7: later\n\"007\": quoted\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.7",
+        "frontmatter.16",
+        "frontmatter.0x10",
+        "frontmatter.true",
+        "frontmatter.True",
+        "frontmatter.007"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.7": "leading",
+        "frontmatter.16": "hex",
+        "frontmatter.0x10": "text",
+        "frontmatter.true": "yes",
+        "frontmatter.True": "literal",
+        "frontmatter.007": "quoted"
+      }
+    ]
+  },
+  {
+    "name": "applies scalar key rules in nested maps and lists",
+    "files": {
+      "a.md": "---\nnested:\n  ~: empty\n  \"null\": text\n  -0: zero\n  False: no\nmap: {1e2: hundred, NULL: empty, \"TRUE\": text}\npairs: [null: x, TRUE : y, ? 0o17 : z, \"0o17\" : text]\n---\n"
+    },
+    "collection": {
+      "path": "{slug}.md"
+    },
+    "query": {
+      "select": [
+        "frontmatter.nested",
+        "frontmatter.map",
+        "frontmatter.pairs"
+      ]
+    },
+    "rows": [
+      {
+        "frontmatter.nested": {
+          "0": "zero",
+          "": "empty",
+          "null": "text",
+          "false": "no"
+        },
+        "frontmatter.map": {
+          "100": "hundred",
+          "": "empty",
+          "TRUE": "text"
+        },
+        "frontmatter.pairs": [
+          {
+            "": "x"
+          },
+          {
+            "true": "y"
+          },
+          {
+            "15": "z"
+          },
+          {
+            "0o17": "text"
+          }
+        ]
+      }
+    ]
   }
 ]
