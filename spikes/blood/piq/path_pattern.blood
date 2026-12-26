@@ -215,19 +215,39 @@ priv fn starts_with_at(bytes: [u8], at: u64, prefix: [u8]) -> bool {
 /// segments. `exact` gives params whose value is already known, and `required`
 /// marks params the path must have.
 pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: Vec<bool>) -> Vec<Vec<Segment>> {
+    // A regex can take the place of an optional directory. A hidden file
+    // can also be listed by the variant that spells out its dot, but match
+    // another variant. In both cases the scan can only rule out depths.
+    let by_name = !required.contains(true) || !p.chunks.any({ c => c.optional })
+        || (names_decide_params(p.chunks) && !can_list_hidden(p.chunks))
+    let min_segments: u64 = 1
     let variants: Vec<Vec<Token>> = [[]]
     for chunk in p.chunks {
         let tokens: Vec<Token> = []
-        let omittable = chunk.optional
+        let needed = !chunk.optional
+        let slashes: u64 = 0
         for part in chunk.parts {
             match part {
-                .Literal(text) => tokens.push(.Fixed(text.clone())),
+                .Literal(text) => {
+                    if !by_name {
+                        for i in 0..text.len() {
+                            if text.byte(i) == '/' {
+                                slashes += 1
+                            }
+                        }
+                    }
+                    tokens.push(.Fixed(text.clone()))
+                },
                 .Param { index, .. } => {
-                    tokens.push(if exact[index] is .Some(value) { .Exact(value.clone()) } else { .Any })
-                    omittable = omittable && !required[index]
+                    tokens.push(if by_name && exact[index] is .Some(value) { .Exact(value.clone()) } else { .Any })
+                    needed = needed || required[index]
                 },
             }
         }
+        if needed {
+            min_segments += slashes
+        }
+        let omittable = chunk.optional && (!by_name || !needed)
         let omitted: Vec<Vec<Token>> = if omittable { variants.clone() } else { [] }
         for variant in mut variants {
             variant.append_cloned(tokens)
@@ -237,11 +257,22 @@ pub fn PathPattern.variants(p: PathPattern, exact: Vec<Option<str>>, required: V
     let result: Vec<Vec<Segment>> = []
     for variant in variants {
         let segments = split_segments(variant)
-        if !result.contains(segments) {
+        if segments.len() >= min_segments && !result.contains(segments) {
             result.push(move segments)
         }
     }
     result
+}
+
+priv fn can_list_hidden(chunks: Vec<Chunk>) -> bool {
+    for chunk in chunks {
+        for i in 0..chunk.parts.len() {
+            if chunk.parts[i] is .Literal(s) && ((i == 0 && s.starts_with(".")) || s.contains("/.")) {
+                return true
+            }
+        }
+    }
+    false
 }
 
 /// Returns patterns that match the paths of directories, which end in `/`. The

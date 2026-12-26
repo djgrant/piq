@@ -1,0 +1,75 @@
+namespace piq
+
+/// Each step adds an exact scan for a value that the full path matcher found.
+/// The directory listing must still reach that file after any such steps.
+priv struct Scans {
+    pattern: PathPattern
+    path: str
+    spans: Vec<Span>
+}
+
+impl verify.Model<u64, u64> for Scans {
+    fn init(_m: Self, mut out: Vec<u64>) {
+        out.push(0)
+    }
+
+    fn actions(m: Self, mask: u64, mut out: Vec<u64>) {
+        for i in 0..m.spans.len() {
+            if !m.spans[i].is_absent() && (mask & (1 << i)) == 0 {
+                out.push(i)
+            }
+        }
+    }
+
+    fn step(_m: Self, mask: u64, i: u64) -> Option<u64> {
+        .Some(mask | (1 << i))
+    }
+
+    fn check(m: Self, mask: u64, mut broken: Vec<verify.FailureId>) {
+        let exact: Vec<Option<str>> = []
+        let required: Vec<bool> = []
+        for i in 0..m.spans.len() {
+            let span = m.spans[i]
+            let scanned = (mask & (1 << i)) != 0
+            required.push(scanned)
+            exact.push(if scanned {
+                .Some(m.path[span.start.to_u64()..span.end.to_u64()].clone())
+            } else {
+                .None
+            })
+        }
+        let names = m.path.split("/")
+        for variant in m.pattern.variants(exact, required) {
+            if variant.len() != names.len() {
+                continue
+            }
+            let listed = true
+            for i in 0..names.len() {
+                listed = listed && variant[i].may_match(names[i])
+            }
+            if listed {
+                return
+            }
+        }
+        broken.push(verify.FailureId.invariant(m.path, .Custom("scan skipped a matching path, mask $mask")))
+    }
+}
+
+test "matching scans preserve files with optional segments" {
+    let cases: Vec<(str, str)> = [
+        ("{a:.+}</{b}>/{slug}.md", "x/y/z.md"),
+        ("{a:[a-z/]+}</{b}></{x}/{y}>/{slug}.md", "p/q/1/s.md"),
+        ("{a}/<{n:[0-9]*}>.md", "x/.md"),
+        ("{a}/<{b}><.md>", "x/.md"),
+        ("<{a}/>{b}</.md>", "x/.md"),
+        ("{year}/<{month}/>{slug}.md", "2024/01/post.md"),
+    ]
+    for (input, path) in cases {
+        let pattern = PathPattern.parse(input)?
+        let spans: Vec<Span> = []
+        assert pattern.captures(path, mut spans)
+        let model = Scans { pattern, path: path.clone(), spans }
+        let spec = verify.spec<Scans, u64, u64>(move model)
+        let _ = spec.explore(.{ name: input.clone() })
+    }
+}

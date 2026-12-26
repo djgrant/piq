@@ -15,4 +15,5 @@ Package {
     ]
     // For `std.os.list_dir`, which does not sort the names as `Fs.list` does
     ffi: Ffi {}
+    test_deps: [Dep { name: "verify", source: .Blood }]
 }
