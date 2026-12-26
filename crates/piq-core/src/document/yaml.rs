@@ -397,18 +397,29 @@ impl<'a> Flow<'a> {
             if self.eat(b']') {
                 return Some(Value::Array(items));
             }
+            let (explicit, empty) = self.key_prefix();
             let start = self.at;
             let quoted = matches!(self.peek(), Some(b'"' | b'\''));
-            let mut item = self.value(depth + 1)?;
+            let mut item = if empty {
+                Value::String(String::new())
+            } else {
+                self.value(depth + 1)?
+            };
             let end = self.at;
             self.skip();
-            // `[a: 1]` is a list with a map in it
-            if self.eat_colon(quoted) {
+            // Both `[a: 1]` and `[? a]` contain a map.
+            let has_value = self.eat_colon(quoted);
+            if explicit || has_value {
                 let key = match item {
                     Value::String(key) => key,
                     _ => self.source[start..end].to_owned(),
                 };
-                item = Value::Object(vec![(key, self.map_value(depth)?)]);
+                let value = if has_value {
+                    self.map_value(depth)?
+                } else {
+                    Value::Null
+                };
+                item = Value::Object(vec![(key, value)]);
                 self.skip();
             }
             items.push(item);
@@ -423,14 +434,14 @@ impl<'a> Flow<'a> {
         let mut fields: Vec<(String, Value)> = vec![];
         loop {
             self.skip();
-            let quoted = match self.peek()? {
-                b'}' => {
-                    self.at += 1;
-                    return Some(Value::Object(fields));
-                }
-                byte => matches!(byte, b'"' | b'\''),
-            };
-            let key = if quoted {
+            if self.eat(b'}') {
+                return Some(Value::Object(fields));
+            }
+            let (_, empty) = self.key_prefix();
+            let quoted = matches!(self.peek(), Some(b'"' | b'\''));
+            let key = if empty {
+                String::new()
+            } else if quoted {
                 self.quoted()?
             } else {
                 self.plain()?
@@ -449,6 +460,22 @@ impl<'a> Flow<'a> {
                 return None;
             }
         }
+    }
+
+    /// Returns whether the key is explicit and whether it is empty. The `?`
+    /// starts a key in `? name`, but belongs to the name in `?name`.
+    fn key_prefix(&mut self) -> (bool, bool) {
+        let explicit = self.peek() == Some(b'?') && self.ends_plain(self.at);
+        if explicit {
+            self.at += 1;
+            self.skip();
+        }
+        let empty = match self.peek() {
+            Some(b':') => self.ends_plain(self.at),
+            Some(b',' | b']' | b'}') => explicit,
+            _ => false,
+        };
+        (explicit, empty)
     }
 
     /// Skips the colon after a key. Only a quoted key can have a value right
@@ -487,8 +514,10 @@ impl<'a> Flow<'a> {
                 _ => self.at += 1,
             }
         }
-        let text = &self.source[start..self.at];
-        (!text.is_empty()).then(|| fold_lines(text.trim_end_matches([' ', '\t', '\n', '\r'])))
+        // A numeric key in a list takes its name from this span of source.
+        let text = self.source[start..self.at].trim_end_matches([' ', '\t', '\n', '\r']);
+        self.at = start + text.len();
+        (!text.is_empty()).then(|| fold_lines(text))
     }
 
     fn quoted(&mut self) -> Option<String> {
