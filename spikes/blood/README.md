@@ -81,6 +81,28 @@ Differences from Rust:
 - `tables.blood` has Unicode tables that `tables/` generates from the Rust crates, because Blood's standard library has no NFC normalisation.
 - `Map` in Blood has no protection against keys that are chosen to collide. Rust's `HashMap` has.
 
+## Test coverage
+
+Both engines run the file cases in [`spec/engine`](../../spec/engine/). The table pairs the other tests in `piq/` with their counterparts in [`crates/piq-core`](../../crates/piq-core/).
+
+| Blood | Rust | What they check |
+|---|---|---|
+| `scan_tests.blood` | `src/models.rs`, `src/path_pattern.rs` | Every matching scan can reach the file. An optional extension still allows directory pruning |
+| `path_pattern_tests.blood` | `src/path_pattern.rs` | When a directory determines params and which directories need a matcher |
+| `frontmatter_tests.blood` | `src/models.rs`, `src/document/frontmatter.rs`, `tests/random/damaged.rs`, `tests/random/frontmatter.rs`, `tests/api.rs` | Short reads, closing fences, parsed values and selecting one field from damaged YAML |
+| `value_tests.blood` | `src/value.rs`, `tests/random/main.rs` | Number conversion, integer rounding, JSON, UTF-16 order and whitespace |
+| `unicode_tests.blood` | `src/unicode.rs`, `src/constraint.rs`, `src/search.rs` | Normalisation, lowercase mappings, word boundaries and overlapping matches |
+| `search_tests.blood` | `src/search.rs`, `tests/api.rs` | Terms, phrases, errors, HTML and headings |
+| `engine_tests.blood` | `tests/work.rs` | A summary that only needs path params opens no files |
+
+The [Rust test commands](../../crates/README.md#testing-the-engine) use three libraries.
+
+- **kla** explores the same state transitions as `verify.Model`. Rust also checks a path with two regexes around a hidden directory.
+- **Proptest** generates cases for the `std.Tape` properties and the integer comparison in `verify.compare`. Rust also runs all 24 combinations of line endings, trailing spaces and keys in the fence test.
+- **libFuzzer** runs the frontmatter properties with coverage feedback, like `blood test --fuzz`.
+
+Blood checks its lowercase function against a table generated from Rust. Rust checks both sides of a case-insensitive filter against the lowercase mapping of each Unicode character.
+
 ## Run it
 
 `blood test` explores combinations of scans on optional paths and every sequence of short reads for three frontmatter examples. It also compares integer parsing with direct conversion to binary64 and checks that selecting one field from damaged YAML gives the same value as reading every field.
