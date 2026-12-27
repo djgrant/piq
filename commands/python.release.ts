@@ -17,7 +17,7 @@ export const command = defineCommand({
   run: async (r, { context }) => {
     const commit = commitOf(context.dryRun ? "HEAD" : `v${version()}`)
     await withArtifacts(r, commit, "python-*", async (dir) => {
-      const wheels = platforms.map((name) => wheelIn(join(dir, `python-${name}`)))
+      const wheels = platforms.map((name) => wheelIn(join(dir, `python-${name}`), name))
       if (new Set(wheels.map((wheel) => basename(wheel))).size !== platforms.length) {
         throw new Error("Several platforms produced the same wheel")
       }
