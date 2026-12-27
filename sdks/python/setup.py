@@ -31,8 +31,19 @@ class BuildEngine(build_ext):
 
 class EngineWheel(bdist_wheel):
     def get_tag(self):
+        platform = super().get_tag()[2]
+        if sys.platform == "darwin":
+            # A universal2 Python can package a Rust library built for only one CPU.
+            # Keep setuptools' deployment target and read the CPU from the bundled library.
+            library = Path(self.bdist_dir) / "piqit" / LIBRARY
+            arch = subprocess.check_output(["lipo", "-archs", library], text=True).strip()
+            if arch not in {"arm64", "x86_64"}:
+                raise ValueError(f"Unexpected architectures in {library}: {arch}")
+            _, major, minor, _ = platform.split("_", 3)
+            platform = f"macosx_{major}_{minor}_{arch}"
+
         # ctypes loads the platform library without linking to a Python ABI.
-        return "py3", "none", super().get_tag()[2]
+        return "py3", "none", platform
 
 
 setup(

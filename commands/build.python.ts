@@ -1,18 +1,29 @@
 import { mkdirSync, readdirSync, rmSync } from "node:fs"
 import path from "node:path"
 import { defineCommand, defineTask } from "@pokit/core"
-import { root, version } from "./lib/native"
+import { platform, root, version } from "./lib/native"
 
 export const wheelDir = path.join(root, "dist/python")
 
-export function wheelIn(dir: string) {
+// A universal2 tag would let pip install either single-architecture wheel on both Macs.
+const macTags: Record<string, RegExp> = {
+  "darwin-arm64": /-macosx_\d+_\d+_arm64\.whl$/,
+  "darwin-x64": /-macosx_\d+_\d+_x86_64\.whl$/,
+}
+
+export function wheelIn(dir: string, target = platform) {
   // setuptools converts prereleases such as 1.0.0-rc.3 to 1.0.0rc3.
   const expected = version().replace(/-rc\./, "rc").replace(/-alpha\./, "a").replace(/-beta\./, "b")
   const wheels = readdirSync(dir).filter((file) => file.endsWith(".whl"))
-  if (wheels.length !== 1 || !wheels[0]!.startsWith(`piqit-${expected}-`)) {
+  const [wheel] = wheels
+  if (wheels.length !== 1 || !wheel?.startsWith(`piqit-${expected}-`)) {
     throw new Error(`Expected a piqit ${expected} wheel in ${dir}, found ${wheels.join(", ")}`)
   }
-  return path.join(dir, wheels[0]!)
+  const macTag = macTags[target]
+  if (macTag && !macTag.test(wheel)) {
+    throw new Error(`Expected a ${target} wheel in ${dir}, found ${wheel}`)
+  }
+  return path.join(dir, wheel)
 }
 
 export const buildPython = defineTask({
