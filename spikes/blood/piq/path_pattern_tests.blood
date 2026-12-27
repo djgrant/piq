@@ -1,0 +1,75 @@
+namespace piq
+
+fn params_of(pattern: PathPattern, path: str) -> Option<Vec<str>> {
+    let captures: Vec<Span> = []
+    if !pattern.captures(path, mut captures) {
+        return .None
+    }
+    let out: Vec<str> = []
+    for span in captures {
+        if !span.is_absent() {
+            out.push(path[span.start.to_u64()..span.end.to_u64()].clone())
+        }
+    }
+    .Some(move out)
+}
+
+/// Returns the params that the path of a directory gives, or `.None` when the
+/// pattern does not say what they are.
+fn directory_params(pattern: str, dir: str) -> Option<Vec<str>> {
+    let parsed = PathPattern.parse(pattern) catch { Error { .. } => return .None }
+    let directories = parsed.directories(Vec.filled(parsed.params.len(), true))
+    let depth = dir.split("/").len() - 1
+    if depth >= directories.len() {
+        return .None
+    }
+    let .Some(directory) = directories[depth] else { return .None }
+    params_of(directory, dir)
+}
+
+test "directories give the params that paths do" {
+    let cases: Vec<(str, str)> = [
+        ("box-{box}/{slug}.md", "box-INBOX/"),
+        ("{a}-{b}/{slug}.md", "x-y-z/"),
+        ("{a}/v{b}/{slug}.md", "x/v1/"),
+        ("{a}--{b}/{slug}.md", "----b/"),
+        ("{a}--{b}/{slug:[a-z]+}.md", "----b/"),
+        ("{a:-+}{b}/{slug}.md", "--b/"),
+        ("v{n:[0-9]*}/{slug}.md", "v/"),
+        ("{a:x$|x}{b}/{slug}.md", "xy/"),
+        ("{year}/<{month}/>{slug}.md", "2024/"),
+    ]
+    for (pattern, dir) in cases {
+        let path = "${dir}slug.md"
+        let expected = params_of(PathPattern.parse(pattern)?, path) ?? []
+        assert (expected.pop() ?? "") == "slug"
+        assert directory_params(pattern, dir) is .Some(found) && found == expected
+    }
+}
+
+test "some directories do not give params" {
+    let cases: Vec<(str, str)> = [
+        ("<{a}/>{b}/{slug}.md", "x/"),
+        ("{a}< {b}>/{slug}.md", "x/"),
+        ("{a}/<{b}/>{slug}.md", "x/y/"),
+        ("{a:.+}/<{b}/>{slug}.md", "x/"),
+        ("{a}/{b:x|y/z}</{c}>/{slug}.md", "x/"),
+        ("{a:x)|(y}/{slug}.md", "x/"),
+        ("{a:(?x)#}/{b:x\n.+?}/{slug:.+}.md", "x/y/"),
+    ]
+    for (pattern, dir) in cases {
+        assert directory_params(pattern, dir) is .None
+    }
+    assert directory_params("{a:[^/]+}/<{b}/>{slug}.md", "x/") is .Some(_)
+    assert directory_params("{a:.+}/{slug}<.md>", "x/") is .Some(_)
+}
+
+test "only directories with tested params have a pattern" {
+    let pattern = PathPattern.parse("posts/{year}/{month}/{slug}.md")?
+    let directories = pattern.directories([false, true, true])
+    let has_pattern: Vec<bool> = []
+    for d in directories {
+        has_pattern.push(d is .Some(_))
+    }
+    assert has_pattern == [false, false, false, true]
+}

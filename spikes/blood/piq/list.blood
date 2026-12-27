@@ -1,0 +1,260 @@
+/// Directory listing, limited to entries the pattern can match.
+namespace piq
+
+pub struct Dir {
+    /// Path relative to the base, empty or ending in `/`
+    pub path: str
+    /// Indexes of the pattern variants that match every segment so far
+    variants: Vec<u64>
+}
+
+/// Decides which entries to list.
+pub struct Rules {
+    /// The path segments of each way to include or omit the optional segments
+    pub variants: Vec<Vec<Segment>>
+    /// From [`PathPattern.directories`], for the params in the scan
+    directories: Vec<Option<PathPattern>>
+}
+
+pub fn Rules.new(p: Plan, move variants: Vec<Vec<Segment>>) -> Rules {
+    let tested: Vec<bool> = Vec.filled(p.pattern.params.len(), false)
+    for condition in p.scan {
+        condition.mark_indexes(mut tested)
+    }
+    Rules { variants, directories: p.pattern.directories(tested) }
+}
+
+/// Returns a directory whose path can match any of the variants.
+pub fn Rules.dir(r: Rules, move path: str) -> Dir {
+    Dir { path, variants: [i for i in 0..r.variants.len()] }
+}
+
+/// Reports whether the scan may accept files below a directory, which is `depth`
+/// segments down from the base.
+pub fn Rules.accepts(r: Rules, scan: Vec<Condition>, depth: u64, path: str) -> bool {
+    if depth >= r.directories.len() {
+        return true
+    }
+    let .Some(pattern) = r.directories[depth] else { return true }
+    let composed = compose_owned(path)
+    let captures: Vec<Span> = []
+    // The scan does not rule out directories that the pattern cannot match
+    if !pattern.captures(composed, mut captures) {
+        return true
+    }
+    for condition in scan {
+        let result = condition.decide { index, constraint =>
+            let span = captures[index]
+            if span.is_absent() {
+                .None
+            } else {
+                .Some(constraint.matches_param(.Some(composed[span.start.to_u64()..span.end.to_u64()])))
+            }
+        }
+        if result == .Some(false) {
+            return false
+        }
+    }
+    true
+}
+
+/// Files found by [`list_files`].
+pub struct Listed {
+    /// Paths relative to the base, in no particular order
+    pub files: Vec<str> = []
+    /// How many directories were read
+    pub dirs: u64 = 0
+}
+
+priv struct DirResult {
+    files: Vec<str> = []
+    dirs: Vec<Dir> = []
+    was_read: bool = false
+}
+
+priv struct ListPart {
+    start: u64
+    results: Vec<Result<DirResult, Error>>
+}
+
+/// Lists files that may match any of the variants, below directories that are
+/// each `first_depth` segments down from the base.
+pub fn list_files(p: Plan, move first: Vec<Dir>, first_depth: u64, rules: Rules) -> Listed
+    needs { std.os.Libc, std.tasks.Tasks }
+    fails { Error }
+{
+    let found = Listed {}
+    let level = first
+    let depth = first_depth
+    while !level.is_empty() {
+        let next: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+        let threads = std.num.min(p.threads, level.len())
+        let all: Vec<ListPart> = []
+        let parts = std.tasks.run_workers(threads) { _ => list_worker(p, rules, level, depth, next) }
+        for part in move parts {
+            all.append_move(part)
+        }
+        all.sort_unstable_by { a, b => a.start.cmp(b.start) }
+        let below: Vec<Dir> = []
+        for part in move all {
+            for result in move part.results {
+                match move result {
+                    .Err(e) => fail e,
+                    .Ok(listed) => {
+                        let DirResult { files, dirs, was_read } = move listed
+                        found.files.append_move(move files)
+                        below.append_move(move dirs)
+                        if was_read {
+                            found.dirs += 1
+                        }
+                    },
+                }
+            }
+        }
+        level = below
+        depth += 1
+    }
+    found
+}
+
+priv fn list_worker(p: Plan, rules: Rules, level: [Dir], depth: u64, next: std.sync.Atomic<u64>) -> Vec<ListPart>
+    needs { std.os.Libc }
+{
+    let done: Vec<ListPart> = []
+    while true {
+        let start = next.fetch_add(1, .Relaxed)
+        if start >= level.len() {
+            break
+        }
+        done.push(ListPart { start, results: [try list_dir(p, rules, level[start], depth)] })
+    }
+    done
+}
+
+pub fn list_error(dir: str, code: i32) -> Error {
+    Error.new("Cannot list $dir: ${std.os.Errno { code }.message()}")
+}
+
+/// Reports whether a path no longer exists, or never did.
+@inline
+pub fn is_gone(code: i32) -> bool {
+    code == std.os.ENOENT || code == std.os.ENOTDIR
+}
+
+const MODE_TYPE: u16 = 0xf000
+const MODE_DIR: u16 = 0x4000
+const MODE_FILE: u16 = 0x8000
+
+/// Follows symbolic links. Returns `.Other` for broken links, entries that were
+/// deleted and special files.
+priv fn entry_kind(dir: str, entry: std.sys.DirEntry) -> std.sys.FileKind needs { std.os.Libc } {
+    if !(entry.kind is .Symlink) {
+        return entry.kind
+    }
+    let stat = std.os.stat_bytes("$dir${entry.name}") catch {
+        // Opening the entry reports the problem, if the query needs it
+        std.os.Errno { code } => return if code == std.os.EACCES { .File } else { .Other }
+    }
+    let kind = std.sys.stat_mode(stat) & MODE_TYPE
+    if kind == MODE_FILE { .File } else if kind == MODE_DIR { .Dir } else { .Other }
+}
+
+/// Returns the names of the directories in `dir` that a param may match, or
+/// `.None` when it cannot be listed.
+pub fn list_dir_names(dir: str) -> Option<Vec<str>> needs { std.os.Libc } {
+    let entries = std.os.list_dir(dir) catch { std.os.Errno { .. } => return .None }
+    let names: Vec<str> = []
+    for entry in entries {
+        if !entry.name.starts_with(".") && entry_kind(dir, entry) is .Dir {
+            names.push(entry.name.clone())
+        }
+    }
+    .Some(move names)
+}
+
+/// Adds a directory, or adds the variant when the directory is already there.
+priv fn add_dir(mut dirs: Vec<Dir>, move path: str, variant: u64) {
+    for i in 0..dirs.len() {
+        if dirs[i].path == path {
+            dirs[i].variants.push(variant)
+            return
+        }
+    }
+    dirs.push(Dir { path, variants: [variant] })
+}
+
+/// Returns the files and the directories that may match, and whether `dir`
+/// itself was read.
+priv fn list_dir(p: Plan, rules: Rules, dir: Dir, depth: u64) -> DirResult needs { std.os.Libc } fails { Error } {
+    let out = DirResult {}
+    // Directories that the pattern names are entered without listing their
+    // parent. Names from a scan are looked up, as macOS and Windows would also
+    // open a directory whose name differs in case
+    let listed: Vec<u64> = []
+    for v in dir.variants {
+        let segments = rules.variants[v]
+        if segments.len() != depth + 1 && segments[depth].literal() is .Some(name) {
+            add_dir(mut out.dirs, "${dir.path}$name/", v)
+        } else {
+            listed.push(v)
+        }
+    }
+    if listed.is_empty() {
+        return out
+    }
+
+    let full = "${p.dir}/${dir.path}"
+    let entries = std.os.list_dir(full) catch {
+        std.os.Errno { code } => {
+            if is_gone(code) {
+                return out
+            }
+            fail list_error(full, code)
+        }
+    }
+    out.was_read = true
+    let matched: Vec<u64> = []
+    for entry in entries {
+        let composed = compose(entry.name)
+        let may_be_file = false
+        matched.clear()
+        for v in listed {
+            let segments = rules.variants[v]
+            let matches = if composed is .Some(name) {
+                segments[depth].may_match(name)
+            } else {
+                segments[depth].may_match(entry.name)
+            }
+            if !matches {
+                continue
+            }
+            if segments.len() == depth + 1 {
+                may_be_file = true
+            } else {
+                matched.push(v)
+            }
+        }
+        if !may_be_file && matched.is_empty() {
+            continue
+        }
+        match entry_kind(full, entry) {
+            .File => {
+                if may_be_file {
+                    out.files.push("${dir.path}${entry.name}")
+                }
+            },
+            .Dir => {
+                if !matched.is_empty() {
+                    let path = "${dir.path}${entry.name}/"
+                    if rules.accepts(p.scan, depth + 1, path) {
+                        for v in matched {
+                            add_dir(mut out.dirs, path.clone(), v)
+                        }
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    out
+}

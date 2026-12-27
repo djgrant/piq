@@ -1,0 +1,106 @@
+namespace piq
+
+/// Each step requires a param that the full path matcher found, or narrows
+/// that requirement to its exact value. The listing must still reach the file.
+priv struct Scans {
+    pattern: PathPattern
+    path: str
+    spans: Vec<Span>
+}
+
+@derive(Copy, Eq, Hash)
+priv struct Bindings {
+    required: u64
+    exact: u64
+}
+
+impl verify.Model<Bindings, u64> for Scans {
+    fn init(_m: Self, mut out: Vec<Bindings>) {
+        out.push(Bindings { required: 0, exact: 0 })
+    }
+
+    fn actions(m: Self, scans: Bindings, mut out: Vec<u64>) {
+        for i in 0..m.spans.len() {
+            if !m.spans[i].is_absent() && (scans.exact & (1 << i)) == 0 {
+                out.push(i)
+            }
+        }
+    }
+
+    fn step(_m: Self, scans: Bindings, i: u64) -> Option<Bindings> {
+        let bit: u64 = 1 << i
+        .Some(Bindings {
+            required: scans.required | bit,
+            exact: scans.exact | (scans.required & bit),
+        })
+    }
+
+    fn check(m: Self, scans: Bindings, mut broken: Vec<verify.FailureId>) {
+        let exact: Vec<Option<str>> = []
+        let required: Vec<bool> = []
+        for i in 0..m.spans.len() {
+            let span = m.spans[i]
+            required.push((scans.required & (1 << i)) != 0)
+            exact.push(if (scans.exact & (1 << i)) != 0 {
+                .Some(m.path[span.start.to_u64()..span.end.to_u64()].clone())
+            } else {
+                .None
+            })
+        }
+        let names = m.path.split("/")
+        for variant in m.pattern.variants(exact, required) {
+            if variant.len() != names.len() {
+                continue
+            }
+            let listed = true
+            for i in 0..names.len() {
+                listed = listed && variant[i].may_match(names[i])
+            }
+            if listed {
+                return
+            }
+        }
+        broken.push(verify.FailureId.invariant(m.path, .Custom("scan skipped a matching path, required ${scans.required}, exact ${scans.exact}")))
+    }
+}
+
+test "matching scans preserve files with optional segments" {
+    let cases: Vec<(str, str)> = [
+        ("{a:.+}</{b}>/{slug}.md", "x/y/z.md"),
+        ("{a:[a-z/]+}</{b}></{x}/{y}>/{slug}.md", "p/q/1/s.md"),
+        ("<archive/>posts/{section:.+}/{slug}.md", "posts/a/b/story.md"),
+        ("{section:.+}</{x}/{y}>/{slug}.md", "a/b/name.md"),
+        ("<v{a:[0-9]*}/><{b}/>v{c:[0-9]*}/{d:.+}/{slug}.md", "v/a/b/post.md"),
+        ("{a}/<{n:[0-9]*}>.md", "x/.md"),
+        ("{a}/<{b}><.md>", "x/.md"),
+        ("<{a}/>{b}</.md>", "x/.md"),
+        ("{year}/<{month}/>{slug}.md", "2024/01/post.md"),
+        ("{year}/<{month}/>{slug}.md", "2024/post.md"),
+    ]
+    for (input, path) in cases {
+        let pattern = PathPattern.parse(input)?
+        let spans: Vec<Span> = []
+        assert pattern.captures(path, mut spans)
+        let states: u64 = 1
+        for span in spans {
+            if !span.is_absent() {
+                states *= 3
+            }
+        }
+        let model = Scans { pattern, path: path.clone(), spans }
+        let spec = verify.spec<Scans, Bindings, u64>(move model)
+        let space = spec.explore(.{ name: input.clone() })
+        assert space.states_len() == states
+    }
+}
+
+test "an optional file extension still lets a scan rule out directories" {
+    let pattern = PathPattern.parse("{year}/<{month}/>{slug}<.md>")?
+    let exact: Vec<Option<str>> = [.None, .Some("02"), .None]
+    let variants = pattern.variants(exact, [false, true, false])
+    assert !variants.is_empty()
+    for variant in variants {
+        assert variant[1].may_match("02")
+        assert !variant[1].may_match("01")
+    }
+}

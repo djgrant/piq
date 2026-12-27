@@ -1,0 +1,15 @@
+namespace piq
+
+pub struct Error {
+    pub message: str
+    /// The document at fault, when there is one
+    pub file: Option<str>
+}
+
+pub fn Error.new(message: str) -> Error {
+    Error { message: message.clone(), file: .None }
+}
+
+pub fn Error.in_file(message: str, move file: str) -> Error {
+    Error { message: "$message in $file", file: .Some(move file) }
+}

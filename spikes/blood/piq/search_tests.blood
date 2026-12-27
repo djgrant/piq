@@ -1,0 +1,40 @@
+namespace piq
+
+test "reads words and phrases" {
+    let cases: Vec<(str, Vec<str>)> = [
+        ("door code", ["door", "code"]),
+        (" Door\u{a0}\n\u{feff}CODE ", ["door", "code"]),
+        ("\"Door  code\"", ["door code"]),
+        ("\"\ndoor\u{a0}\t code \"", ["door code"]),
+        ("a\"b c\"d", ["a", "b c", "d"]),
+        ("\" a \"", ["a"]),
+        ("a\u{85}b", ["a\u{85}b"]),
+    ]
+    for (search, expected) in cases {
+        let found: Vec<str> = []
+        for term in Search.parse(search)?.terms {
+            found.push(term.text.clone())
+        }
+        assert found == expected
+    }
+}
+
+test "search errors name the problem" {
+    let cases: Vec<(str, str)> = [
+        ("", "at least one word"), (" \n", "at least one word"), ("\"\"", "needs some text"),
+        ("a \" \"", "needs some text"), ("5\" pipe", "not closed"), ("\"a\" \"", "not closed"),
+    ]
+    for (search, expected) in cases {
+        let message = ""
+        let _ = Search.parse(search) catch { Error { message: found, .. } => { message = found.clone(); Search {} } }
+        assert message.contains(expected)
+    }
+}
+
+test "converts markdown" {
+    let m = Markdown.new()?
+    assert m.to_html("# A & b\n\n- x\n- y\n\n```js\nlet a = *1*\n```\n\n**b** _c_\nd ![i](u) [l](v)") ==
+        "<h1>A &amp; b</h1>\n<ul>\n<li>x</li>\n<li>y</li>\n</ul>\n<pre><code>let a = <em>1</em></code></pre>\n<p><strong>b</strong> <em>c</em><br>d <img src=\"u\" alt=\"i\"> <a href=\"v\">l</a></p>"
+    assert Value.List(m.headings("# Hello, World!\r\n\r\n## A  B\n")).to_json() ==
+        "[{\"depth\":1,\"text\":\"Hello, World!\",\"slug\":\"hello-world\"},{\"depth\":2,\"text\":\"A  B\",\"slug\":\"a-b\"}]"
+}

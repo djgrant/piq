@@ -1,0 +1,150 @@
+/// The text search of a query.
+namespace piq
+
+/// A word or phrase in lower case, with a single space between its words.
+priv struct Term {
+    text: str
+    /// The same text with its accents in NFC, to compare with params
+    composed: str
+}
+
+/// The words and phrases of a search, which a document has to contain. Without
+/// any terms, it matches every document.
+pub struct Search {
+    terms: Vec<Term> = []
+}
+
+priv fn new_term(text: str) -> Term {
+    Term { text: join_spaces(to_lowercase(text)), composed: join_spaces(to_lowercase(compose_owned(text))) }
+}
+
+/// Reads words, and phrases in double quotes.
+pub fn Search.parse(search: str) -> Search fails { Error } {
+    let parts = search.split("\"")
+    if parts.len() % 2 == 0 {
+        fail Error.new("Invalid search. A double quote is not closed.")
+    }
+    let terms: Vec<Term> = []
+    for i in 0..parts.len() {
+        let words = join_spaces(parts[i])
+        // Every second part is between two quotes
+        if i % 2 == 1 {
+            if words.is_empty() {
+                fail Error.new("Invalid search. A phrase between double quotes needs some text.")
+            }
+            terms.push(new_term(parts[i]))
+        } else if !words.is_empty() {
+            for word in words.split(" ") {
+                terms.push(new_term(word))
+            }
+        }
+    }
+    if terms.is_empty() {
+        fail Error.new("Invalid search. It needs at least one word.")
+    }
+    Search { terms }
+}
+
+pub fn Search.is_empty(s: Search) -> bool {
+    s.terms.is_empty()
+}
+
+/// Puts a single space between the words of a text, so that a phrase also
+/// matches where a line is wrapped. Whitespace at the ends is left out.
+pub fn join_spaces(text: str) -> str {
+    let b: [u8] = text
+    let out = std.bytes.Bytes.with_capacity(b.len())
+    let at: u64 = 0
+    // Where the current word starts
+    let start: u64 = 0
+    while at < b.len() {
+        let c = b[at]
+        let length: u64 = 1
+        let is_gap = c == ' ' || (c >= 9 && c <= 13)
+        if c >= 0x80 {
+            let decoded = std.text.decode_char(text, at)
+            length = decoded.len
+            is_gap = is_js_space(decoded.c)
+        }
+        if is_gap {
+            push_word(b[start..at], mut out)
+            start = at + length
+        }
+        at += length
+    }
+    push_word(b[start..], mut out)
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+@inline
+priv fn push_word(word: [u8], mut out: std.bytes.Bytes) {
+    if word.len() == 0 {
+        return
+    }
+    if out.len() > 0 {
+        out.push_byte(' ')
+    }
+    out.push_bytes(word)
+}
+
+/// The terms that have not been found yet in a document.
+pub struct Missing {
+    terms: [Term]
+    /// Indexes of the terms that are still missing
+    left: Vec<u64>
+}
+
+/// Starts to look for the terms in a document.
+pub fn Search.start(s: Search) -> Missing {
+    Missing { terms: s.terms, left: [i for i in 0..s.terms.len()] }
+}
+
+pub fn Missing.is_empty(m: Missing) -> bool {
+    m.left.is_empty()
+}
+
+pub fn Missing.look_in(mut m: Missing, text: str) {
+    remove_found(mut m, text, false)
+}
+
+/// Looks in a param, which must have composed accents.
+pub fn Missing.look_in_param(mut m: Missing, param: str) {
+    remove_found(mut m, param, true)
+}
+
+/// Looks in a frontmatter value, which can be text or a list of text.
+pub fn Missing.look_in_value(mut m: Missing, value: Value) {
+    match value {
+        .Text(text) => m.look_in(text),
+        .List(items) => {
+            for item in items {
+                if item is .Text(text) {
+                    m.look_in(text)
+                }
+            }
+        },
+        _ => {},
+    }
+}
+
+priv fn remove_found(mut m: Missing, original: str, is_param: bool) {
+    if m.left.is_empty() {
+        return
+    }
+    let text = to_lowercase(original)
+    // This cannot change whether a single word matches, so only phrases need it
+    let has_phrase = false
+    for i in m.left {
+        has_phrase = has_phrase || m.terms[i].text.contains(" ")
+    }
+    if has_phrase {
+        text = join_spaces(text)
+    }
+    let left: Vec<u64> = []
+    for i in m.left {
+        if !contains_word(text, if is_param { m.terms[i].composed } else { m.terms[i].text }) {
+            left.push(i)
+        }
+    }
+    m.left = left
+}

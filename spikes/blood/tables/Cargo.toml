@@ -1,0 +1,12 @@
+[package]
+name = "tables"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+regex = "1"
+unicode-normalization = "0.1"
+
+# Keeps this generator out of piq's workspace
+[workspace]

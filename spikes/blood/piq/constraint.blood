@@ -1,0 +1,378 @@
+namespace piq
+
+/// A test for one param or field. `spec/README.md` defines them all.
+pub enum Constraint {
+    Equals { value: Value, ignore_case: bool }
+    Contains { text: str, ignore_case: bool }
+    /// Matches a whole word or phrase
+    Word { text: str, ignore_case: bool }
+    /// Matches when `Equals` matches any of the values
+    In { values: Vec<Value>, ignore_case: bool }
+    /// Matches exactly what the other constraint does not, which includes
+    /// documents that lack the field
+    Not(Box<Constraint>)
+    /// Tests whether there is a value other than null and the empty list
+    Exists(bool)
+    Within(Range)
+}
+
+/// Matches values between two bounds, or on one side of a single bound.
+pub struct Range {
+    pub lower: Option<Bound> = .None
+    pub upper: Option<Bound> = .None
+}
+
+pub struct Bound {
+    /// A number, or text. Both bounds of a range must have the same type
+    pub value: Value
+    /// Whether a value equal to the bound matches
+    pub inclusive: bool
+}
+
+/// Returns whether this is `equals: null`, which places no constraint on a
+/// param.
+pub fn Constraint.is_null(c: Constraint) -> bool {
+    if c is .Equals { value, .. } { value is .Null } else { false }
+}
+
+/// Returns what is wrong with the constraint, for the rules that the types do
+/// not enforce.
+pub fn Constraint.problem(c: Constraint) -> Option<str> {
+    match c {
+        .Equals { value, .. } => {
+            if value is .List(_) | .Object(_) {
+                return .Some("A value to match cannot be a list or an object")
+            }
+            .None
+        },
+        .In { values, .. } => {
+            for value in values {
+                if value is .List(_) | .Object(_) {
+                    return .Some("The values of `in` cannot be lists or objects")
+                }
+            }
+            .None
+        },
+        .Word { text, .. } => if js_trim(text).is_empty() { .Some("`word` needs some text") } else { .None },
+        .Not(inner) => inner.view().problem(),
+        .Within(range) => range_problem(range),
+        _ => .None,
+    }
+}
+
+priv fn range_problem(range: Range) -> Option<str> {
+    let numbers: u64 = 0
+    let texts: u64 = 0
+    if range.lower is .Some(bound) {
+        if !count_bound(bound, mut numbers, mut texts) {
+            return .Some("The bounds of a range must be numbers or text")
+        }
+    }
+    if range.upper is .Some(bound) {
+        if !count_bound(bound, mut numbers, mut texts) {
+            return .Some("The bounds of a range must be numbers or text")
+        }
+    }
+    if numbers + texts == 0 {
+        return .Some("A range needs a bound")
+    }
+    if numbers > 0 && texts > 0 {
+        return .Some("A range cannot have both a number and text as its bounds")
+    }
+    .None
+}
+
+/// Returns false when the bound has another type.
+priv fn count_bound(bound: Bound, mut numbers: u64, mut texts: u64) -> bool {
+    match bound.value {
+        .Number(n) if !n.is_nan() => numbers += 1,
+        .Text(_) => texts += 1,
+        _ => return false,
+    }
+    true
+}
+
+priv fn prepare_text(text: str, ignore_case: bool, is_param: bool) -> str {
+    let out = if is_param { compose_owned(text) } else { text.clone() }
+    if ignore_case { to_lowercase(out) } else { out }
+}
+
+priv fn prepare_value(value: Value, ignore_case: bool, is_param: bool) -> Value {
+    match value {
+        .Text(text) => .Text(prepare_text(text, ignore_case, is_param)),
+        .Bool(_) | .Number(_) if is_param => .Text(prepare_text(value.to_js_string(), ignore_case, is_param)),
+        _ => value.clone(),
+    }
+}
+
+/// Numbers are not converted to text, as `matches_param` reads the param as a
+/// number to compare it with them.
+priv fn prepare_bound(bound: Option<Bound>, is_param: bool) -> Option<Bound> {
+    let .Some(b) = bound else { return .None }
+    if b.value is .Text(text) {
+        return .Some(Bound { value: .Text(prepare_text(text, false, is_param)), inclusive: b.inclusive })
+    }
+    .Some(b.clone())
+}
+
+/// Puts text in lower case if the constraint ignores case. For a param, also
+/// composes text, and converts the numbers and booleans of `Equals` and `In` to
+/// text. [`Constraint.matches`] and [`Constraint.matches_param`] need this form.
+pub fn Constraint.prepare(c: Constraint, is_param: bool) -> Constraint {
+    match c {
+        .Equals { value, ignore_case } => .Equals { value: prepare_value(value, ignore_case, is_param), ignore_case },
+        .In { values, ignore_case } => {
+            let out: Vec<Value> = []
+            for value in values {
+                out.push(prepare_value(value, ignore_case, is_param))
+            }
+            .In { values: move out, ignore_case }
+        },
+        .Contains { text, ignore_case } => .Contains { text: prepare_text(text, ignore_case, is_param), ignore_case },
+        .Word { text, ignore_case } => .Word { text: prepare_text(text, ignore_case, is_param), ignore_case },
+        .Not(inner) => .Not(Box.new(inner.view().prepare(is_param))),
+        .Exists(expected) => .Exists(expected),
+        .Within(range) => .Within(Range {
+            lower: prepare_bound(range.lower, is_param),
+            upper: prepare_bound(range.upper, is_param),
+        }),
+    }
+}
+
+/// Returns the only string that can match, if there is just one.
+pub fn Constraint.exact_str(c: Constraint) -> Option<str> {
+    if c is .Equals { value, ignore_case } {
+        if value is .Text(text) && !ignore_case {
+            return .Some(text.clone())
+        }
+    }
+    .None
+}
+
+/// Tests a param, which is `.None` when the path does not have it.
+pub fn Constraint.matches_param(c: Constraint, actual: Option<view str>) -> bool {
+    match c {
+        .Not(inner) => !inner.view().matches_param(actual),
+        .Exists(expected) => expected == (actual is .Some(_)),
+        .Within(range) => {
+            let .Some(text) = actual else { return false }
+            in_range(range) { bound =>
+                match bound {
+                    .Number(n) => {
+                        let .Some(number) = js_number(text) else { return .None }
+                        if number.is_finite() { compare_f64(number, n) } else { .None }
+                    },
+                    .Text(b) => .Some(compare_str(text, b)),
+                    _ => .None,
+                }
+            }
+        },
+        _ => {
+            let .Some(text) = actual else { return false }
+            matches_str(c, text)
+        },
+    }
+}
+
+/// Tests a field, which is `.None` when the document lacks it.
+pub fn Constraint.matches(c: Constraint, actual: Option<view Value>) -> bool {
+    match c {
+        .Not(inner) => !inner.view().matches(actual),
+        .Exists(expected) => {
+            let exists = match actual {
+                .None => false,
+                .Some(value) => match value {
+                    .Null => false,
+                    .List(items) => !items.is_empty(),
+                    _ => true,
+                },
+            }
+            expected == exists
+        },
+        _ => {
+            let .Some(value) = actual else { return false }
+            if value is .List(items) {
+                for item in items {
+                    if matches_item(c, item) {
+                        return true
+                    }
+                }
+                return false
+            }
+            matches_item(c, value)
+        },
+    }
+}
+
+/// Tests a value that is not a list, or an item of a list.
+priv fn matches_item(c: Constraint, actual: Value) -> bool {
+    match actual {
+        .List(_) | .Object(_) => false,
+        .Text(text) => matches_str(c, text),
+        _ => match c {
+            .Equals { value, .. } => same_value(value, actual),
+            .In { values, .. } => {
+                for value in values {
+                    if same_value(value, actual) {
+                        return true
+                    }
+                }
+                false
+            },
+            .Within(range) => {
+                let .Number(n) = actual else { return false }
+                in_range(range) { bound =>
+                    if bound is .Number(b) { compare_f64(n, b) } else { .None }
+                }
+            },
+            _ => false,
+        },
+    }
+}
+
+priv fn is_text(value: Value, text: str) -> bool {
+    if value is .Text(expected) { expected == text } else { false }
+}
+
+/// Tests text for the constraints that apply to a single value.
+priv fn matches_str(c: Constraint, actual: str) -> bool {
+    let ignores_case = match c {
+        .Equals { ignore_case, .. } => ignore_case,
+        .Contains { ignore_case, .. } => ignore_case,
+        .Word { ignore_case, .. } => ignore_case,
+        .In { ignore_case, .. } => ignore_case,
+        _ => false,
+    }
+    if ignores_case {
+        return matches_folded(c, to_lowercase(actual))
+    }
+    matches_folded(c, actual)
+}
+
+priv fn matches_folded(c: Constraint, actual: str) -> bool {
+    match c {
+        .Equals { value, .. } => is_text(value, actual),
+        .Contains { text, .. } => actual.contains(text),
+        .Word { text, .. } => contains_word(actual, text),
+        .In { values, .. } => {
+            for value in values {
+                if is_text(value, actual) {
+                    return true
+                }
+            }
+            false
+        },
+        .Within(range) => in_range(range) { bound =>
+            if bound is .Text(b) { .Some(compare_str(actual, b)) } else { .None }
+        },
+        // These do not test single values
+        .Not(_) | .Exists(_) => false,
+    }
+}
+
+/// Tests a value, given a function that compares it with a bound. The function
+/// returns `.None` when the types differ.
+priv fn in_range(range: Range, compare: (Value) -> Option<Ordering>) -> bool {
+    if range.lower is .Some(bound) {
+        let .Some(order) = compare(bound.value) else { return false }
+        if !(order is .Greater || (bound.inclusive && order is .Equal)) {
+            return false
+        }
+    }
+    if range.upper is .Some(bound) {
+        let .Some(order) = compare(bound.value) else { return false }
+        if !(order is .Less || (bound.inclusive && order is .Equal)) {
+            return false
+        }
+    }
+    true
+}
+
+/// Reads the JSON form of a constraint. The error has a message for the user.
+pub fn Constraint.from_json(json: std.json.Value) -> Constraint fails { Error } {
+    let .Object { keys, values } = json else {
+        return .Equals { value: Value.from_json(json), ignore_case: false }
+    }
+    let ignore_case: Option<bool> = .None
+    let range = Range {}
+    let single: Option<Constraint> = .None
+    for i in 0..keys.len() {
+        let key: str = keys.get(i).clone()
+        let value = values.get(i)
+        let found: Constraint = match key {
+            "ignoreCase" => {
+                ignore_case = .Some(json_flag(key, value)?)
+                continue
+            },
+            "gt" | "gte" | "lt" | "lte" => {
+                let bound = Bound { value: Value.from_json(value), inclusive: key.ends_with("e") }
+                let previous = if key.starts_with("g") {
+                    std.mem.replace(mut range.lower, .Some(move bound))
+                } else {
+                    std.mem.replace(mut range.upper, .Some(move bound))
+                }
+                if previous is .Some(_) {
+                    fail invalid(json, "A range can have one lower and one upper bound")
+                }
+                continue
+            },
+            "equals" => .Equals { value: Value.from_json(value), ignore_case: false },
+            "contains" => .Contains { text: json_text(key, value)?, ignore_case: false },
+            "word" => .Word { text: json_text(key, value)?, ignore_case: false },
+            "in" => {
+                let list = Value.from_json(value)
+                match move list {
+                    .List(items) => .In { values: items, ignore_case: false },
+                    _ => fail invalid(json, "`in` must be a list"),
+                }
+            },
+            "not" => .Not(Box.new(Constraint.from_json(value)?)),
+            "exists" => .Exists(json_flag(key, value)?),
+            _ => fail invalid(json, "`$key` is not a test"),
+        }
+        if std.mem.replace(mut single, .Some(move found)) is .Some(_) {
+            fail invalid(json, "Use only one test")
+        }
+    }
+    let has_range = range.lower is .Some(_) || range.upper is .Some(_)
+    if has_range && single is .Some(_) {
+        fail invalid(json, "Use only one test")
+    }
+    let constraint: Constraint = if has_range {
+        .Within(move range)
+    } else {
+        match move single {
+            .Some(found) => found,
+            .None => fail invalid(
+                json,
+                "Use one of equals, contains, word, in, not, exists, or a range with gt, gte, lt or lte",
+            ),
+        }
+    }
+    let .Some(ignores) = ignore_case else { return constraint }
+    match move constraint {
+        .Equals { value, .. } => .Equals { value, ignore_case: ignores },
+        .Contains { text, .. } => .Contains { text, ignore_case: ignores },
+        .Word { text, .. } => .Word { text, ignore_case: ignores },
+        .In { values: items, .. } => .In { values: items, ignore_case: ignores },
+        _ => fail invalid(json, "`ignoreCase` only works with equals, contains, word and in"),
+    }
+}
+
+priv fn invalid(json: std.json.Value, problem: str) -> Error {
+    Error.new("Invalid constraint ${json.encode()}. $problem.")
+}
+
+priv fn json_text(key: str, value: std.json.Value) -> str fails { Error } {
+    if value is .Str(text) {
+        return text.clone()
+    }
+    fail Error.new("Invalid constraint. `$key` must be text.")
+}
+
+priv fn json_flag(key: str, value: std.json.Value) -> bool fails { Error } {
+    if value is .Bool(flag) {
+        return flag
+    }
+    fail Error.new("Invalid constraint. `$key` must be true or false.")
+}

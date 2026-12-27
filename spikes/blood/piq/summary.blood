@@ -1,0 +1,437 @@
+/// Groups of documents and their aggregates.
+namespace piq
+
+pub struct Summary {
+    pub paths: Vec<str>
+    names: Vec<str>
+    /// How many of the names are group fields
+    keys: u64
+    aggregates: Vec<State>
+    having: Vec<Condition>
+    sort: Vec<SummarySort>
+    offset: u64
+    limit: u64
+}
+
+@derive(Copy)
+priv struct SummarySort {
+    index: u64
+    direction: Direction
+}
+
+@derive(Copy, Eq)
+priv enum Op {
+    Count
+    Min
+    Max
+    Sum
+    Avg
+}
+
+priv fn Op.name(op: Op) -> str {
+    match op {
+        .Count => "count",
+        .Min => "min",
+        .Max => "max",
+        .Sum => "sum",
+        .Avg => "avg",
+    }
+}
+
+/// Reads an input such as `total=frontmatter.size`, and adds its path and its
+/// output name. Returns the index of the path. Group fields have no operation.
+priv fn add_input(op: Option<Op>, input: str, mut paths: Vec<str>, mut names: Vec<str>) -> u64 fails { Error } {
+    let (alias, path) = split_alias(input)
+    let (space, field) = split_path(path)
+    if !path.contains(".") {
+        fail Error.new("Expected a summary field path, got '$path'")
+    }
+    let known = space == "params" || space == "frontmatter" || space == "file" || space == "body"
+    if !known || field.is_empty() || path.ends_with(".*") {
+        fail Error.new("Invalid summary path '$path'")
+    }
+    let index = paths.len()
+    let last = field.clone()
+    while last.contains(".") {
+        let (_, rest) = split_path(last)
+        last = rest
+    }
+    let name = last.clone()
+    if op is .Some(o) {
+        if (o == .Sum || o == .Avg) && space != "frontmatter" {
+            fail Error.new("${o.name()} requires a numeric field, got '$path'")
+        }
+        if (o == .Min || o == .Max) && path == "body.headings" {
+            fail Error.new("${o.name()} requires a scalar field, got '$path'")
+        }
+        index = paths.index_of(path) ?? paths.len()
+        name = "${o.name()}_$last"
+    }
+    if index == paths.len() {
+        paths.push(move path)
+    }
+    if alias is .Some(a) {
+        name = a.clone()
+    }
+    add_name(move name, mut names)?
+    index
+}
+
+priv fn add_name(move name: str, mut names: Vec<str>) fails { Error } {
+    if name.is_empty() || name.contains(".") || names.contains(name) {
+        fail Error.new("Duplicate or invalid output name '$name'")
+    }
+    names.push(name)
+}
+
+/// Returns `.None` when the query is not a summary.
+pub fn Summary.new(q: Query) -> Option<Summary> fails { Error } {
+    if q.group_by.is_empty() && q.aggregates.is_empty() {
+        if q.having is .Some(_) {
+            fail Error.new("having requires an aggregate")
+        }
+        q.check_selection()?
+        return .None
+    }
+    if !q.select.is_empty() || q.limit_by is .Some(_) {
+        fail Error.new("Cannot combine a summary with select or limitBy")
+    }
+    let paths: Vec<str> = []
+    let names: Vec<str> = []
+    for field in q.group_by {
+        let _ = add_input(.None, field, mut paths, mut names)?
+    }
+    let keys = names.len()
+    let aggregates: Vec<State> = []
+    for aggregate in q.aggregates {
+        let op: Op = .Count
+        let index: u64 = 0
+        match aggregate {
+            .Count => add_name("count", mut names)?,
+            .CountAs(name) => {
+                if name.contains("=") {
+                    fail Error.new("Invalid output name '$name'")
+                }
+                add_name(name.clone(), mut names)?
+            },
+            .Min(path) => { op = .Min; index = add_input(.Some(op), path, mut paths, mut names)? },
+            .Max(path) => { op = .Max; index = add_input(.Some(op), path, mut paths, mut names)? },
+            .Sum(path) => { op = .Sum; index = add_input(.Some(op), path, mut paths, mut names)? },
+            .Avg(path) => { op = .Avg; index = add_input(.Some(op), path, mut paths, mut names)? },
+        }
+        aggregates.push(State { op, index })
+    }
+    let having: Vec<Condition> = []
+    if q.having is .Some(conditions) {
+        conditions.check(.Having)?
+        if aggregates.is_empty() {
+            fail Error.new("having requires an aggregate")
+        }
+        having = flatten(conditions, .Having, mut names, keys)?
+    }
+    let sort: Vec<SummarySort> = []
+    for key in q.sort {
+        let index: Option<u64> = .None
+        for i in keys..names.len() {
+            if index is .None && names[i] == key.path {
+                index = .Some(i)
+            }
+        }
+        for i in 0..keys {
+            if index is .None && paths[i] == key.path {
+                index = .Some(i)
+            }
+        }
+        let .Some(found) = index else { fail Error.new("Unknown summary sort key '${key.path}'") }
+        sort.push(SummarySort { index: found, direction: key.direction })
+    }
+    for i in 0..keys {
+        sort.push(SummarySort { index: i, direction: .Asc })
+    }
+    .Some(Summary {
+        paths,
+        names,
+        keys,
+        aggregates,
+        having,
+        sort,
+        offset: q.offset,
+        limit: q.limit ?? std.u64.MAX,
+    })
+}
+
+/// Reports whether the summary can never have a row.
+pub fn Summary.zero_limit(s: Summary) -> bool {
+    s.limit == 0
+}
+
+/// An exact sum. Rust has an `i128` for whole numbers. Here they are added to
+/// `units` when the `i64` would overflow.
+priv struct Total {
+    integers: i64 = 0
+    /// Counts units of 2^-1074, the smallest positive binary64 value
+    units: std.bigint.BigInt = std.bigint.BigInt.zero()
+}
+
+const UNIT_BITS: u64 = 1074
+
+priv fn Total.add(mut t: Total, n: f64) {
+    if n.trunc() == n && n.abs() < 4503599627370496.0 {
+        t.integers += n.to_i64()
+        // Far from the limit, so that the next addition cannot overflow
+        if t.integers > 0x3fff_ffff_ffff_ffff || t.integers < -0x3fff_ffff_ffff_ffff {
+            t.units = t.units.add(std.bigint.BigInt.from_i64(t.integers).shl(UNIT_BITS))
+            t.integers = 0
+        }
+        return
+    }
+    let bits = std.f64.to_bits(n)
+    let exponent = (bits >> 52) & 0x7ff
+    let mantissa = bits & 0xf_ffff_ffff_ffff
+    let units = std.bigint.BigInt.from_u64(mantissa)
+    if exponent > 0 {
+        units = std.bigint.BigInt.from_u64(mantissa | (1 << 52)).shl(exponent - 1)
+    }
+    t.units = if n < 0.0 { t.units.sub(units) } else { t.units.add(units) }
+}
+
+/// Returns the sum divided by a whole number, rounded to the nearest number.
+priv fn Total.finish(t: Total, divisor: u64) -> Value fails { Error } {
+    if t.units.is_zero() && divisor == 1 {
+        return .Number(t.integers.to_f64())
+    }
+    let total = t.units.add(std.bigint.BigInt.from_i64(t.integers).shl(UNIT_BITS))
+    let by = std.bigint.BigInt.from_u64(divisor)
+    let (quotient, rest) = total.abs().div_rem(by) catch { std.DivByZero { .. } => return .Null }
+    let has_rest = !rest.is_zero()
+    let mantissa: u64 = 0
+    let shift: u64 = 0
+    // -1, 0 or 1 when the part that is cut off is below, at or above a half
+    let half: Ordering = .Less
+    if quotient.bit_len() <= 53 {
+        mantissa = quotient.to_u64_wrapping()
+        half = rest.shl(1).cmp(by)
+    } else {
+        shift = quotient.bit_len() - 53
+        let kept = quotient.shr(shift)
+        mantissa = kept.to_u64_wrapping()
+        half = quotient.sub(kept.shl(shift)).cmp(std.bigint.BigInt.one().shl(shift - 1))
+        if half is .Equal && has_rest {
+            half = .Greater
+        }
+    }
+    if half is .Greater || (half is .Equal && mantissa % 2 == 1) {
+        mantissa += 1
+        if mantissa == 1 << 53 {
+            mantissa = 1 << 52
+            shift += 1
+        }
+    }
+    let exponent: u64 = if mantissa < 1 << 52 { 0 } else { shift + 1 }
+    if exponent >= 0x7ff {
+        fail Error.new("Aggregate overflow")
+    }
+    let n = std.f64.from_bits((exponent << 52) | (mantissa & 0xf_ffff_ffff_ffff))
+    .Number(if total.is_neg() && n != 0.0 { -n } else { n })
+}
+
+/// The aggregate of a group so far. Rust has an enum for this, but Blood cannot
+/// change the payload of an enum in place.
+priv struct State {
+    op: Op
+    /// The value to read, as an index into `Summary.paths`
+    index: u64
+    /// The number of documents, or of numbers
+    count: u64 = 0
+    best: Option<Value> = .None
+    total: Total = Total {}
+}
+
+priv fn State.update(mut s: State, values: Vec<Value>, paths: Vec<str>) fails { Error } {
+    if s.op == .Count {
+        s.count += 1
+        return
+    }
+    let value = values.get_view(s.index)
+    let .Some(v) = value else { return }
+    if v is .Null {
+        return
+    }
+    if s.op == .Sum || s.op == .Avg {
+        if v is .Number(n) {
+            if n.is_finite() {
+                s.total.add(n)
+                s.count += 1
+                return
+            }
+        }
+        fail Error.new("${s.op.name()} of '${paths[s.index]}' requires numeric values")
+    }
+    let is_scalar = match v {
+        .Object(_) | .List(_) => false,
+        .Number(n) => n.is_finite(),
+        _ => true,
+    }
+    if !is_scalar {
+        fail Error.new("${s.op.name()} of '${paths[s.index]}' requires scalar values")
+    }
+    if comes_first(v, s.best, if s.op == .Min { .Asc } else { .Desc }) {
+        s.best = .Some(canonical(v))
+    }
+}
+
+priv fn comes_first(value: Value, best: Option<Value>, direction: Direction) -> bool {
+    let .Some(old) = best else { return true }
+    let order = compare(.Some(value), .Some(old), direction)
+    if order is .Equal && !same_value(value, old) {
+        order = compare_str(value.to_json(), old.to_json())
+    }
+    order is .Less
+}
+
+priv fn State.finish(s: State) -> Value fails { Error } {
+    match s.op {
+        .Count => .Number(s.count.to_f64()),
+        .Min | .Max => if s.best is .Some(best) { best.clone() } else { .Null },
+        .Sum => s.total.finish(1)?,
+        .Avg => if s.count == 0 { .Null } else { s.total.finish(s.count)? },
+    }
+}
+
+/// Returns the same value for all values that a group treats as equal.
+priv fn canonical(value: Value) -> Value {
+    match value {
+        .Number(n) => .Number(if n == 0.0 { 0.0 } else { n }),
+        .Object(fields) => {
+            let sorted: Vec<Field> = []
+            for field in fields {
+                sorted.push(Field { name: field.name.clone(), value: canonical(field.value) })
+            }
+            sorted.sort_by { a, b => compare_str(a.name, b.name) }
+            .Object(move sorted)
+        },
+        .List(items) => {
+            let out: Vec<Value> = []
+            for item in items {
+                out.push(canonical(item))
+            }
+            .List(move out)
+        },
+        _ => value.clone(),
+    }
+}
+
+priv struct Group {
+    key: str
+    row: Vec<Option<Value>>
+    states: Vec<State>
+}
+
+pub struct Groups {
+    groups: Vec<Group>
+    /// The index of each group by its key
+    indexes: Map<str, u64>
+    /// The values of the current document, one for each of `Summary.paths`
+    pub values: Vec<Value>
+    key: std.bytes.Bytes
+}
+
+pub fn Summary.start(s: Summary) -> Groups {
+    let groups: Vec<Group> = []
+    if s.keys == 0 {
+        groups.push(Group { key: "", row: [], states: s.aggregates.clone() })
+    }
+    Groups { groups, indexes: Map.new(), values: [], key: std.bytes.Bytes.new() }
+}
+
+/// Reports whether the summary only counts documents, without any groups.
+pub fn Summary.is_global_count(s: Summary) -> bool {
+    s.keys == 0 && s.aggregates.len() == 1 && s.aggregates[0].op == .Count
+}
+
+/// Adds to the count of a summary that only counts documents.
+pub fn Groups.add_count(mut g: Groups, count: u64) {
+    g.groups[0].states[0].count += count
+}
+
+/// Adds the document whose values are in `values`.
+pub fn Groups.update(mut g: Groups, s: Summary) fails { Error } {
+    let index: u64 = 0
+    if s.keys > 0 {
+        g.key.clear()
+        write_group_key(g.values, s.keys, mut g.key)
+        let key = std.text.from_utf8_lossy(g.key.view_of())
+        if g.indexes.get_view(key) is .Some(found) {
+            index = found.to_owned()
+        } else {
+            index = g.groups.len()
+            let row: Vec<Option<Value>> = []
+            for i in 0..s.keys {
+                row.push(.Some(canonical(g.values[i])))
+            }
+            g.groups.push(Group { key: key.clone(), row, states: s.aggregates.clone() })
+            g.indexes.insert(move key, index)
+        }
+    }
+    for i in 0..s.aggregates.len() {
+        g.groups[index].states[i].update(g.values, s.paths)?
+    }
+}
+
+/// Writes text that is the same for two rows only when all of their values are
+/// equal.
+pub fn write_group_key(values: Vec<Value>, count: u64, mut out: std.bytes.Bytes) {
+    for i in 0..count {
+        out.push_byte(if i == 0 { '[' } else { ',' })
+        values[i].write_identity(mut out)
+    }
+    out.push_byte(']')
+}
+
+pub fn Groups.finish(move g: Groups, s: Summary) -> Rows fails { Error } {
+    let kept: Vec<Group> = []
+    for group in move g.groups {
+        let Group { key, row, states } = move group
+        for state in states {
+            row.push(.Some(state.finish()?))
+        }
+        let accepted = true
+        for condition in s.having {
+            let result = condition.decide { i, constraint =>
+                if row[i] is .Some(v) { .Some(constraint.matches(.Some(v))) } else { .Some(constraint.matches(.None)) }
+            }
+            accepted = accepted && result == .Some(true)
+        }
+        if accepted {
+            kept.push(Group { key, row, states: [] })
+        }
+    }
+    kept.sort_unstable_by { a, b =>
+        let order: Ordering = .Equal
+        for by in s.sort {
+            if order is .Equal {
+                order = compare(view_of(a.row[by.index]), view_of(b.row[by.index]), by.direction)
+            }
+        }
+        if order is .Equal { compare_str(a.key, b.key) } else { order }
+    }
+    let rows: Vec<Vec<Option<Value>>> = []
+    let at: u64 = 0
+    for group in move kept {
+        let Group { row, .. } = move group
+        if at >= s.offset && rows.len() < s.limit {
+            rows.push(row)
+        }
+        at += 1
+    }
+    let columns: Vec<Column> = []
+    for name in s.names {
+        columns.push(Column.summary(name))
+    }
+    Rows { columns, rows }
+}
+
+@inline
+pub fn view_of(value: Option<Value>) -> Option<view Value> from { value } {
+    if value is .Some(v) { .Some(v) } else { .None }
+}

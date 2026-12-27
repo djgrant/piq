@@ -1,0 +1,95 @@
+namespace piq
+
+/// Query results.
+pub struct Rows {
+    pub columns: Vec<Column>
+    /// One value for each column, or `.None` when the document lacks it
+    pub rows: Vec<Vec<Option<Value>>>
+}
+
+pub struct Column {
+    /// The path as selected, such as `params.slug` or `frontmatter.*`
+    pub path: str
+    alias: Option<str> = .None
+    /// Set when the values are objects to be spread into the row
+    spread: bool = false
+}
+
+pub fn Column.new(selected: str) -> Column {
+    let (alias, path) = split_alias(selected)
+    Column { path, alias, spread: path.ends_with(".*") }
+}
+
+pub fn Column.summary(name: str) -> Column {
+    Column { path: owned(name) }
+}
+
+/// Adds a named value to a row. A later value with the same name replaces the
+/// earlier one.
+priv fn add_entry(mut entries: Vec<Field>, move name: str, value: Option<view Value>) {
+    // The marker for a missing value, as `.Null` is a value that a row can have
+    let stored: Value = .Number(std.f64.NAN)
+    if value is .Some(v) {
+        stored = v.to_owned()
+    }
+    for i in 0..entries.len() {
+        if entries[i].name == name {
+            entries[i].value = stored
+            return
+        }
+    }
+    entries.push(Field { name, value: stored })
+}
+
+/// Returns the rows as a JSON array of objects, without missing values. The
+/// names are full paths such as `params.slug`, or only `slug` when `short` is
+/// set.
+pub fn Rows.to_json(r: Rows, short: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte('[')
+    for i in 0..r.rows.len() {
+        if i > 0 {
+            out.push_byte(',')
+        }
+        let entries: Vec<Field> = []
+        for j in 0..r.columns.len() {
+            r.columns[j].add_to(r.rows[i][j], short, mut entries)
+        }
+        let present: Vec<Field> = []
+        for entry in move entries {
+            let missing = if entry.value is .Number(n) { n.is_nan() } else { false }
+            if !missing {
+                present.push(entry)
+            }
+        }
+        Value.Object(move present).write_json(mut out)
+    }
+    out.push_byte(']')
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn Column.add_to(c: Column, value: Option<Value>, short: bool, mut entries: Vec<Field>) {
+    if c.alias is .Some(alias) {
+        let found: Option<view Value> = if value is .Some(v) { .Some(v) } else { .None }
+        add_entry(mut entries, alias.clone(), found)
+        return
+    }
+    let dot: u64 = c.path.len()
+    for i in 0..c.path.len() {
+        if c.path.byte(i) == '.' {
+            dot = i
+        }
+    }
+    let prefix: str = if short || dot == c.path.len() { "" } else { c.path[..dot + 1].clone() }
+    if value is .Some(v) {
+        if c.spread && v is .Object(fields) {
+            for field in fields {
+                add_entry(mut entries, "$prefix${field.name}", .Some(field.value))
+            }
+            return
+        }
+    }
+    let name: str = if dot == c.path.len() { c.path.clone() } else { c.path[dot + 1..].clone() }
+    let found: Option<view Value> = if value is .Some(v) { .Some(v) } else { .None }
+    add_entry(mut entries, "$prefix$name", found)
+}
