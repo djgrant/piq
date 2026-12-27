@@ -6,11 +6,14 @@ build-backend = "setuptools.build_meta"
 name = "piqit"
 dynamic = ["version"]
 description = "Query files and resolver records with piq"
+readme = "PYPI.md"
 requires-python = ">=3.11"
 license = "MIT"
 
 [project.urls]
+Documentation = "https://github.com/djgrant/piq/blob/main/docs/packages/python.md"
 Repository = "https://github.com/djgrant/piq"
+Issues = "https://github.com/djgrant/piq/issues"
 
 [tool.setuptools]
 packages = ["piqit"]

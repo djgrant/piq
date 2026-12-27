@@ -21,4 +21,15 @@ Add shared behaviour to [the spec](../../spec/README.md) and Python-only tests t
 
 The wheel takes its version from `sdks/typescript/package.json`. Add a changeset for `piqit` when changing the Python package. Follow the [repository release steps](../../crates/README.md) on main.
 
-CI builds and tests wheels on macOS and Linux for arm64 and x86-64 and Windows for x86-64. Use `pnpm exec pok python release --dry-run` to check the artifacts for the current commit after CI passes. For publication, check out the version tag, authenticate uv with PyPI and run `pnpm exec pok python release`. This uploads the wheels tested at the tag's commit. The npm publish step leaves PyPI untouched.
+CI builds and tests wheels on macOS and Linux for arm64 and x86-64 and Windows for x86-64. Each macOS wheel includes a library for a single CPU. The build reads its architecture with `lipo` and checks the wheel tag against the runner.
+
+Publishing to npm leaves PyPI untouched. After CI passes for a new version, check out its tag. Give [uv](https://docs.astral.sh/uv/guides/package/#publishing-your-package) a PyPI token scoped to `piqit` through `UV_PUBLISH_TOKEN`. Keep the token out of the repository and shell history.
+
+The dry run checks the artifacts for the current commit. The upload uses the artifacts from the version tag.
+
+```sh
+pnpm exec pok python release --dry-run
+pnpm exec pok python release
+```
+
+After publication, install the new version in a clean environment and run the example from [the PyPI description](PYPI.md).
