@@ -45,11 +45,11 @@ To release a version from `main`:
 
 ```bash
 pok version   # the engine for Swift, then the new version and its tag
-pok publish   # the npm packages, then the command on GitHub Releases
+pok publish   # the npm packages, then the command on GitHub Releases, from GitHub Actions
 pok python release   # the tested wheels on PyPI
 ```
 
-When the last step of `pok publish` fails, run `pok post:publish` to try it again.
+When `pok publish` fails, run it again. If npm already has the packages, run the failed job of the Publish workflow again on GitHub.
 
 ## Testing the engine
 

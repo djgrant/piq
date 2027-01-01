@@ -1,0 +1,41 @@
+name: Publish
+
+# `pok publish` moves the release branch, which starts this workflow. npm trusts
+# the workflow by its file name.
+on:
+  push:
+    branches: [release]
+  # A manual run is a dry run.
+  workflow_dispatch:
+
+jobs:
+  publish:
+    uses: notationlabs/actions/.github/workflows/publish.yml@1f0dfdc5148db46d5256c69875437ad402fdef15
+    permissions:
+      contents: read
+      # The npm packages contain the binaries that CI built
+      actions: read
+      id-token: write
+    with:
+      dry-run: ${{ github.event_name == 'workflow_dispatch' }}
+      install: pnpm install --frozen-lockfile --filter '!@piqit/docs-site'
+
+  cli:
+    name: Publish the command on GitHub Releases
+    if: github.event_name == 'push'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: notationlabs/actions/setup@1f0dfdc5148db46d5256c69875437ad402fdef15
+        with:
+          install: pnpm install --frozen-lockfile --filter '!@piqit/docs-site'
+      - run: pnpm exec pok cli release
+        env:
+          GH_TOKEN: ${{ github.token }}

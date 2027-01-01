@@ -17,6 +17,8 @@ export const post = definePostCommand({
       return
     }
     if (ctx.context.verdaccio) return
+    // publish.yml releases the command in another job, which can write to the repository
+    if (process.env.GITHUB_ACTIONS) return
     try {
       await releaseCli(r)
     } finally {
