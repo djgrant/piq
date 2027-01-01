@@ -1,5 +1,12 @@
 # piqit
 
+## 2.1.2
+
+### Patch Changes
+
+- 7256365: Publish the npm packages from GitHub Actions, with a provenance statement that links them to their source commit.
+- 111ab5d: The macOS Python wheels now identify the CPU their Rust library supports. This prevents pip from installing the Apple Silicon library on an Intel Mac.
+
 ## 2.1.1
 
 ### Patch Changes

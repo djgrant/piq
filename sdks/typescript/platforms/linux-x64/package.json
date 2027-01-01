@@ -1,6 +1,6 @@
 {
   "name": "@piqit/native-linux-x64",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "The piq engine for linux x64.",
   "license": "MIT",
   "repository": {
