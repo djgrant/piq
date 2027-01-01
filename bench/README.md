@@ -43,4 +43,4 @@ pok bench compare
 pok bench compare --base v1.0.0
 ```
 
-CI runs it for each pull request. A slowdown is shown as a warning, and does not fail CI. The check does not cover queries from JavaScript or Swift, or the time to load a config that is not saved.
+CI runs the comparison on pull requests to `main` except those that only change documentation. Slowdowns produce warnings and do not fail CI. The check does not cover queries from JavaScript or Swift, or the time to load a config that is not saved.
