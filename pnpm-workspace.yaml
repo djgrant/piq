@@ -14,3 +14,4 @@ allowBuilds:
   "@notation/docs@git+ssh://git@github.com/djgrant/docs.git": true
 minimumReleaseAgeExclude:
   - '@pokit/*'
+  - 'pokit'
