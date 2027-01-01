@@ -392,7 +392,7 @@ Cases only cover what someone thought of, so other tests run random queries on r
 | `sdks/typescript/tests/yaml.test.ts` | Frontmatter has the same values as in the `yaml` package |
 | `sdks/typescript/tests/random.test.ts` | `staticContent` and custom resolvers, which match in TypeScript, return the same rows as the Rust engine |
 
-`pok test` runs a few hundred cases. `pok test random` runs thousands, and so does CI every night. **When a random test finds a bug in a query, add a case to `engine/`.** The Rust tests print failures in that format.
+`pok test` runs a few hundred cases. To run thousands, use `pok test random` locally or start the [Random tests workflow](../.github/workflows/random-tests.yml) manually on GitHub. **When a random test finds a bug in a query, add a case to `engine/`.** The Rust tests print failures in that format.
 
 Random text still misses what people really write. `pok test documents <directory>` compares the frontmatter of your own Markdown files with the `yaml` package, and lists each difference.
 

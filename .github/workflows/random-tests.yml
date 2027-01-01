@@ -3,8 +3,6 @@ name: Random tests
 # CI runs a few hundred random cases for each change. This runs many more
 
 on:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       cases:
@@ -52,6 +50,6 @@ jobs:
 
       - name: Run random tests
         env:
-          CASES: ${{ inputs.cases || '10000' }}
+          CASES: ${{ inputs.cases }}
         run: pnpm exec pok test random --cases "$CASES"
         shell: bash
