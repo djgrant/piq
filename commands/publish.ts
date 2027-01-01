@@ -1,15 +1,18 @@
 import { definePostCommand } from "@pokit/core"
-import { postPublishCommand, PublishResult } from "pok-plugins"
+import { PublishResult } from "pok-plugins"
+import { z } from "zod"
 import { releaseCli } from "./cli.release"
-import { releaseOptions } from "./lib/release"
-
-// The command below replaces this one, so it has to run it
-const publishedHook = postPublishCommand(releaseOptions)
 
 export const post = definePostCommand({
   label: "Publish the piq command on GitHub Releases",
   input: PublishResult,
-  context: publishedHook.context,
+  context: {
+    verdaccio: {
+      from: "flag",
+      schema: z.boolean().default(false),
+      description: "Do nothing, since a Verdaccio publish has no GitHub release",
+    },
+  },
   run: async (r, ctx) => {
     // There is no input when someone runs `pok post:publish` to try again
     if (ctx.input?.packages.length === 0) {
@@ -19,10 +22,6 @@ export const post = definePostCommand({
     if (ctx.context.verdaccio) return
     // publish.yml releases the command in another job, which can write to the repository
     if (process.env.GITHUB_ACTIONS) return
-    try {
-      await releaseCli(r)
-    } finally {
-      await publishedHook.run(r, ctx)
-    }
+    await releaseCli(r)
   },
 })
