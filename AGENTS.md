@@ -28,7 +28,7 @@ If the publish fails, fix the cause and run step 5 again. It skips the versions 
 
 The same run publishes the `piq` command on GitHub Releases. Python wheels are separate: ask the user whether to run `pnpm exec pok python release`.
 
-npm can't trust GitHub to publish a package that doesn't exist yet. For a new package, ask the user to run `pnpm exec pok publish --local` once, and then `pnpm exec pok trust --only <name>`. Both need their npm login.
+npm can't trust GitHub to publish a package that doesn't exist yet. For a new package, ask the user to run `pnpm exec pok publish --local` once, and then `pnpm exec pok setup-publishing --only <name>`. Both need their npm login.
 
 ## Update the Notation dependencies
 
