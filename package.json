@@ -19,13 +19,13 @@
   ],
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
-    "@pokit/core": "^1.0.3",
-    "@pokit/terminal": "^1.0.3",
+    "@pokit/core": "^1.0.4",
+    "@pokit/terminal": "^1.0.4",
     "@types/bun": "latest",
     "concurrently": "^9.1.2",
     "piqit": "workspace:*",
     "pok-plugins": "github:djgrant/pok-plugins",
-    "pokit": "^0.5.3",
+    "pokit": "^0.5.4",
     "typescript": "^5.8.3",
     "zod": "^4.3.6"
   },
